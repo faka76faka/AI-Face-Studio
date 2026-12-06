@@ -88,3 +88,23 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
     }
     return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(output, 0, w, 0, 0, w, h) }
 }
+
+internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bitmap {
+    if (points.isEmpty()) return source
+    var result = source
+    val spacing = (radius * 0.35f).coerceAtLeast(2f)
+    for (i in points.indices) {
+        val p = points[i]
+        val previous = points.getOrNull(i - 1)
+        val distance = if (previous == null) 0f else kotlin.math.hypot(p.x - previous.x, p.y - previous.y)
+        val steps = max(1, (distance / spacing).toInt())
+        for (step in 0..steps) {
+            if (i > 0 && step == 0) continue
+            val t = step.toFloat() / steps
+            val x = if (previous == null) p.x else previous.x + (p.x - previous.x) * t
+            val y = if (previous == null) p.y else previous.y + (p.y - previous.y) * t
+            result = healAt(result, x, y, radius)
+        }
+    }
+    return result
+}
