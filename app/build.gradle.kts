@@ -35,5 +35,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("com.google.mlkit:face-detection:16.1.7")
     implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
+    implementation("com.google.mediapipe:tasks-vision:1.1.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
