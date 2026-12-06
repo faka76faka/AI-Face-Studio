@@ -221,13 +221,15 @@ private fun applyAdjustments(source: Bitmap, brightness: Float, saturation: Floa
     val b = brightness * 255f
     val r = 1f + warmth
     val blue = 1f - warmth
-    val matrix = ColorMatrix(floatArrayOf(
-        r, 0f, 0f, 0f, b,
-        0f, 1f, 0f, 0f, b,
-        0f, 0f, blue, 0f, b,
-        0f, 0f, 0f, 1f, 0f
-    ))
-    matrix.setSaturation(saturation)
+    val matrix = ColorMatrix().apply {
+        setSaturation(saturation)
+        postConcat(ColorMatrix(floatArrayOf(
+            r, 0f, 0f, 0f, b,
+            0f, 1f, 0f, 0f, b,
+            0f, 0f, blue, 0f, b,
+            0f, 0f, 0f, 1f, 0f
+        )))
+    }
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { colorFilter = ColorMatrixColorFilter(matrix) }
     AndroidCanvas(output).drawBitmap(source, 0f, 0f, paint)
     return output
