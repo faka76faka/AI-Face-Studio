@@ -20,6 +20,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -73,6 +74,72 @@ class MainActivity : ComponentActivity() {
 }
 
 private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f)
+
+private data class BeautyPreset(
+    val title: String,
+    val base: Preset,
+    val brightness: Float,
+    val saturation: Float,
+    val warmth: Float,
+    val smoothing: Float,
+    val blush: Float,
+    val lipstick: Float,
+    val eyes: Float
+)
+
+private val beautyPresets = listOf(
+    BeautyPreset("Оригинал", Preset.ORIGINAL, 0f, 1f, 0f, 0f, 0f, 0f, 0f),
+    BeautyPreset("Естественный", Preset.FADE, 0.025f, 1.04f, 0.04f, 0.22f, 0.08f, 0.05f, 0.10f),
+    BeautyPreset("Гладкая кожа", Preset.WARM, 0.035f, 1.02f, 0.08f, 0.72f, 0.04f, 0.06f, 0.12f),
+    BeautyPreset("Glamour", Preset.WARM, 0.045f, 1.12f, 0.06f, 0.42f, 0.38f, 0.34f, 0.28f),
+    BeautyPreset("Свежесть", Preset.COOL, 0.06f, 1.08f, -0.02f, 0.30f, 0.18f, 0.12f, 0.22f),
+    BeautyPreset("Ч/Б кино", Preset.MONO, 0f, 1f, 0f, 0f, 0f, 0f, 0f)
+)
+
+@Composable
+private fun BeautyPresetCard(
+    photo: Bitmap?,
+    preset: BeautyPreset,
+    selected: Boolean,
+    faces: List<Face>,
+    onClick: () -> Unit
+) {
+    val preview = remember(photo, preset, faces) {
+        photo?.let {
+            val settings = List(faces.size) {
+                FaceEffectSettings(preset.smoothing, preset.blush, preset.lipstick, preset.eyes)
+            }
+            applyFaceEffects(
+                applyAdjustments(applyPreset(it, preset.base), preset.brightness, preset.saturation, preset.warmth),
+                faces,
+                settings
+            )
+        }
+    }
+    Card(
+        modifier = Modifier.width(104.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, Color(0xFFFFC46B)) else null,
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF202027))
+    ) {
+        Column(Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (preview != null) {
+                Image(
+                    bitmap = preview.asImageBitmap(),
+                    contentDescription = preset.title,
+                    modifier = Modifier.fillMaxWidth().height(78.dp),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Box(Modifier.fillMaxWidth().height(78.dp).background(Color(0xFF34343C)), contentAlignment = Alignment.Center) {
+                    Text("✦", color = Color(0xFFFFC46B), style = MaterialTheme.typography.headlineMedium)
+                }
+            }
+            Spacer(Modifier.height(5.dp))
+            Text(preset.title, style = MaterialTheme.typography.labelSmall, color = if (selected) Color(0xFFFFC46B) else Color.White, textAlign = TextAlign.Center, maxLines = 2)
+        }
+    }
+}
 
 private enum class EditorTab(val title: String) {
     FILTERS("Фильтры"), LIGHT("Свет"), COLOR("Цвет"), SKIN("Кожа"), MAKEUP("Макияж"), FACE("Лицо"), AI("AI")
@@ -232,6 +299,29 @@ private fun FaceStudioApp() {
 
                 when (tab) {
                     EditorTab.FILTERS -> {
+                        Text("ГОТОВЫЕ ОБРАЗЫ", Modifier.fillMaxWidth(), color = Color.LightGray, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(7.dp))
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            beautyPresets.forEach { look ->
+                                BeautyPresetCard(
+                                    photo = original,
+                                    preset = look,
+                                    selected = selected == look.base && brightness == look.brightness && saturation == look.saturation && warmth == look.warmth,
+                                    faces = detectedFaces
+                                ) {
+                                    selected = look.base
+                                    brightness = look.brightness
+                                    saturation = look.saturation
+                                    warmth = look.warmth
+                                    faceSettings = List(detectedFaces.size) {
+                                        FaceEffectSettings(look.smoothing, look.blush, look.lipstick, look.eyes)
+                                    }
+                                    selectedFaceIndex = -1
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text("ЦВЕТОВЫЕ ФИЛЬТРЫ", Modifier.fillMaxWidth(), color = Color.LightGray, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Preset.entries.forEach { preset ->
                                 FilterChip(selected = selected == preset, onClick = { selected = preset }, label = { Text(preset.title) })
