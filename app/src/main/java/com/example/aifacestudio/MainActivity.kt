@@ -600,8 +600,12 @@ private fun FaceStudioApp() {
                                     }
                                 }
                             }
-                            OutlinedButton(onClick = { selectedHairColor = null; hairSmoothness = 0f; hairShine = 0f; hairMask = null; selectedHairTool = HairTool.VOLUME }) { Text("Сбросить") }
-                            Text("Перекраска работает по маске волос. Выбор новой формы причёски требует отдельной генеративной модели, её не буду имитировать пустыми кнопками.", color = Color(0xFF9A6B25), style = MaterialTheme.typography.bodySmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = redoStack + listOf(manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
+                                OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = undoStack + listOf((manualEdits ?: original!!).copy(Bitmap.Config.ARGB_8888, true)); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
+                                TextButton(onClick = { selectedHairColor = null; hairSmoothness = 0f; hairShine = 0f; manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }) { Text("Сброс") }
+                            }
+                            Text("Цвет, объём, приглаживание и ретушь отдельных волосков работают по распознанной области или кисти. Новая форма причёски не подменяется фальшивым эффектом.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     EditorTab.RETOUCH -> {
