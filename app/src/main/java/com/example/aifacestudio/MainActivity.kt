@@ -196,7 +196,8 @@ private fun BeautyPresetCard(
 }
 
 private enum class EditorTab(val title: String) {
-    FILTERS("Фильтры"), LIGHT("Свет"), COLOR("Цвет"), SKIN("Кожа"), MAKEUP("Макияж"), FACE("Лицо"), AI("AI")
+    LOOKS("Образы"), FILTERS("Фильтры"), HAIR("Волосы"), RETOUCH("Ретушь"),
+    LIGHT("Свет"), COLOR("Цвет"), SKIN("Кожа"), MAKEUP("Макияж"), FACE("Лицо"), AI("AI")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -398,7 +399,7 @@ private fun FaceStudioApp() {
                 Spacer(Modifier.height(8.dp))
 
                 when (tab) {
-                    EditorTab.FILTERS -> {
+                    EditorTab.LOOKS -> {
                         Text("ГОТОВЫЕ ОБРАЗЫ", Modifier.fillMaxWidth(), color = Color.LightGray, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(7.dp))
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -420,13 +421,74 @@ private fun FaceStudioApp() {
                                 }
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
+                    }
+                    EditorTab.FILTERS -> {
                         Text("ЦВЕТОВЫЕ ФИЛЬТРЫ", Modifier.fillMaxWidth(), color = Color.LightGray, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(7.dp))
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Preset.entries.forEach { preset ->
                                 FilterChip(selected = selected == preset, onClick = { selected = preset }, label = { Text(preset.title) })
                             }
                         }
+                    }
+                    EditorTab.HAIR -> {
+                        Text("ЦВЕТ ВОЛОС", Modifier.fillMaxWidth(), color = Color.LightGray, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        if (hairMask == null) {
+                            Text("Сначала распознаём волосы, затем выбираем цвет. Фото остаётся сверху.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                            Button(
+                                onClick = {
+                                    val photo = original
+                                    if (photo != null && !hairBusy) {
+                                        hairBusy = true
+                                        scope.launch {
+                                            try {
+                                                val result = withContext(Dispatchers.Default) {
+                                                    val mpImage = BitmapImageBuilder(photo).build()
+                                                    val segmentation = hairSegmenter.segment(mpImage)
+                                                    val maskImage = segmentation.categoryMask().get()
+                                                    val buffer = ByteBufferExtractor.extract(maskImage)
+                                                    buffer.rewind()
+                                                    val categories = ByteArray(buffer.remaining())
+                                                    buffer.get(categories)
+                                                    HairMask(categories, maskImage.width, maskImage.height)
+                                                }
+                                                hairMask = result
+                                                if (selectedHairColor == null) selectedHairColor = hairColors.first().second
+                                            } catch (error: Exception) {
+                                                Toast.makeText(context, "Не удалось распознать волосы: ${error.localizedMessage ?: "ошибка модели"}", Toast.LENGTH_LONG).show()
+                                            } finally { hairBusy = false }
+                                        }
+                                    }
+                                },
+                                enabled = original != null && !hairBusy
+                            ) {
+                                if (hairBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                else Text("Распознать волосы")
+                            }
+                        } else {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                hairColors.forEach { (name, color) ->
+                                    Column(
+                                        Modifier.width(72.dp).clickable { selectedHairColor = color },
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Box(
+                                            Modifier.size(48.dp).background(Color(color), CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (selectedHairColor == color) Text("✓", color = Color.White, fontWeight = FontWeight.Bold)
+                                        }
+                                        Text(name, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                    }
+                                }
+                            }
+                            OutlinedButton(onClick = { selectedHairColor = null; hairMask = null }) { Text("Сбросить") }
+                            Text("Перекраска работает по маске волос. Выбор новой формы причёски требует отдельной генеративной модели, её не буду имитировать пустыми кнопками.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    EditorTab.RETOUCH -> {
+                        Text("ТОЧЕЧНАЯ РЕТУШЬ", Modifier.fillMaxWidth(), color = Color.LightGray, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text("Инструмент удаления дефектов кожи будет работать касанием прямо по фотографии. Сейчас в проекте такого инструмента ещё нет, поэтому не выдаю обычный ползунок за готовую ретушь.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
                     }
                     EditorTab.LIGHT -> {
                         AdjustmentSlider("Яркость", brightness, -0.35f..0.35f) { brightness = it }
