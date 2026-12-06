@@ -27,6 +27,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.text.style.TextAlign
@@ -173,8 +174,8 @@ private fun BeautyPresetCard(
     Card(
         modifier = Modifier.width(104.dp).clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),
-        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, Color(0xFFFFC46B)) else null,
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF202027))
+        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, Color(0xFF6B63D9)) else null,
+        colors = CardDefaults.cardColors(containerColor = Color.White)
     ) {
         Column(Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (preview != null) {
@@ -185,7 +186,7 @@ private fun BeautyPresetCard(
                     contentScale = ContentScale.Crop
                 )
             } else {
-                Box(Modifier.fillMaxWidth().height(78.dp).background(Color(0xFF34343C)), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(78.dp).background(Color(0xFFE9ECF4)), contentAlignment = Alignment.Center) {
                     Text("✦", color = Color(0xFFFFC46B), style = MaterialTheme.typography.headlineMedium)
                 }
             }
@@ -195,9 +196,28 @@ private fun BeautyPresetCard(
     }
 }
 
-private enum class EditorTab(val title: String) {
-    LOOKS("Образы"), FILTERS("Фильтры"), HAIR("Волосы"), RETOUCH("Ретушь"),
-    LIGHT("Свет"), COLOR("Цвет"), SKIN("Кожа"), MAKEUP("Макияж"), FACE("Лицо"), AI("AI")
+private enum class EditorTab(val title: String, val icon: String) {
+    LOOKS("Образы", "✨"), FILTERS("Фильтры", "🎨"), HAIR("Причёски", "💇"),
+    RETOUCH("Изъяны", "🩹"), LIGHT("Свет", "☀️"), COLOR("Цвет", "🌈"),
+    SKIN("Кожа", "🫧"), MAKEUP("Макияж", "💄"), FACE("Лицо", "🙂"), AI("Фон и AI", "✦"),
+    SHAPE("Форма", "〰️")
+}
+
+@Composable
+private fun EditorToolTile(item: EditorTab, selected: Boolean, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.width(76.dp).height(76.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(17.dp),
+        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, Color(0xFF6B63D9)) else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5E8F0)),
+        colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFFECEBFF) else Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 3.dp else 1.dp)
+    ) {
+        Column(Modifier.fillMaxSize().padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(item.icon, style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(3.dp))
+            Text(item.title, style = MaterialTheme.typography.labelSmall, color = if (selected) Color(0xFF5148C8) else Color(0xFF596276), maxLines = 1)
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -207,7 +227,7 @@ private fun FaceStudioApp() {
     val scope = rememberCoroutineScope()
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var selected by remember { mutableStateOf(Preset.ORIGINAL) }
-    var tab by remember { mutableStateOf(EditorTab.FILTERS) }
+    var tab by remember { mutableStateOf(EditorTab.LOOKS) }
     var brightness by remember { mutableFloatStateOf(0f) }
     var saturation by remember { mutableFloatStateOf(1f) }
     var warmth by remember { mutableFloatStateOf(0f) }
@@ -281,20 +301,23 @@ private fun FaceStudioApp() {
         }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = Color(0xFFFFC46B),
-        secondary = Color(0xFFE9A7B0),
-        background = Color(0xFF09090B),
-        surface = Color(0xFF19191E)
+    MaterialTheme(colorScheme = lightColorScheme(
+        primary = Color(0xFF6B63D9),
+        secondary = Color(0xFFE58BA6),
+        background = Color(0xFFF6F7FB),
+        surface = Color.White,
+        onPrimary = Color.White,
+        onBackground = Color(0xFF202536),
+        onSurface = Color(0xFF202536)
     )) {
         Scaffold(
-            containerColor = Color(0xFF09090B),
+            containerColor = Color(0xFFF6F7FB),
             topBar = {
                 TopAppBar(
                     title = {
                         Column {
                             Text("AI Face Studio", fontWeight = FontWeight.Bold)
-                            Text("Фоторедактор", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                            Text("Фоторедактор", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall)
                         }
                     },
                     actions = {
@@ -317,22 +340,22 @@ private fun FaceStudioApp() {
                         ) {
                             Text(
                                 "◐",
-                                color = if (original != null) Color(0xFFFFC46B) else Color.DarkGray,
+                                color = if (original != null) Color(0xFFFFC46B) else Color(0xFF9AA3B2),
                                 style = MaterialTheme.typography.headlineMedium
                             )
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF09090B))
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFF6F7FB))
                 )
             }
         ) { padding ->
             Column(
-                Modifier.fillMaxSize().padding(padding).padding(horizontal = 14.dp),
+                Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
                     Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp, bottom = 10.dp)
-                        .background(Color(0xFF17171C), RoundedCornerShape(22.dp)),
+                        .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     val photo = original
@@ -368,32 +391,24 @@ private fun FaceStudioApp() {
                         if (showOriginal) {
                             Surface(
                                 Modifier.align(Alignment.TopStart).padding(12.dp),
-                                color = Color(0xCC111116), shape = RoundedCornerShape(8.dp)
-                            ) { Text("ОРИГИНАЛ", Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = Color.White, style = MaterialTheme.typography.labelSmall) }
+                                color = Color(0xCCFFFFFF), shape = RoundedCornerShape(8.dp)
+                            ) { Text("ОРИГИНАЛ", Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = Color(0xFF202536), style = MaterialTheme.typography.labelSmall) }
                         }
                     }
                     if (busy) CircularProgressIndicator(color = Color(0xFFFFC46B))
                 }
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("ИНСТРУМЕНТЫ", color = Color.LightGray, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                    Text("Локальная обработка", color = Color(0xFF9AD9B0), style = MaterialTheme.typography.labelSmall)
+                    Text("ИНСТРУМЕНТЫ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    Text("Обработка на устройстве", color = Color(0xFF39835C), style = MaterialTheme.typography.labelSmall)
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     EditorTab.entries.forEach { item ->
-                        FilterChip(
-                            selected = tab == item,
-                            onClick = { tab = item },
-                            label = { Text(item.title) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFFFFC46B),
-                                selectedLabelColor = Color(0xFF19130A)
-                            )
-                        )
+                        EditorToolTile(item = item, selected = tab == item) { tab = item }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -483,7 +498,7 @@ private fun FaceStudioApp() {
                                 }
                             }
                             OutlinedButton(onClick = { selectedHairColor = null; hairMask = null }) { Text("Сбросить") }
-                            Text("Перекраска работает по маске волос. Выбор новой формы причёски требует отдельной генеративной модели, её не буду имитировать пустыми кнопками.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
+                            Text("Перекраска работает по маске волос. Выбор новой формы причёски требует отдельной генеративной модели, её не буду имитировать пустыми кнопками.", color = Color(0xFF9A6B25), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     EditorTab.RETOUCH -> {
@@ -523,7 +538,7 @@ private fun FaceStudioApp() {
                         else Text("Сначала выбери фотографию", color = Color.LightGray)
                     }
                     EditorTab.AI -> {
-                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF201D20))) {
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("AI-ИНСТРУМЕНТЫ", color = Color(0xFFFFC46B), fontWeight = FontWeight.Bold)
                                 Text("Детализация портрета", color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
@@ -573,7 +588,7 @@ private fun FaceStudioApp() {
                                     OutlinedButton(onClick = { portraitMask = null }, modifier = Modifier.fillMaxWidth()) { Text("Сбросить сегментацию") }
                                 }
 
-                                Text("Обработка выполняется на устройстве. Интернет нужен только для первоначальной установки приложения.", color = Color(0xFF9AD9B0), style = MaterialTheme.typography.bodySmall)
+                                Text("Обработка выполняется на устройстве. Интернет нужен только для первоначальной установки приложения.", color = Color(0xFF39835C), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
