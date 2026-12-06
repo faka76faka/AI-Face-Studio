@@ -98,10 +98,6 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
     if (points.isEmpty()) return source
     val w = source.width
     val h = source.height
-    val original = IntArray(w * h)
-    val output = IntArray(w * h)
-    source.getPixels(original, 0, w, 0, 0, w, h)
-    original.copyInto(output)
     val r = radius.coerceIn(3f, 90f)
     val spacing = (r * 0.30f).coerceAtLeast(2f)
     val centers = ArrayList<Offset>()
@@ -117,38 +113,48 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
             }
         }
     }
+
+    // Keep only two scanlines in memory instead of two full-photo IntArrays.
+    // The source bitmap remains untouched, so undo/history and clone sampling stay correct.
+    val out = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IllegalStateException("Unable to allocate healing output bitmap")
+    val sourceRow = IntArray(w)
+    val outputRow = IntArray(w)
     val offset = (r * 1.8f).toInt().coerceAtLeast(4)
-    for (center in centers) {
-        val cx = center.x.toInt().coerceIn(0, w - 1)
-        val cy = center.y.toInt().coerceIn(0, h - 1)
-        val sx = if (cx + offset + r < w) cx + offset else (cx - offset).coerceAtLeast(0)
-        val left = max(0, cx - r.toInt())
-        val right = min(w - 1, cx + r.toInt())
-        val top = max(0, cy - r.toInt())
-        val bottom = min(h - 1, cy + r.toInt())
-        for (py in top..bottom) for (px in left..right) {
-            val dx = px - cx
+
+    for (py in 0 until h) {
+        source.getPixels(sourceRow, 0, w, 0, py, w, 1)
+        out.getPixels(outputRow, 0, w, 0, py, w, 1)
+        for (center in centers) {
+            val cx = center.x.toInt().coerceIn(0, w - 1)
+            val cy = center.y.toInt().coerceIn(0, h - 1)
             val dy = py - cy
-            val d = sqrt((dx * dx + dy * dy).toFloat())
-            if (d >= r) continue
-            val feather = ((r - d) / (r * 0.28f)).coerceIn(0f, 1f)
-            val blend = feather * feather * (3f - 2f * feather)
-            val tx = (sx + dx).coerceIn(0, w - 1)
-            val ty = cy + dy
-            if (ty !in 0 until h) continue
-            val target = output[py * w + px]
-            val sample = original[ty * w + tx]
-            val tr = Color.red(target); val tg = Color.green(target); val tb = Color.blue(target)
-            val sr = Color.red(sample); val sg = Color.green(sample); val sb = Color.blue(sample)
-            output[py * w + px] = Color.argb(
-                255,
-                (tr + (sr - tr) * blend).toInt().coerceIn(0, 255),
-                (tg + (sg - tg) * blend).toInt().coerceIn(0, 255),
-                (tb + (sb - tb) * blend).toInt().coerceIn(0, 255)
-            )
+            if (kotlin.math.abs(dy) >= r) continue
+            val sx = if (cx + offset + r < w) cx + offset else (cx - offset).coerceAtLeast(0)
+            val left = max(0, cx - r.toInt())
+            val right = min(w - 1, cx + r.toInt())
+            for (px in left..right) {
+                val dx = px - cx
+                val d = sqrt((dx * dx + dy * dy).toFloat())
+                if (d >= r) continue
+                val feather = ((r - d) / (r * 0.28f)).coerceIn(0f, 1f)
+                val blend = feather * feather * (3f - 2f * feather)
+                val tx = (sx + dx).coerceIn(0, w - 1)
+                val target = outputRow[px]
+                val sample = sourceRow[tx]
+                val tr = Color.red(target); val tg = Color.green(target); val tb = Color.blue(target)
+                val sr = Color.red(sample); val sg = Color.green(sample); val sb = Color.blue(sample)
+                outputRow[px] = Color.argb(
+                    255,
+                    (tr + (sr - tr) * blend).toInt().coerceIn(0, 255),
+                    (tg + (sg - tg) * blend).toInt().coerceIn(0, 255),
+                    (tb + (sb - tb) * blend).toInt().coerceIn(0, 255)
+                )
+            }
         }
+        out.setPixels(outputRow, 0, w, 0, py, w, 1)
     }
-    return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(output, 0, w, 0, 0, w, h) }
+    return out
 }
 
 
