@@ -2,7 +2,6 @@ package com.example.aifacestudio
 
 import android.content.ContentValues
 import android.content.Intent
-import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas as AndroidCanvas
@@ -171,7 +170,7 @@ private fun FaceStudioApp() {
                         Spacer(Modifier.height(10.dp))
                         Button(
                             onClick = {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://georgegach.github.io/facestudio/"))
+                                val intent = Intent(context, FaceStudioWebActivity::class.java)
                                 context.startActivity(intent)
                             },
                             modifier = Modifier.fillMaxWidth()
