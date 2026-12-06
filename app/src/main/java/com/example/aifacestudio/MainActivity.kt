@@ -219,6 +219,55 @@ private fun saveBitmap(context: android.content.Context, bitmap: Bitmap): Boolea
 }
 
 
+private fun drawFaceMap(source: Bitmap, faces: List<Face>): Bitmap {
+    val output = source.copy(Bitmap.Config.ARGB_8888, true)
+    val canvas = AndroidCanvas(output)
+    val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(90, 230, 190)
+        style = Paint.Style.STROKE
+        strokeWidth = (source.width.coerceAtMost(source.height) * 0.006f).coerceAtLeast(3f)
+    }
+    val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(255, 210, 80)
+        style = Paint.Style.FILL
+    }
+    val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(80, 210, 255)
+        style = Paint.Style.STROKE
+        strokeWidth = (source.width.coerceAtMost(source.height) * 0.0035f).coerceAtLeast(2f)
+    }
+    val radius = (source.width.coerceAtMost(source.height) * 0.009f).coerceAtLeast(5f)
+
+    faces.forEach { face ->
+        val bounds = face.boundingBox
+        canvas.drawRect(bounds, boxPaint)
+
+        val leftEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE)?.position
+        val rightEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE)?.position
+        val nose = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.NOSE_BASE)?.position
+        val mouthLeft = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_LEFT)?.position
+        val mouthRight = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_RIGHT)?.position
+        val mouthBottom = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_BOTTOM)?.position
+
+        if (leftEye != null && rightEye != null) {
+            canvas.drawLine(leftEye.x, leftEye.y, rightEye.x, rightEye.y, linePaint)
+        }
+        if (leftEye != null && nose != null) canvas.drawLine(leftEye.x, leftEye.y, nose.x, nose.y, linePaint)
+        if (rightEye != null && nose != null) canvas.drawLine(rightEye.x, rightEye.y, nose.x, nose.y, linePaint)
+        if (nose != null && mouthLeft != null) canvas.drawLine(nose.x, nose.y, mouthLeft.x, mouthLeft.y, linePaint)
+        if (nose != null && mouthRight != null) canvas.drawLine(nose.x, nose.y, mouthRight.x, mouthRight.y, linePaint)
+        if (mouthLeft != null && mouthRight != null) canvas.drawLine(mouthLeft.x, mouthLeft.y, mouthRight.x, mouthRight.y, linePaint)
+        if (mouthBottom != null && mouthLeft != null) canvas.drawLine(mouthBottom.x, mouthBottom.y, mouthLeft.x, mouthLeft.y, linePaint)
+        if (mouthBottom != null && mouthRight != null) canvas.drawLine(mouthBottom.x, mouthBottom.y, mouthRight.x, mouthRight.y, linePaint)
+
+        face.allLandmarks.forEach { landmark ->
+            canvas.drawCircle(landmark.position.x, landmark.position.y, radius, dotPaint)
+        }
+    }
+    return output
+}
+
+
 @Composable
 private fun FaceDetectionPanel(bitmap: Bitmap) {
     var faces by remember(bitmap) { mutableStateOf<List<Face>>(emptyList()) }
@@ -258,13 +307,26 @@ private fun FaceDetectionPanel(bitmap: Bitmap) {
         }
     }
 
+    val mappedBitmap = remember(bitmap, faces) {
+        if (faces.isNotEmpty()) drawFaceMap(bitmap, faces) else null
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A22))
     ) {
         Column(Modifier.padding(14.dp)) {
-            Text("РАСПОЗНАВАНИЕ ЛИЦА", style = MaterialTheme.typography.labelMedium, color = Color.LightGray)
+            Text("КАРТА ЛИЦА", style = MaterialTheme.typography.labelMedium, color = Color.LightGray)
             Spacer(Modifier.height(6.dp))
+            if (mappedBitmap != null) {
+                Image(
+                    bitmap = mappedBitmap.asImageBitmap(),
+                    contentDescription = "Карта ориентиров лица",
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp),
+                    contentScale = ContentScale.Fit
+                )
+                Spacer(Modifier.height(8.dp))
+            }
             when {
                 scanning -> Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
