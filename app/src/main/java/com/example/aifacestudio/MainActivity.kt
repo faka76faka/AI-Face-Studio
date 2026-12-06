@@ -22,6 +22,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.text.style.TextAlign
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.face.Face
+import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetector
+import com.google.mlkit.vision.face.FaceDetectorOptions
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -135,6 +144,7 @@ private fun FaceStudioApp() {
                     }
                     if (busy) CircularProgressIndicator()
                 }
+                if (original != null) FaceDetectionPanel(original!!)
                 Spacer(Modifier.height(16.dp))
                 Text("ЭФФЕКТЫ", modifier = Modifier.fillMaxWidth(), color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(8.dp))
@@ -205,5 +215,81 @@ private fun saveBitmap(context: android.content.Context, bitmap: Bitmap): Boolea
         true
     } catch (_: Exception) {
         false
+    }
+}
+
+
+@Composable
+private fun FaceDetectionPanel(bitmap: Bitmap) {
+    var faces by remember(bitmap) { mutableStateOf<List<Face>>(emptyList()) }
+    var scanning by remember(bitmap) { mutableStateOf(true) }
+    var error by remember(bitmap) { mutableStateOf<String?>(null) }
+
+    val detector = remember {
+        val options = FaceDetectorOptions.Builder()
+            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
+            .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
+            .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
+            .build()
+        FaceDetection.getClient(options)
+    }
+
+    DisposableEffect(detector) {
+        onDispose { detector.close() }
+    }
+
+    LaunchedEffect(bitmap, detector) {
+        scanning = true
+        error = null
+        try {
+            faces = suspendCancellableCoroutine { continuation ->
+                detector.process(InputImage.fromBitmap(bitmap, 0))
+                    .addOnSuccessListener { result ->
+                        if (continuation.isActive) continuation.resume(result)
+                    }
+                    .addOnFailureListener { exception ->
+                        if (continuation.isActive) continuation.resumeWithException(exception)
+                    }
+            }
+        } catch (exception: Exception) {
+            error = exception.localizedMessage ?: "Не удалось распознать лицо"
+        } finally {
+            scanning = false
+        }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A22))
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Text("РАСПОЗНАВАНИЕ ЛИЦА", style = MaterialTheme.typography.labelMedium, color = Color.LightGray)
+            Spacer(Modifier.height(6.dp))
+            when {
+                scanning -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Анализируем фотографию…")
+                }
+                error != null -> Text("Ошибка анализа: $error", color = MaterialTheme.colorScheme.error)
+                faces.isEmpty() -> Text("Лицо не найдено. Попробуй фото анфас при хорошем освещении.")
+                else -> {
+                    Text("Найдено лиц: ${faces.size}", color = Color(0xFF9AD9D0), fontWeight = FontWeight.Bold)
+                    faces.forEachIndexed { index, face ->
+                        Spacer(Modifier.height(6.dp))
+                        Text("Лицо ${index + 1}: глаза/нос/рот и другие ориентиры: ${face.allLandmarks.size}")
+                        Text(
+                            "Границы: ${face.boundingBox.width()} × ${face.boundingBox.height()} px",
+                            color = Color.LightGray,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        val smile = face.smilingProbability
+                        if (smile != null) {
+                            Text("Вероятность улыбки: ${(smile * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
