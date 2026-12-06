@@ -72,6 +72,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f)
+
 private enum class EditorTab(val title: String) {
     FILTERS("Фильтры"), LIGHT("Свет"), COLOR("Цвет"), SKIN("Кожа"), MAKEUP("Макияж"), FACE("Лицо"), AI("AI")
 }
@@ -89,10 +91,20 @@ private fun FaceStudioApp() {
     var warmth by remember { mutableFloatStateOf(0f) }
     var showOriginal by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var skinSmooth by remember { mutableFloatStateOf(0f) }
-    var blush by remember { mutableFloatStateOf(0f) }
-    var lipstick by remember { mutableFloatStateOf(0f) }
     var detectedFaces by remember { mutableStateOf<List<Face>>(emptyList()) }
+    var faceSettings by remember { mutableStateOf<List<FaceEffectSettings>>(emptyList()) }
+    var selectedFaceIndex by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(original) { faceSettings = emptyList(); selectedFaceIndex = -1 }
+    LaunchedEffect(detectedFaces) {
+        faceSettings = List(detectedFaces.size) { index -> faceSettings.getOrNull(index) ?: FaceEffectSettings() }
+        if (selectedFaceIndex >= detectedFaces.size) selectedFaceIndex = -1
+    }
+    fun updateFaceSetting(change: (FaceEffectSettings) -> FaceEffectSettings) {
+        faceSettings = faceSettings.mapIndexed { index, setting ->
+            if (selectedFaceIndex == -1 || selectedFaceIndex == index) change(setting) else setting
+        }
+    }
+    val activeSettings = if (selectedFaceIndex in faceSettings.indices) faceSettings[selectedFaceIndex] else faceSettings.firstOrNull() ?: FaceEffectSettings()
     val effectsDetector = remember {
         FaceDetection.getClient(FaceDetectorOptions.Builder()
             .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
@@ -122,9 +134,6 @@ private fun FaceStudioApp() {
             brightness = 0f
             saturation = 1f
             warmth = 0f
-            skinSmooth = 0f
-            blush = 0f
-            lipstick = 0f
             showOriginal = false
             busy = false
             if (original == null) Toast.makeText(context, "Не удалось открыть фото", Toast.LENGTH_SHORT).show()
@@ -179,7 +188,7 @@ private fun FaceStudioApp() {
                         val rendered = remember(photo, selected, brightness, saturation, warmth, showOriginal) {
                             if (showOriginal) photo else applyFaceEffects(
                                 applyAdjustments(applyPreset(photo, selected), brightness, saturation, warmth),
-                                detectedFaces, skinSmooth, blush, lipstick
+                                detectedFaces, faceSettings
                             )
                         }
                         Image(
@@ -237,14 +246,22 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Теплота", warmth, -0.5f..0.5f) { warmth = it }
                     }
                     EditorTab.SKIN -> {
-                        if (original != null && detectedFaces.isEmpty()) Text("Лицо пока не найдено. Выбери портрет анфас.", color = Color.LightGray)
-                        AdjustmentSlider("Сглаживание кожи", skinSmooth, 0f..1f) { skinSmooth = it }
-                        Text("Обработка локальная. Область глаз и губ исключается из сглаживания.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        FaceSelector(detectedFaces.size, selectedFaceIndex) { selectedFaceIndex = it }
+                        if (detectedFaces.isEmpty()) Text("Лицо пока не найдено. Выбери фотографию, где лица хорошо видны.", color = Color.LightGray)
+                        AdjustmentSlider("Сглаживание кожи", activeSettings.smoothing, 0f..1f) {
+                            updateFaceSetting { it.copy(smoothing = it.coerceIn(0f, 1f)) }
+                        }
+                        Text(if (selectedFaceIndex == -1) "Настройка применяется ко всем найденным лицам." else "Настройка применяется только к лицу ${selectedFaceIndex + 1}.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
                     EditorTab.MAKEUP -> {
-                        AdjustmentSlider("Румяна", blush, 0f..1f) { blush = it }
-                        AdjustmentSlider("Помада", lipstick, 0f..1f) { lipstick = it }
-                        Text("Макияж наносится по распознанным ориентирам лица.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        FaceSelector(detectedFaces.size, selectedFaceIndex) { selectedFaceIndex = it }
+                        AdjustmentSlider("Румяна", activeSettings.blush, 0f..1f) {
+                            updateFaceSetting { it.copy(blush = it.coerceIn(0f, 1f)) }
+                        }
+                        AdjustmentSlider("Помада", activeSettings.lipstick, 0f..1f) {
+                            updateFaceSetting { it.copy(lipstick = it.coerceIn(0f, 1f)) }
+                        }
+                        Text(if (selectedFaceIndex == -1) "Макияж применяется ко всем лицам." else "Макияж применяется только к лицу ${selectedFaceIndex + 1}.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
                     EditorTab.FACE -> {
                         if (original != null) FaceDetectionPanel(original!!)
@@ -275,7 +292,7 @@ private fun FaceStudioApp() {
                                     val result = withContext(Dispatchers.Default) {
                                         applyFaceEffects(
                                             applyAdjustments(applyPreset(photo, selected), brightness, saturation, warmth),
-                                            detectedFaces, skinSmooth, blush, lipstick
+                                            detectedFaces, faceSettings
                                         )
                                     }
                                     val saved = withContext(Dispatchers.IO) { saveBitmap(context, result) }
@@ -309,79 +326,77 @@ private fun AdjustmentSlider(label: String, value: Float, range: ClosedFloatingP
 private fun applyFaceEffects(
     source: Bitmap,
     faces: List<Face>,
-    smoothing: Float,
-    blush: Float,
-    lipstick: Float
+    settings: List<FaceEffectSettings>
 ): Bitmap {
-    if (faces.isEmpty() || (smoothing <= 0f && blush <= 0f && lipstick <= 0f)) return source
+    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f }) return source
     val width = source.width
     val height = source.height
     val pixels = IntArray(width * height)
     source.getPixels(pixels, 0, width, 0, 0, width, height)
     val result = pixels.copyOf()
-    val smoothAmount = smoothing.coerceIn(0f, 1f) * 0.48f
 
-    if (smoothAmount > 0f) {
-        faces.forEach { face ->
-            val bounds = face.boundingBox
-            val left = bounds.left.coerceIn(1, width - 2)
-            val right = bounds.right.coerceIn(1, width - 2)
-            val top = bounds.top.coerceIn(1, height - 2)
-            val bottom = bounds.bottom.coerceIn(1, height - 2)
-            val cx = (left + right) / 2f
-            val cy = (top + bottom) / 2f
-            val rx = ((right - left) * 0.48f).coerceAtLeast(1f)
-            val ry = ((bottom - top) * 0.48f).coerceAtLeast(1f)
-            val protected = mutableListOf<Pair<Float, Float>>()
-            face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE)?.position?.let { protected.add(it.x to it.y) }
-            face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE)?.position?.let { protected.add(it.x to it.y) }
-            face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_LEFT)?.position?.let { protected.add(it.x to it.y) }
-            face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_RIGHT)?.position?.let { protected.add(it.x to it.y) }
+    faces.forEachIndexed { index, face ->
+        val effect = settings.getOrNull(index) ?: FaceEffectSettings()
+        val bounds = face.boundingBox
+        val left = bounds.left.coerceIn(1, width - 2)
+        val right = bounds.right.coerceIn(1, width - 2)
+        val top = bounds.top.coerceIn(1, height - 2)
+        val bottom = bounds.bottom.coerceIn(1, height - 2)
+        val cx = (left + right) / 2f
+        val cy = (top + bottom) / 2f
+        val rx = ((right - left) * 0.48f).coerceAtLeast(1f)
+        val ry = ((bottom - top) * 0.48f).coerceAtLeast(1f)
+        val smoothAmount = effect.smoothing.coerceIn(0f, 1f) * 0.48f
+
+        if (smoothAmount > 0f) {
+            val eyePoints = listOf(
+                com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE,
+                com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE
+            ).mapNotNull { face.getLandmark(it)?.position }
+            val mouthPoints = listOf(
+                com.google.mlkit.vision.face.FaceLandmark.MOUTH_LEFT,
+                com.google.mlkit.vision.face.FaceLandmark.MOUTH_RIGHT
+            ).mapNotNull { face.getLandmark(it)?.position }
             val eyeRadius2 = (rx * 0.13f) * (rx * 0.13f)
             val mouthRadius2 = (rx * 0.17f) * (rx * 0.17f)
-            for (y in top..bottom) {
-                for (x in left..right) {
-                    val nx = (x - cx) / rx
-                    val ny = (y - cy) / ry
-                    if (nx * nx + ny * ny > 1f) continue
-                    val eyeCount = protected.take(2).count { (px, py) -> (x - px) * (x - px) + (y - py) * (y - py) < eyeRadius2 }
-                    val mouthCount = protected.drop(2).any { (px, py) -> (x - px) * (x - px) + (y - py) * (y - py) < mouthRadius2 }
-                    if (eyeCount > 0 || mouthCount) continue
-                    var ar = 0; var ag = 0; var ab = 0; var count = 0
-                    for (dy in -1..1) for (dx in -1..1) {
-                        val color = pixels[(y + dy) * width + x + dx]
-                        ar += android.graphics.Color.red(color)
-                        ag += android.graphics.Color.green(color)
-                        ab += android.graphics.Color.blue(color)
-                        count++
-                    }
-                    val original = pixels[y * width + x]
-                    val blurR = ar / count; val blurG = ag / count; val blurB = ab / count
-                    val r = (android.graphics.Color.red(original) * (1f - smoothAmount) + blurR * smoothAmount).toInt()
-                    val g = (android.graphics.Color.green(original) * (1f - smoothAmount) + blurG * smoothAmount).toInt()
-                    val b = (android.graphics.Color.blue(original) * (1f - smoothAmount) + blurB * smoothAmount).toInt()
-                    result[y * width + x] = android.graphics.Color.rgb(r, g, b)
+            for (y in top..bottom) for (x in left..right) {
+                val nx = (x - cx) / rx
+                val ny = (y - cy) / ry
+                if (nx * nx + ny * ny > 1f) continue
+                if (eyePoints.any { (x - it.x) * (x - it.x) + (y - it.y) * (y - it.y) < eyeRadius2 }) continue
+                if (mouthPoints.any { (x - it.x) * (x - it.x) + (y - it.y) * (y - it.y) < mouthRadius2 }) continue
+                var ar = 0; var ag = 0; var ab = 0
+                for (dy in -1..1) for (dx in -1..1) {
+                    val color = pixels[(y + dy) * width + x + dx]
+                    ar += android.graphics.Color.red(color)
+                    ag += android.graphics.Color.green(color)
+                    ab += android.graphics.Color.blue(color)
                 }
+                val original = pixels[y * width + x]
+                val r = (android.graphics.Color.red(original) * (1f - smoothAmount) + (ar / 9) * smoothAmount).toInt()
+                val g = (android.graphics.Color.green(original) * (1f - smoothAmount) + (ag / 9) * smoothAmount).toInt()
+                val b = (android.graphics.Color.blue(original) * (1f - smoothAmount) + (ab / 9) * smoothAmount).toInt()
+                result[y * width + x] = android.graphics.Color.rgb(r, g, b)
             }
         }
     }
 
     val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     output.setPixels(result, 0, width, 0, 0, width, height)
-    if (blush <= 0f && lipstick <= 0f) return output
+    if (settings.none { it.blush > 0f || it.lipstick > 0f }) return output
     val canvas = AndroidCanvas(output)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    faces.forEach { face ->
+    faces.forEachIndexed { index, face ->
+        val effect = settings.getOrNull(index) ?: FaceEffectSettings()
         val bounds = face.boundingBox
-        if (blush > 0f) {
-            val cheekContours = listOf(FaceContour.LEFT_CHEEK, FaceContour.RIGHT_CHEEK)
-            cheekContours.forEach { type ->
+        if (effect.blush > 0f) {
+            listOf(FaceContour.LEFT_CHEEK, FaceContour.RIGHT_CHEEK).forEach { type ->
                 val points = face.getContour(type)?.points.orEmpty()
                 if (points.isNotEmpty()) {
                     val x = points.map { it.x }.average().toFloat()
                     val y = points.map { it.y }.average().toFloat()
                     val radius = (bounds.width() * 0.105f).coerceAtLeast(8f)
-                    val alpha = (blush * 85f).toInt().coerceIn(0, 85)
+                    val alpha = (effect.blush * 85f).toInt().coerceIn(0, 85)
                     paint.shader = RadialGradient(
                         x, y, radius,
                         intArrayOf(android.graphics.Color.argb(alpha, 220, 92, 120), android.graphics.Color.TRANSPARENT),
@@ -392,7 +407,7 @@ private fun applyFaceEffects(
                 }
             }
         }
-        if (lipstick > 0f) {
+        if (effect.lipstick > 0f) {
             val upper = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty()
             val lower = face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
             if (upper.size > 2 && lower.size > 2) {
@@ -402,13 +417,28 @@ private fun applyFaceEffects(
                     lower.asReversed().forEach { lineTo(it.x, it.y) }
                     close()
                 }
-                paint.color = android.graphics.Color.argb((lipstick * 145f).toInt().coerceIn(0, 145), 190, 38, 78)
+                paint.color = android.graphics.Color.argb((effect.lipstick * 145f).toInt().coerceIn(0, 145), 190, 38, 78)
                 paint.style = Paint.Style.FILL
                 canvas.drawPath(path, paint)
             }
         }
     }
     return output
+}
+
+@Composable
+private fun FaceSelector(faceCount: Int, selectedIndex: Int, onSelect: (Int) -> Unit) {
+    if (faceCount == 0) return
+    Column(Modifier.fillMaxWidth()) {
+        Text("КОГО РЕДАКТИРУЕМ", color = Color.LightGray, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = selectedIndex == -1, onClick = { onSelect(-1) }, label = { Text("Все лица") })
+            repeat(faceCount) { index ->
+                FilterChip(selected = selectedIndex == index, onClick = { onSelect(index) }, label = { Text("Лицо ${index + 1}") })
+            }
+        }
+    }
 }
 
 private fun applyAdjustments(source: Bitmap, brightness: Float, saturation: Float, warmth: Float): Bitmap {
