@@ -986,7 +986,7 @@ private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int): Bitmap {
     return Bitmap.createBitmap(output, width, height, Bitmap.Config.ARGB_8888)
 }
 
-private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float) {
+private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float): Bitmap {
     val strength = amount.coerceIn(0f, 1f)
     if (strength <= 0f || mask.width <= 0 || mask.height <= 0) return source
     val width = source.width
