@@ -22,6 +22,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -304,7 +306,18 @@ private fun FaceStudioApp() {
                         Image(
                             bitmap = rendered.asImageBitmap(),
                             contentDescription = "Предпросмотр фотографии",
-                            modifier = Modifier.fillMaxSize().padding(7.dp),
+                            modifier = Modifier.fillMaxSize().padding(7.dp).pointerInput(photo) {
+                                detectTapGestures(
+                                    onPress = {
+                                        showOriginal = true
+                                        try {
+                                            tryAwaitRelease()
+                                        } finally {
+                                            showOriginal = false
+                                        }
+                                    }
+                                )
+                            },
                             contentScale = ContentScale.Fit
                         )
                         if (showOriginal) {
