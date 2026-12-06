@@ -150,3 +150,39 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
     }
     return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(output, 0, w, 0, 0, w, h) }
 }
+
+
+/** Subtle, hair-mask-limited polish: texture smoothing and highlight lift. */
+internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: Int, maskHeight: Int, smoothness: Float, shine: Float): Bitmap {
+    if (categories.isEmpty() || maskWidth <= 0 || maskHeight <= 0 || (smoothness <= 0f && shine <= 0f)) return source
+    val w = source.width
+    val h = source.height
+    val input = IntArray(w * h)
+    source.getPixels(input, 0, w, 0, 0, w, h)
+    val output = input.copyOf()
+    val smooth = smoothness.coerceIn(0f, 1f) * 0.34f
+    val gloss = shine.coerceIn(0f, 1f) * 0.12f
+    for (y in 1 until h - 1) for (x in 1 until w - 1) {
+        val mx = (x.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
+        val my = (y.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
+        if (categories[my * maskWidth + mx].toInt() == 0) continue
+        val index = y * w + x
+        val center = input[index]
+        var rr = 0; var gg = 0; var bb = 0
+        for (oy in -1..1) for (ox in -1..1) {
+            val color = input[(y + oy) * w + x + ox]
+            rr += Color.red(color); gg += Color.green(color); bb += Color.blue(color)
+        }
+        val r = Color.red(center); val g = Color.green(center); val b = Color.blue(center)
+        val softenedR = r + ((rr / 9f - r) * smooth)
+        val softenedG = g + ((gg / 9f - g) * smooth)
+        val softenedB = b + ((bb / 9f - b) * smooth)
+        val luminance = (0.299f * r + 0.587f * g + 0.114f * b)
+        val highlight = ((luminance - 75f) / 180f).coerceIn(0f, 1f) * gloss * 255f
+        output[index] = Color.argb(255,
+            (softenedR + highlight).toInt().coerceIn(0, 255),
+            (softenedG + highlight).toInt().coerceIn(0, 255),
+            (softenedB + highlight).toInt().coerceIn(0, 255))
+    }
+    return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(output, 0, w, 0, 0, w, h) }
+}
