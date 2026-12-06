@@ -185,7 +185,7 @@ private fun FaceStudioApp() {
                             Button(onClick = { picker.launch("image/*") }) { Text("Выбрать фото") }
                         }
                     } else {
-                        val rendered = remember(photo, selected, brightness, saturation, warmth, showOriginal) {
+                        val rendered = remember(photo, selected, brightness, saturation, warmth, showOriginal, faceSettings) {
                             if (showOriginal) photo else applyFaceEffects(
                                 applyAdjustments(applyPreset(photo, selected), brightness, saturation, warmth),
                                 detectedFaces, faceSettings
@@ -248,18 +248,18 @@ private fun FaceStudioApp() {
                     EditorTab.SKIN -> {
                         FaceSelector(detectedFaces.size, selectedFaceIndex) { selectedFaceIndex = it }
                         if (detectedFaces.isEmpty()) Text("Лицо пока не найдено. Выбери фотографию, где лица хорошо видны.", color = Color.LightGray)
-                        AdjustmentSlider("Сглаживание кожи", activeSettings.smoothing, 0f..1f) {
-                            updateFaceSetting { it.copy(smoothing = it.coerceIn(0f, 1f)) }
+                        AdjustmentSlider("Сглаживание кожи", activeSettings.smoothing, 0f..1f) { value ->
+                            updateFaceSetting { settings -> settings.copy(smoothing = value.coerceIn(0f, 1f)) }
                         }
                         Text(if (selectedFaceIndex == -1) "Настройка применяется ко всем найденным лицам." else "Настройка применяется только к лицу ${selectedFaceIndex + 1}.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
                     EditorTab.MAKEUP -> {
                         FaceSelector(detectedFaces.size, selectedFaceIndex) { selectedFaceIndex = it }
-                        AdjustmentSlider("Румяна", activeSettings.blush, 0f..1f) {
-                            updateFaceSetting { it.copy(blush = it.coerceIn(0f, 1f)) }
+                        AdjustmentSlider("Румяна", activeSettings.blush, 0f..1f) { value ->
+                            updateFaceSetting { settings -> settings.copy(blush = value.coerceIn(0f, 1f)) }
                         }
-                        AdjustmentSlider("Помада", activeSettings.lipstick, 0f..1f) {
-                            updateFaceSetting { it.copy(lipstick = it.coerceIn(0f, 1f)) }
+                        AdjustmentSlider("Помада", activeSettings.lipstick, 0f..1f) { value ->
+                            updateFaceSetting { settings -> settings.copy(lipstick = value.coerceIn(0f, 1f)) }
                         }
                         Text(if (selectedFaceIndex == -1) "Макияж применяется ко всем лицам." else "Макияж применяется только к лицу ${selectedFaceIndex + 1}.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
