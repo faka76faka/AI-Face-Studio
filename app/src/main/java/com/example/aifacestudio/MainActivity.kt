@@ -537,6 +537,10 @@ private fun FaceStudioApp() {
                         if (original != null) FaceDetectionPanel(original!!)
                         else Text("Сначала выбери фотографию", color = Color.LightGray)
                     }
+                    EditorTab.SHAPE -> {
+                        Text("КОРРЕКЦИЯ ФОРМЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text("Здесь будут инструменты изменения контура: лицо, щёки, подбородок, руки, ноги и талия. Настоящая деформация с кистью и защитой фона ещё разрабатывается.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                    }
                     EditorTab.AI -> {
                         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
