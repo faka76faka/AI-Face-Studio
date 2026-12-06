@@ -254,7 +254,7 @@ private fun FaceStudioApp() {
                         Text(if (selectedFaceIndex == -1) "Настройка применяется ко всем найденным лицам." else "Настройка применяется только к лицу ${selectedFaceIndex + 1}.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
                     EditorTab.MAKEUP -> {
-                        FaceSelector(detectedFaces.size, selectedFaceIndex) { selectedFaceIndex = it }
+                        FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
                         AdjustmentSlider("Румяна", activeSettings.blush, 0f..1f) { value ->
                             updateFaceSetting { settings -> settings.copy(blush = value.coerceIn(0f, 1f)) }
                         }
