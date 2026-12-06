@@ -404,7 +404,7 @@ private fun FaceStudioApp() {
                                                 val p0 = points.first()
                                                 val p1 = points.last()
                                                 val delta = Offset((p1.x - p0.x) * brushStrength, (p1.y - p0.y) * brushStrength)
-                                                liquifyAt(base, p0, delta, radius * 2.4f, brushStrength)
+                                                liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, portraitMask?.confidence, portraitMask?.width ?: 0, portraitMask?.height ?: 0)
                                             }
                                         }
                                     }
