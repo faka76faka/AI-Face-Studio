@@ -34,6 +34,12 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Download and verify hair segmentation model
+        run: |
+          mkdir -p app/src/main/assets
+          curl --fail --location --retry 3 https://storage.googleapis.com/mediapipe-models/image_segmenter/hair_segmenter/float32/latest/hair_segmenter.tflite -o app/src/main/assets/hair_segmenter.tflite
+          echo "2628cf3ce5f695f604cbea2841e00befcaa3624bf80caf3664bef2656d59bf84  app/src/main/assets/hair_segmenter.tflite" | sha256sum -c -
+
       - name: Build APK
         run: gradle --no-daemon assembleDebug
 
