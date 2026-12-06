@@ -23,6 +23,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -196,6 +200,21 @@ private fun BeautyPresetCard(
     }
 }
 
+private fun mapPreviewPoint(point: Offset, size: IntSize, bitmap: Bitmap): Offset? {
+    if (size.width <= 14 || size.height <= 14) return null
+    val availableWidth = size.width - 14f
+    val availableHeight = size.height - 14f
+    val scale = minOf(availableWidth / bitmap.width, availableHeight / bitmap.height)
+    if (scale <= 0f) return null
+    val imageWidth = bitmap.width * scale
+    val imageHeight = bitmap.height * scale
+    val left = (size.width - imageWidth) / 2f
+    val top = (size.height - imageHeight) / 2f
+    val x = (point.x - left) / scale
+    val y = (point.y - top) / scale
+    return if (x in 0f..(bitmap.width - 1).toFloat() && y in 0f..(bitmap.height - 1).toFloat()) Offset(x, y) else null
+}
+
 private enum class EditorTab(val title: String, val icon: String) {
     LOOKS("Образы", "✨"), FILTERS("Фильтры", "🎨"), HAIR("Причёски", "💇"),
     RETOUCH("Изъяны", "🩹"), LIGHT("Свет", "☀️"), COLOR("Цвет", "🌈"),
@@ -243,6 +262,12 @@ private fun FaceStudioApp() {
     var hairBusy by remember { mutableStateOf(false) }
     var selectedHairColor by remember { mutableStateOf<Int?>(null) }
     var portraitDetail by remember { mutableFloatStateOf(0f) }
+    var manualEdits by remember { mutableStateOf<Bitmap?>(null) }
+    var undoStack by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+    var redoStack by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+    var brushSize by remember { mutableFloatStateOf(28f) }
+    var brushStrength by remember { mutableFloatStateOf(0.55f) }
+    var previewSize by remember { mutableStateOf(IntSize.Zero) }
     val hairSegmenter = remember(context) {
         val options = ImageSegmenter.ImageSegmenterOptions.builder()
             .setBaseOptions(BaseOptions.builder().setModelAssetPath("hair_segmenter.tflite").build())
@@ -255,7 +280,7 @@ private fun FaceStudioApp() {
     DisposableEffect(hairSegmenter) { onDispose { hairSegmenter.close() } }
     val segmenter = remember { Segmentation.getClient(SelfieSegmenterOptions.Builder().setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE).build()) }
     DisposableEffect(segmenter) { onDispose { segmenter.close() } }
-    LaunchedEffect(original) { faceSettings = emptyList(); selectedFaceIndex = -1; portraitMask = null; hairMask = null; selectedHairColor = null }
+    LaunchedEffect(original) { faceSettings = emptyList(); selectedFaceIndex = -1; portraitMask = null; hairMask = null; selectedHairColor = null; manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }
     LaunchedEffect(detectedFaces) {
         faceSettings = List(detectedFaces.size) { index -> faceSettings.getOrNull(index) ?: FaceEffectSettings() }
         if (selectedFaceIndex >= detectedFaces.size) selectedFaceIndex = -1
@@ -355,7 +380,37 @@ private fun FaceStudioApp() {
             ) {
                 Box(
                     Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp, bottom = 10.dp)
-                        .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp)),
+                        .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
+                        .onSizeChanged { previewSize = it }
+                        .pointerInput(tab, original, brushSize, brushStrength, previewSize) {
+                            if (tab == EditorTab.RETOUCH || tab == EditorTab.SHAPE) {
+                                var start = Offset.Zero
+                                val path = mutableListOf<Offset>()
+                                detectDragGestures(
+                                    onDragStart = { start = it; path.clear(); path.add(it) },
+                                    onDrag = { change, _ -> change.consume(); path.add(change.position) },
+                                    onDragEnd = {
+                                        val photo = original ?: return@detectDragGestures
+                                        val points = path.mapNotNull { mapPreviewPoint(it, previewSize, photo) }
+                                        if (points.isNotEmpty()) {
+                                            val base = manualEdits ?: photo
+                                            undoStack = (undoStack + listOf(base.copy(Bitmap.Config.ARGB_8888, true))).takeLast(12)
+                                            redoStack = emptyList()
+                                            val displayScale = minOf((previewSize.width - 14f) / photo.width, (previewSize.height - 14f) / photo.height).coerceAtLeast(0.001f)
+                                            val radius = (brushSize / displayScale).coerceIn(5f, photo.width * 0.22f)
+                                            manualEdits = if (tab == EditorTab.RETOUCH) {
+                                                healStroke(base, points, radius)
+                                            } else {
+                                                val p0 = points.first()
+                                                val p1 = points.last()
+                                                val delta = Offset((p1.x - p0.x) * brushStrength, (p1.y - p0.y) * brushStrength)
+                                                liquifyAt(base, p0, delta, radius * 2.4f, brushStrength)
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     val photo = original
@@ -369,17 +424,18 @@ private fun FaceStudioApp() {
                             Button(onClick = { picker.launch("image/*") }) { Text("Выбрать фото") }
                         }
                     } else {
-                        val rendered = remember(photo, selected, brightness, saturation, warmth, showOriginal, faceSettings, detectedFaces, portraitMask, backgroundBlur, hairMask, selectedHairColor, portraitDetail) {
+                        val renderSource = manualEdits ?: photo
+                        val rendered = remember(photo, renderSource, selected, brightness, saturation, warmth, showOriginal, faceSettings, detectedFaces, portraitMask, backgroundBlur, hairMask, selectedHairColor, portraitDetail) {
                             if (showOriginal) photo else {
                                 val edited = applyFaceEffects(
-                                    applyAdjustments(applyPreset(photo, selected), brightness, saturation, warmth),
+                                    applyAdjustments(applyPreset(renderSource, selected), brightness, saturation, warmth),
                                     detectedFaces, faceSettings
                                 )
                                 val mask = portraitMask
                                 val withBackground = if (mask != null && backgroundBlur > 0f) applyPortraitBlur(edited, mask, backgroundBlur) else edited
                                 val hMask = hairMask
                                 val hColor = selectedHairColor
-                                applyDetailEnhancement(if (hMask != null && hColor != null) applyHairColor(withBackground, hMask, hColor) else withBackground, portraitDetail)
+                                applyDetailEnhancement(applyDetailEnhancement(if (hMask != null && hColor != null) applyHairColor(withBackground, hMask, hColor) else withBackground, portraitDetail), portraitDetail)
                             }
                         }
                         Image(
@@ -502,8 +558,14 @@ private fun FaceStudioApp() {
                         }
                     }
                     EditorTab.RETOUCH -> {
-                        Text("ТОЧЕЧНАЯ РЕТУШЬ", Modifier.fillMaxWidth(), color = Color.LightGray, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Text("Инструмент удаления дефектов кожи будет работать касанием прямо по фотографии. Сейчас в проекте такого инструмента ещё нет, поэтому не выдаю обычный ползунок за готовую ретушь.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
+                        Text("УДАЛЕНИЕ МЕЛКИХ ДЕФЕКТОВ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text("Проводи пальцем по прыщикам и небольшим пятнам на фото. Кисть берёт текстуру рядом и мягко перекрывает дефект.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        AdjustmentSlider("Размер кисти", brushSize, 8f..64f) { brushSize = it }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = redoStack + listOf(manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
+                            OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = undoStack + listOf((manualEdits ?: original!!).copy(Bitmap.Config.ARGB_8888, true)); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
+                            TextButton(onClick = { manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }) { Text("Сброс") }
+                        }
                     }
                     EditorTab.LIGHT -> {
                         AdjustmentSlider("Яркость", brightness, -0.35f..0.35f) { brightness = it }
@@ -539,7 +601,14 @@ private fun FaceStudioApp() {
                     }
                     EditorTab.SHAPE -> {
                         Text("КОРРЕКЦИЯ ФОРМЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Text("Здесь будут инструменты изменения контура: лицо, щёки, подбородок, руки, ноги и талия. Настоящая деформация с кистью и защитой фона ещё разрабатывается.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        Text("Проведи пальцем по области и слегка потяни контур в нужную сторону. Работает локальная деформация изображения, а не фильтр размытия.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        AdjustmentSlider("Размер области", brushSize, 18f..110f) { brushSize = it }
+                        AdjustmentSlider("Сила деформации", brushStrength, 0.1f..1f) { brushStrength = it }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = redoStack + listOf(manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
+                            OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = undoStack + listOf((manualEdits ?: original!!).copy(Bitmap.Config.ARGB_8888, true)); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
+                            TextButton(onClick = { manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }) { Text("Сброс") }
+                        }
                     }
                     EditorTab.AI -> {
                         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
@@ -608,8 +677,9 @@ private fun FaceStudioApp() {
                                 busy = true
                                 scope.launch {
                                     val result = withContext(Dispatchers.Default) {
+                                        val sourcePhoto = manualEdits ?: photo
                                         val edited = applyFaceEffects(
-                                            applyAdjustments(applyPreset(photo, selected), brightness, saturation, warmth),
+                                            applyAdjustments(applyPreset(sourcePhoto, selected), brightness, saturation, warmth),
                                             detectedFaces, faceSettings
                                         )
                                         val mask = portraitMask
