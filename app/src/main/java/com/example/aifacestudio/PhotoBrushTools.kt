@@ -91,20 +91,57 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
 
 internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bitmap {
     if (points.isEmpty()) return source
-    var result = source
-    val spacing = (radius * 0.35f).coerceAtLeast(2f)
+    val w = source.width
+    val h = source.height
+    val original = IntArray(w * h)
+    val output = IntArray(w * h)
+    source.getPixels(original, 0, w, 0, 0, w, h)
+    original.copyInto(output)
+    val r = radius.coerceIn(3f, 90f)
+    val spacing = (r * 0.30f).coerceAtLeast(2f)
+    val centers = ArrayList<Offset>()
     for (i in points.indices) {
         val p = points[i]
         val previous = points.getOrNull(i - 1)
-        val distance = if (previous == null) 0f else kotlin.math.hypot(p.x - previous.x, p.y - previous.y)
-        val steps = max(1, (distance / spacing).toInt())
-        for (step in 0..steps) {
-            if (i > 0 && step == 0) continue
-            val t = step.toFloat() / steps
-            val x = if (previous == null) p.x else previous.x + (p.x - previous.x) * t
-            val y = if (previous == null) p.y else previous.y + (p.y - previous.y) * t
-            result = healAt(result, x, y, radius)
+        if (previous == null) centers.add(p) else {
+            val distance = kotlin.math.hypot(p.x - previous.x, p.y - previous.y)
+            val steps = max(1, (distance / spacing).toInt())
+            for (step in 1..steps) {
+                val t = step.toFloat() / steps
+                centers.add(Offset(previous.x + (p.x - previous.x) * t, previous.y + (p.y - previous.y) * t))
+            }
         }
     }
-    return result
+    val offset = (r * 1.8f).toInt().coerceAtLeast(4)
+    for (center in centers) {
+        val cx = center.x.toInt().coerceIn(0, w - 1)
+        val cy = center.y.toInt().coerceIn(0, h - 1)
+        val sx = if (cx + offset + r < w) cx + offset else (cx - offset).coerceAtLeast(0)
+        val left = max(0, cx - r.toInt())
+        val right = min(w - 1, cx + r.toInt())
+        val top = max(0, cy - r.toInt())
+        val bottom = min(h - 1, cy + r.toInt())
+        for (py in top..bottom) for (px in left..right) {
+            val dx = px - cx
+            val dy = py - cy
+            val d = sqrt((dx * dx + dy * dy).toFloat())
+            if (d >= r) continue
+            val feather = ((r - d) / (r * 0.28f)).coerceIn(0f, 1f)
+            val blend = feather * feather * (3f - 2f * feather)
+            val tx = (sx + dx).coerceIn(0, w - 1)
+            val ty = cy + dy
+            if (ty !in 0 until h) continue
+            val target = output[py * w + px]
+            val sample = original[ty * w + tx]
+            val tr = Color.red(target); val tg = Color.green(target); val tb = Color.blue(target)
+            val sr = Color.red(sample); val sg = Color.green(sample); val sb = Color.blue(sample)
+            output[py * w + px] = Color.argb(
+                255,
+                (tr + (sr - tr) * blend).toInt().coerceIn(0, 255),
+                (tg + (sg - tg) * blend).toInt().coerceIn(0, 255),
+                (tb + (sb - tb) * blend).toInt().coerceIn(0, 255)
+            )
+        }
+    }
+    return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(output, 0, w, 0, 0, w, h) }
 }
