@@ -1,6 +1,8 @@
 package com.example.aifacestudio
 
 import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas as AndroidCanvas
@@ -153,6 +155,29 @@ private fun FaceStudioApp() {
                     if (busy) CircularProgressIndicator()
                 }
                 if (original != null) FaceDetectionPanel(original!!)
+                Spacer(Modifier.height(12.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF252238))
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                        Text("РАСШИРЕННЫЙ AI-РЕДАКТОР", fontWeight = FontWeight.Bold, color = Color(0xFFB7A2FF))
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            "Ретушь кожи, макияж, перекраска волос, изменение формы лица и другие инструменты FaceStudio. Обработка выполняется в браузере на устройстве; модели загружаются при первом запуске.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.LightGray
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://georgegach.github.io/facestudio/"))
+                                context.startActivity(intent)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Открыть расширенный редактор") }
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
                 Text("ЭФФЕКТЫ", modifier = Modifier.fillMaxWidth(), color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(8.dp))
