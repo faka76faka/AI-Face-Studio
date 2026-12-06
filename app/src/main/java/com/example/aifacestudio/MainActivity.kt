@@ -185,7 +185,7 @@ private fun FaceStudioApp() {
                             Button(onClick = { picker.launch("image/*") }) { Text("Выбрать фото") }
                         }
                     } else {
-                        val rendered = remember(photo, selected, brightness, saturation, warmth, showOriginal, faceSettings) {
+                        val rendered = remember(photo, selected, brightness, saturation, warmth, showOriginal, faceSettings, detectedFaces) {
                             if (showOriginal) photo else applyFaceEffects(
                                 applyAdjustments(applyPreset(photo, selected), brightness, saturation, warmth),
                                 detectedFaces, faceSettings
@@ -246,7 +246,7 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Теплота", warmth, -0.5f..0.5f) { warmth = it }
                     }
                     EditorTab.SKIN -> {
-                        FaceSelector(detectedFaces.size, selectedFaceIndex) { selectedFaceIndex = it }
+                        FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
                         if (detectedFaces.isEmpty()) Text("Лицо пока не найдено. Выбери фотографию, где лица хорошо видны.", color = Color.LightGray)
                         AdjustmentSlider("Сглаживание кожи", activeSettings.smoothing, 0f..1f) { value ->
                             updateFaceSetting { settings -> settings.copy(smoothing = value.coerceIn(0f, 1f)) }
@@ -427,15 +427,39 @@ private fun applyFaceEffects(
 }
 
 @Composable
-private fun FaceSelector(faceCount: Int, selectedIndex: Int, onSelect: (Int) -> Unit) {
-    if (faceCount == 0) return
+private fun FaceSelector(bitmap: Bitmap?, faces: List<Face>, selectedIndex: Int, onSelect: (Int) -> Unit) {
+    if (faces.isEmpty()) return
     Column(Modifier.fillMaxWidth()) {
         Text("КОГО РЕДАКТИРУЕМ", color = Color.LightGray, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = selectedIndex == -1, onClick = { onSelect(-1) }, label = { Text("Все лица") })
-            repeat(faceCount) { index ->
-                FilterChip(selected = selectedIndex == index, onClick = { onSelect(index) }, label = { Text("Лицо ${index + 1}") })
+            faces.forEachIndexed { index, face ->
+                val thumbnail = remember(bitmap, face) {
+                    if (bitmap == null) null else {
+                        val bounds = face.boundingBox
+                        val left = bounds.left.coerceIn(0, bitmap.width - 1)
+                        val top = bounds.top.coerceIn(0, bitmap.height - 1)
+                        val right = bounds.right.coerceIn(left + 1, bitmap.width)
+                        val bottom = bounds.bottom.coerceIn(top + 1, bitmap.height)
+                        Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top)
+                    }
+                }
+                FilterChip(
+                    selected = selectedIndex == index,
+                    onClick = { onSelect(index) },
+                    label = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (thumbnail != null) Image(
+                                bitmap = thumbnail.asImageBitmap(),
+                                contentDescription = null,
+                                modifier = Modifier.size(30.dp),
+                                contentScale = ContentScale.Crop
+                            )
+                            Text("Лицо ${index + 1}")
+                        }
+                    }
+                )
             }
         }
     }
