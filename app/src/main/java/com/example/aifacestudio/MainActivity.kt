@@ -745,3 +745,39 @@ private fun FaceDetectionPanel(bitmap: Bitmap) {
         }
     }
 }
+
+
+private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float): Bitmap {
+    val strength = amount.coerceIn(0f, 1f)
+    if (strength <= 0f || mask.width <= 0 || mask.height <= 0) return source
+    val width = source.width
+    val height = source.height
+    val smallWidth = (width / 12).coerceAtLeast(1)
+    val smallHeight = (height / 12).coerceAtLeast(1)
+    val tiny = Bitmap.createScaledBitmap(source, smallWidth, smallHeight, true)
+    val blurred = Bitmap.createScaledBitmap(tiny, width, height, true)
+    if (tiny !== source && !tiny.isRecycled) tiny.recycle()
+    val originalPixels = IntArray(width * height)
+    val blurredPixels = IntArray(width * height)
+    source.getPixels(originalPixels, 0, width, 0, 0, width, height)
+    blurred.getPixels(blurredPixels, 0, width, 0, 0, width, height)
+    val outputPixels = IntArray(width * height)
+    for (y in 0 until height) {
+        val my = (y.toFloat() / height * mask.height).toInt().coerceIn(0, mask.height - 1)
+        for (x in 0 until width) {
+            val mx = (x.toFloat() / width * mask.width).toInt().coerceIn(0, mask.width - 1)
+            val confidence = mask.confidence[my * mask.width + mx].coerceIn(0f, 1f)
+            val foreground = ((confidence - 0.32f) / 0.36f).coerceIn(0f, 1f)
+            val blurMix = (1f - foreground) * strength
+            val index = y * width + x
+            val a = originalPixels[index]
+            val b = blurredPixels[index]
+            val red = (android.graphics.Color.red(a) * (1f - blurMix) + android.graphics.Color.red(b) * blurMix).toInt()
+            val green = (android.graphics.Color.green(a) * (1f - blurMix) + android.graphics.Color.green(b) * blurMix).toInt()
+            val blue = (android.graphics.Color.blue(a) * (1f - blurMix) + android.graphics.Color.blue(b) * blurMix).toInt()
+            outputPixels[index] = android.graphics.Color.rgb(red.coerceIn(0, 255), green.coerceIn(0, 255), blue.coerceIn(0, 255))
+        }
+    }
+    blurred.recycle()
+    return Bitmap.createBitmap(outputPixels, width, height, Bitmap.Config.ARGB_8888)
+}
