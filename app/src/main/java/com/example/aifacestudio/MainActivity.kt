@@ -34,6 +34,8 @@ import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceContour
 import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
+import com.google.mlkit.vision.segmentation.Segmentation
+import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -72,6 +74,8 @@ class MainActivity : ComponentActivity() {
         setContent { FaceStudioApp() }
     }
 }
+
+private data class PortraitMask(val confidence: FloatArray, val width: Int, val height: Int)
 
 private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f)
 
@@ -158,7 +162,12 @@ private fun FaceStudioApp() {
     var detectedFaces by remember { mutableStateOf<List<Face>>(emptyList()) }
     var faceSettings by remember { mutableStateOf<List<FaceEffectSettings>>(emptyList()) }
     var selectedFaceIndex by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(original) { faceSettings = emptyList(); selectedFaceIndex = -1 }
+    var portraitMask by remember { mutableStateOf<PortraitMask?>(null) }
+    var segmentationBusy by remember { mutableStateOf(false) }
+    var backgroundBlur by remember { mutableFloatStateOf(0.65f) }
+    val segmenter = remember { Segmentation.getClient(SelfieSegmenterOptions.Builder().setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE).build()) }
+    DisposableEffect(segmenter) { onDispose { segmenter.close() } }
+    LaunchedEffect(original) { faceSettings = emptyList(); selectedFaceIndex = -1; portraitMask = null }
     LaunchedEffect(detectedFaces) {
         faceSettings = List(detectedFaces.size) { index -> faceSettings.getOrNull(index) ?: FaceEffectSettings() }
         if (selectedFaceIndex >= detectedFaces.size) selectedFaceIndex = -1
@@ -249,11 +258,15 @@ private fun FaceStudioApp() {
                             Button(onClick = { picker.launch("image/*") }) { Text("Выбрать фото") }
                         }
                     } else {
-                        val rendered = remember(photo, selected, brightness, saturation, warmth, showOriginal, faceSettings, detectedFaces) {
-                            if (showOriginal) photo else applyFaceEffects(
-                                applyAdjustments(applyPreset(photo, selected), brightness, saturation, warmth),
-                                detectedFaces, faceSettings
-                            )
+                        val rendered = remember(photo, selected, brightness, saturation, warmth, showOriginal, faceSettings, detectedFaces, portraitMask, backgroundBlur) {
+                            if (showOriginal) photo else {
+                                val edited = applyFaceEffects(
+                                    applyAdjustments(applyPreset(photo, selected), brightness, saturation, warmth),
+                                    detectedFaces, faceSettings
+                                )
+                                val mask = portraitMask
+                                if (mask != null && backgroundBlur > 0f) applyPortraitBlur(edited, mask, backgroundBlur) else edited
+                            }
                         }
                         Image(
                             bitmap = rendered.asImageBitmap(),
@@ -359,12 +372,53 @@ private fun FaceStudioApp() {
                     }
                     EditorTab.AI -> {
                         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF201D20))) {
-                            Column(Modifier.padding(14.dp)) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("AI-ИНСТРУМЕНТЫ", color = Color(0xFFFFC46B), fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.height(5.dp))
-                                Text("Следующий этап: локальная ретушь, возраст, причёски, макияж и генеративные эффекты. Здесь появятся только реально подключённые инструменты.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                                Spacer(Modifier.height(8.dp))
-                                Text("Автономно: базовые функции работают без сети. Облако: будет дополнительным режимом без аккаунта, только по твоему выбору.", color = Color(0xFF9AD9B0), style = MaterialTheme.typography.bodySmall)
+                                Text("Портретная сегментация работает локально: модель отделяет человека от фона прямо на телефоне.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                Button(
+                                    onClick = {
+                                        val photo = original
+                                        if (photo != null && !segmentationBusy) {
+                                            segmentationBusy = true
+                                            scope.launch {
+                                                try {
+                                                    val mask = withContext(Dispatchers.Default) {
+                                                        suspendCancellableCoroutine<PortraitMask> { continuation ->
+                                                            segmenter.process(InputImage.fromBitmap(photo, 0))
+                                                                .addOnSuccessListener { result ->
+                                                                    if (continuation.isActive) {
+                                                                        val values = FloatArray(result.width * result.height)
+                                                                        result.buffer.asFloatBuffer().get(values)
+                                                                        continuation.resume(PortraitMask(values, result.width, result.height))
+                                                                    }
+                                                                }
+                                                                .addOnFailureListener { error ->
+                                                                    if (continuation.isActive) continuation.resumeWithException(error)
+                                                                }
+                                                        }
+                                                    }
+                                                    portraitMask = mask
+                                                    Toast.makeText(context, "Человек отделён от фона", Toast.LENGTH_SHORT).show()
+                                                } catch (error: Exception) {
+                                                    Toast.makeText(context, "Ошибка сегментации: ${error.localizedMessage ?: "неизвестно"}", Toast.LENGTH_LONG).show()
+                                                } finally {
+                                                    segmentationBusy = false
+                                                }
+                                            }
+                                        }
+                                    },
+                                    enabled = original != null && !segmentationBusy,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    if (segmentationBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    else Text(if (portraitMask == null) "Распознать человека и фон" else "Перераспознать фон")
+                                }
+                                if (portraitMask != null) {
+                                    AdjustmentSlider("Сила размытия фона", backgroundBlur, 0f..1f) { backgroundBlur = it }
+                                    OutlinedButton(onClick = { portraitMask = null }, modifier = Modifier.fillMaxWidth()) { Text("Сбросить сегментацию") }
+                                }
+                                Text("Отдельная маска волос, перекраска и примерка причёсок требуют специализированной модели. Сегментацию человека не выдаём за маску волос.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
+                                Text("Сегментация выполняется на устройстве и не требует интернета после установки.", color = Color(0xFF9AD9B0), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -380,10 +434,12 @@ private fun FaceStudioApp() {
                                 busy = true
                                 scope.launch {
                                     val result = withContext(Dispatchers.Default) {
-                                        applyFaceEffects(
+                                        val edited = applyFaceEffects(
                                             applyAdjustments(applyPreset(photo, selected), brightness, saturation, warmth),
                                             detectedFaces, faceSettings
                                         )
+                                        val mask = portraitMask
+                                        if (mask != null && backgroundBlur > 0f) applyPortraitBlur(edited, mask, backgroundBlur) else edited
                                     }
                                     val saved = withContext(Dispatchers.IO) { saveBitmap(context, result) }
                                     busy = false
