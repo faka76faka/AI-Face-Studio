@@ -36,6 +36,11 @@ import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.segmentation.Segmentation
 import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
+import com.google.mediapipe.framework.image.BitmapImageBuilder
+import com.google.mediapipe.framework.image.ByteBufferExtractor
+import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.imagesegmenter.ImageSegmenter
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -76,6 +81,17 @@ class MainActivity : ComponentActivity() {
 }
 
 private data class PortraitMask(val confidence: FloatArray, val width: Int, val height: Int)
+private data class HairMask(val categories: ByteArray, val width: Int, val height: Int)
+private val hairColors = listOf(
+    "Брюнет" to android.graphics.Color.rgb(55, 31, 22),
+    "Шоколад" to android.graphics.Color.rgb(105, 57, 35),
+    "Каштан" to android.graphics.Color.rgb(145, 76, 42),
+    "Блонд" to android.graphics.Color.rgb(220, 184, 105),
+    "Рыжий" to android.graphics.Color.rgb(190, 72, 28),
+    "Розовый" to android.graphics.Color.rgb(210, 88, 145),
+    "Синий" to android.graphics.Color.rgb(45, 85, 175),
+    "Фиолетовый" to android.graphics.Color.rgb(120, 70, 165)
+)
 
 private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f)
 
@@ -165,9 +181,22 @@ private fun FaceStudioApp() {
     var portraitMask by remember { mutableStateOf<PortraitMask?>(null) }
     var segmentationBusy by remember { mutableStateOf(false) }
     var backgroundBlur by remember { mutableFloatStateOf(0.65f) }
+    var hairMask by remember { mutableStateOf<HairMask?>(null) }
+    var hairBusy by remember { mutableStateOf(false) }
+    var selectedHairColor by remember { mutableStateOf<Int?>(null) }
+    val hairSegmenter = remember(context) {
+        val options = ImageSegmenter.ImageSegmenterOptions.builder()
+            .setBaseOptions(BaseOptions.builder().setModelAssetPath("hair_segmenter.tflite").build())
+            .setRunningMode(RunningMode.IMAGE)
+            .setOutputCategoryMask(true)
+            .setOutputConfidenceMasks(false)
+            .build()
+        ImageSegmenter.createFromOptions(context, options)
+    }
+    DisposableEffect(hairSegmenter) { onDispose { hairSegmenter.close() } }
     val segmenter = remember { Segmentation.getClient(SelfieSegmenterOptions.Builder().setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE).build()) }
     DisposableEffect(segmenter) { onDispose { segmenter.close() } }
-    LaunchedEffect(original) { faceSettings = emptyList(); selectedFaceIndex = -1; portraitMask = null }
+    LaunchedEffect(original) { faceSettings = emptyList(); selectedFaceIndex = -1; portraitMask = null; hairMask = null; selectedHairColor = null }
     LaunchedEffect(detectedFaces) {
         faceSettings = List(detectedFaces.size) { index -> faceSettings.getOrNull(index) ?: FaceEffectSettings() }
         if (selectedFaceIndex >= detectedFaces.size) selectedFaceIndex = -1
@@ -265,7 +294,10 @@ private fun FaceStudioApp() {
                                     detectedFaces, faceSettings
                                 )
                                 val mask = portraitMask
-                                if (mask != null && backgroundBlur > 0f) applyPortraitBlur(edited, mask, backgroundBlur) else edited
+                                val withBackground = if (mask != null && backgroundBlur > 0f) applyPortraitBlur(edited, mask, backgroundBlur) else edited
+                                val hMask = hairMask
+                                val hColor = selectedHairColor
+                                if (hMask != null && hColor != null) applyHairColor(withBackground, hMask, hColor) else withBackground
                             }
                         }
                         Image(
@@ -417,8 +449,56 @@ private fun FaceStudioApp() {
                                     AdjustmentSlider("Сила размытия фона", backgroundBlur, 0f..1f) { backgroundBlur = it }
                                     OutlinedButton(onClick = { portraitMask = null }, modifier = Modifier.fillMaxWidth()) { Text("Сбросить сегментацию") }
                                 }
-                                Text("Отдельная маска волос, перекраска и примерка причёсок требуют специализированной модели. Сегментацию человека не выдаём за маску волос.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
-                                Text("Сегментация выполняется на устройстве и не требует интернета после установки.", color = Color(0xFF9AD9B0), style = MaterialTheme.typography.bodySmall)
+                                Divider(color = Color(0xFF39343A))
+                                Text("ВОЛОСЫ", color = Color(0xFFFFC46B), fontWeight = FontWeight.Bold)
+                                Text("Отдельная нейросеть строит маску волос и позволяет перекрашивать их локально.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                Button(
+                                    onClick = {
+                                        val photo = original
+                                        if (photo != null && !hairBusy) {
+                                            hairBusy = true
+                                            scope.launch {
+                                                try {
+                                                    val result = withContext(Dispatchers.Default) {
+                                                        val mpImage = BitmapImageBuilder(photo).build()
+                                                        val segmentation = hairSegmenter.segment(mpImage)
+                                                        val maskImage = segmentation.categoryMask().get()
+                                                        val buffer = ByteBufferExtractor.extract(maskImage)
+                                                        buffer.rewind()
+                                                        val categories = ByteArray(buffer.remaining())
+                                                        buffer.get(categories)
+                                                        HairMask(categories, maskImage.width, maskImage.height)
+                                                    }
+                                                    hairMask = result
+                                                    if (selectedHairColor == null) selectedHairColor = hairColors.first().second
+                                                    Toast.makeText(context, "Маска волос готова", Toast.LENGTH_SHORT).show()
+                                                } catch (error: Exception) {
+                                                    Toast.makeText(context, "Не удалось распознать волосы: ${error.localizedMessage ?: "ошибка модели"}", Toast.LENGTH_LONG).show()
+                                                } finally { hairBusy = false }
+                                            }
+                                        }
+                                    },
+                                    enabled = original != null && !hairBusy,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    if (hairBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    else Text(if (hairMask == null) "Распознать волосы" else "Обновить маску волос")
+                                }
+                                if (hairMask != null) {
+                                    Text("ЦВЕТ ВОЛОС", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        hairColors.forEach { (name, color) ->
+                                            FilterChip(
+                                                selected = selectedHairColor == color,
+                                                onClick = { selectedHairColor = color },
+                                                label = { Text(name) }
+                                            )
+                                        }
+                                    }
+                                    OutlinedButton(onClick = { selectedHairColor = null; hairMask = null }, modifier = Modifier.fillMaxWidth()) { Text("Сбросить цвет волос") }
+                                    Text("Модель рассчитана на один хорошо видимый портрет. На групповых снимках и сложных причёсках маска может ошибаться.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
+                                }
+                                Text("Обработка выполняется на устройстве. Интернет нужен только для первоначальной установки приложения.", color = Color(0xFF9AD9B0), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -439,7 +519,10 @@ private fun FaceStudioApp() {
                                             detectedFaces, faceSettings
                                         )
                                         val mask = portraitMask
-                                        if (mask != null && backgroundBlur > 0f) applyPortraitBlur(edited, mask, backgroundBlur) else edited
+                                        val withBackground = if (mask != null && backgroundBlur > 0f) applyPortraitBlur(edited, mask, backgroundBlur) else edited
+                                        val hMask = hairMask
+                                        val hColor = selectedHairColor
+                                        if (hMask != null && hColor != null) applyHairColor(withBackground, hMask, hColor) else withBackground
                                     }
                                     val saved = withContext(Dispatchers.IO) { saveBitmap(context, result) }
                                     busy = false
@@ -803,7 +886,46 @@ private fun FaceDetectionPanel(bitmap: Bitmap) {
 }
 
 
-private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float): Bitmap {
+private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int): Bitmap {
+    if (mask.width <= 0 || mask.height <= 0 || mask.categories.isEmpty()) return source
+    val width = source.width
+    val height = source.height
+    val pixels = IntArray(width * height)
+    source.getPixels(pixels, 0, width, 0, 0, width, height)
+    val tintR = android.graphics.Color.red(tint).toFloat()
+    val tintG = android.graphics.Color.green(tint).toFloat()
+    val tintB = android.graphics.Color.blue(tint).toFloat()
+    val tintLuma = (0.299f * tintR + 0.587f * tintG + 0.114f * tintB).coerceAtLeast(1f)
+    val output = pixels.copyOf()
+    for (y in 1 until height - 1) {
+        val my = (y.toFloat() / height * mask.height).toInt().coerceIn(0, mask.height - 1)
+        for (x in 1 until width - 1) {
+            val mx = (x.toFloat() / width * mask.width).toInt().coerceIn(0, mask.width - 1)
+            var hairVotes = 0
+            for (dy in -1..1) for (dx in -1..1) {
+                val sx = ((x + dx).toFloat() / width * mask.width).toInt().coerceIn(0, mask.width - 1)
+                val sy = ((y + dy).toFloat() / height * mask.height).toInt().coerceIn(0, mask.height - 1)
+                if ((mask.categories[sy * mask.width + sx].toInt() and 0xFF) == 1) hairVotes++
+            }
+            if (hairVotes < 4) continue
+            val index = y * width + x
+            val original = pixels[index]
+            val r = android.graphics.Color.red(original).toFloat()
+            val g = android.graphics.Color.green(original).toFloat()
+            val b = android.graphics.Color.blue(original).toFloat()
+            val luma = 0.299f * r + 0.587f * g + 0.114f * b
+            val scale = (luma / tintLuma).coerceIn(0.35f, 1.8f)
+            val alpha = (hairVotes / 9f * 0.72f).coerceIn(0f, 0.72f)
+            val nr = r * (1f - alpha) + (tintR * scale).coerceIn(0f, 255f) * alpha
+            val ng = g * (1f - alpha) + (tintG * scale).coerceIn(0f, 255f) * alpha
+            val nb = b * (1f - alpha) + (tintB * scale).coerceIn(0f, 255f) * alpha
+            output[index] = android.graphics.Color.rgb(nr.toInt().coerceIn(0, 255), ng.toInt().coerceIn(0, 255), nb.toInt().coerceIn(0, 255))
+        }
+    }
+    return Bitmap.createBitmap(output, width, height, Bitmap.Config.ARGB_8888)
+}
+
+private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float) {
     val strength = amount.coerceIn(0f, 1f)
     if (strength <= 0f || mask.width <= 0 || mask.height <= 0) return source
     val width = source.width
