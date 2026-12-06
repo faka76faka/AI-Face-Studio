@@ -572,55 +572,7 @@ private fun FaceStudioApp() {
                                     AdjustmentSlider("Сила размытия фона", backgroundBlur, 0f..1f) { backgroundBlur = it }
                                     OutlinedButton(onClick = { portraitMask = null }, modifier = Modifier.fillMaxWidth()) { Text("Сбросить сегментацию") }
                                 }
-                                Divider(color = Color(0xFF39343A))
-                                Text("ВОЛОСЫ", color = Color(0xFFFFC46B), fontWeight = FontWeight.Bold)
-                                Text("Отдельная нейросеть строит маску волос и позволяет перекрашивать их локально.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                                Button(
-                                    onClick = {
-                                        val photo = original
-                                        if (photo != null && !hairBusy) {
-                                            hairBusy = true
-                                            scope.launch {
-                                                try {
-                                                    val result = withContext(Dispatchers.Default) {
-                                                        val mpImage = BitmapImageBuilder(photo).build()
-                                                        val segmentation = hairSegmenter.segment(mpImage)
-                                                        val maskImage = segmentation.categoryMask().get()
-                                                        val buffer = ByteBufferExtractor.extract(maskImage)
-                                                        buffer.rewind()
-                                                        val categories = ByteArray(buffer.remaining())
-                                                        buffer.get(categories)
-                                                        HairMask(categories, maskImage.width, maskImage.height)
-                                                    }
-                                                    hairMask = result
-                                                    if (selectedHairColor == null) selectedHairColor = hairColors.first().second
-                                                    Toast.makeText(context, "Маска волос готова", Toast.LENGTH_SHORT).show()
-                                                } catch (error: Exception) {
-                                                    Toast.makeText(context, "Не удалось распознать волосы: ${error.localizedMessage ?: "ошибка модели"}", Toast.LENGTH_LONG).show()
-                                                } finally { hairBusy = false }
-                                            }
-                                        }
-                                    },
-                                    enabled = original != null && !hairBusy,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    if (hairBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                    else Text(if (hairMask == null) "Распознать волосы" else "Обновить маску волос")
-                                }
-                                if (hairMask != null) {
-                                    Text("ЦВЕТ ВОЛОС", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
-                                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                        hairColors.forEach { (name, color) ->
-                                            FilterChip(
-                                                selected = selectedHairColor == color,
-                                                onClick = { selectedHairColor = color },
-                                                label = { Text(name) }
-                                            )
-                                        }
-                                    }
-                                    OutlinedButton(onClick = { selectedHairColor = null; hairMask = null }, modifier = Modifier.fillMaxWidth()) { Text("Сбросить цвет волос") }
-                                    Text("Модель рассчитана на один хорошо видимый портрет. На групповых снимках и сложных причёсках маска может ошибаться.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
-                                }
+
                                 Text("Обработка выполняется на устройстве. Интернет нужен только для первоначальной установки приложения.", color = Color(0xFF9AD9B0), style = MaterialTheme.typography.bodySmall)
                             }
                         }
