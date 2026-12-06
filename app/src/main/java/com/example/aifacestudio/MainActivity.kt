@@ -74,6 +74,9 @@ private fun FaceStudioApp() {
     val scope = rememberCoroutineScope()
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var selected by remember { mutableStateOf(Preset.ORIGINAL) }
+    var brightness by remember { mutableFloatStateOf(0f) }
+    var saturation by remember { mutableFloatStateOf(1f) }
+    var warmth by remember { mutableFloatStateOf(0f) }
     var busy by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -86,6 +89,9 @@ private fun FaceStudioApp() {
                     }
                 }
                 selected = Preset.ORIGINAL
+                brightness = 0f
+                saturation = 1f
+                warmth = 0f
                 busy = false
                 if (original == null) Toast.makeText(context, "Не удалось открыть фото", Toast.LENGTH_SHORT).show()
             }
@@ -134,7 +140,9 @@ private fun FaceStudioApp() {
                             Button(onClick = { picker.launch("image/*") }) { Text("Выбрать фото") }
                         }
                     } else {
-                        val filtered = remember(photo, selected) { applyPreset(photo, selected) }
+                        val filtered = remember(photo, selected, brightness, saturation, warmth) {
+                            applyAdjustments(applyPreset(photo, selected), brightness, saturation, warmth)
+                        }
                         Image(
                             bitmap = filtered.asImageBitmap(),
                             contentDescription = "Фото для редактирования",
@@ -158,6 +166,11 @@ private fun FaceStudioApp() {
                     }
                 }
                 Spacer(Modifier.height(14.dp))
+                Text("ТОНКАЯ НАСТРОЙКА", modifier = Modifier.fillMaxWidth(), color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
+                AdjustmentSlider("Яркость", brightness, -0.35f..0.35f) { brightness = it }
+                AdjustmentSlider("Насыщенность", saturation, 0f..2f) { saturation = it }
+                AdjustmentSlider("Теплота", warmth, -0.5f..0.5f) { warmth = it }
+                Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
                         onClick = { picker.launch("image/*") },
@@ -169,7 +182,9 @@ private fun FaceStudioApp() {
                             if (photo != null && !busy) {
                                 busy = true
                                 scope.launch {
-                                    val result = withContext(Dispatchers.IO) { applyPreset(photo, selected) }
+                                    val result = withContext(Dispatchers.IO) {
+                                        applyAdjustments(applyPreset(photo, selected), brightness, saturation, warmth)
+                                    }
                                     val saved = withContext(Dispatchers.IO) { saveBitmap(context, result) }
                                     busy = false
                                     Toast.makeText(
@@ -188,6 +203,34 @@ private fun FaceStudioApp() {
             }
         }
     }
+}
+
+@Composable
+private fun AdjustmentSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.bodySmall)
+            Text(String.format(java.util.Locale.US, "%.2f", value), style = MaterialTheme.typography.bodySmall, color = Color.LightGray)
+        }
+        Slider(value = value, onValueChange = onChange, valueRange = range)
+    }
+}
+
+private fun applyAdjustments(source: Bitmap, brightness: Float, saturation: Float, warmth: Float): Bitmap {
+    val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    val b = brightness * 255f
+    val r = 1f + warmth
+    val blue = 1f - warmth
+    val matrix = ColorMatrix(floatArrayOf(
+        r, 0f, 0f, 0f, b,
+        0f, 1f, 0f, 0f, b,
+        0f, 0f, blue, 0f, b,
+        0f, 0f, 0f, 1f, 0f
+    ))
+    matrix.setSaturation(saturation)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { colorFilter = ColorMatrixColorFilter(matrix) }
+    AndroidCanvas(output).drawBitmap(source, 0f, 0f, paint)
+    return output
 }
 
 private fun applyPreset(source: Bitmap, preset: Preset): Bitmap {
