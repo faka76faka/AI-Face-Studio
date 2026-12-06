@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f)
+private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f)
 
 private enum class EditorTab(val title: String) {
     FILTERS("Фильтры"), LIGHT("Свет"), COLOR("Цвет"), SKIN("Кожа"), MAKEUP("Макияж"), FACE("Лицо"), AI("AI")
@@ -261,6 +261,9 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Помада", activeSettings.lipstick, 0f..1f) { value ->
                             updateFaceSetting { settings -> settings.copy(lipstick = value.coerceIn(0f, 1f)) }
                         }
+                        AdjustmentSlider("Осветление глаз", activeSettings.eyeBrightening, 0f..1f) { value ->
+                            updateFaceSetting { settings -> settings.copy(eyeBrightening = value.coerceIn(0f, 1f)) }
+                        }
                         Text(if (selectedFaceIndex == -1) "Макияж применяется ко всем лицам." else "Макияж применяется только к лицу ${selectedFaceIndex + 1}.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
                     EditorTab.FACE -> {
@@ -328,7 +331,7 @@ private fun applyFaceEffects(
     faces: List<Face>,
     settings: List<FaceEffectSettings>
 ): Bitmap {
-    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f }) return source
+    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f }) return source
     val width = source.width
     val height = source.height
     val pixels = IntArray(width * height)
@@ -347,8 +350,9 @@ private fun applyFaceEffects(
         val rx = ((right - left) * 0.48f).coerceAtLeast(1f)
         val ry = ((bottom - top) * 0.48f).coerceAtLeast(1f)
         val smoothAmount = effect.smoothing.coerceIn(0f, 1f) * 0.48f
+        val eyeAmount = effect.eyeBrightening.coerceIn(0f, 1f) * 0.28f
 
-        if (smoothAmount > 0f) {
+        if (smoothAmount > 0f || eyeAmount > 0f) {
             val eyePoints = listOf(
                 com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE,
                 com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE
@@ -363,7 +367,7 @@ private fun applyFaceEffects(
                 val nx = (x - cx) / rx
                 val ny = (y - cy) / ry
                 if (nx * nx + ny * ny > 1f) continue
-                if (eyePoints.any { (x - it.x) * (x - it.x) + (y - it.y) * (y - it.y) < eyeRadius2 }) continue
+                val nearEye = eyePoints.any { (x - it.x) * (x - it.x) + (y - it.y) * (y - it.y) < eyeRadius2 }
                 if (mouthPoints.any { (x - it.x) * (x - it.x) + (y - it.y) * (y - it.y) < mouthRadius2 }) continue
                 var ar = 0; var ag = 0; var ab = 0
                 for (dy in -1..1) for (dx in -1..1) {
@@ -373,10 +377,15 @@ private fun applyFaceEffects(
                     ab += android.graphics.Color.blue(color)
                 }
                 val original = pixels[y * width + x]
-                val r = (android.graphics.Color.red(original) * (1f - smoothAmount) + (ar / 9) * smoothAmount).toInt()
-                val g = (android.graphics.Color.green(original) * (1f - smoothAmount) + (ag / 9) * smoothAmount).toInt()
-                val b = (android.graphics.Color.blue(original) * (1f - smoothAmount) + (ab / 9) * smoothAmount).toInt()
-                result[y * width + x] = android.graphics.Color.rgb(r, g, b)
+                var r = android.graphics.Color.red(original) * (1f - smoothAmount) + (ar / 9) * smoothAmount
+                var g = android.graphics.Color.green(original) * (1f - smoothAmount) + (ag / 9) * smoothAmount
+                var b = android.graphics.Color.blue(original) * (1f - smoothAmount) + (ab / 9) * smoothAmount
+                if (nearEye && eyeAmount > 0f) {
+                    r += (255f - r) * eyeAmount
+                    g += (255f - g) * eyeAmount
+                    b += (255f - b) * eyeAmount
+                }
+                result[y * width + x] = android.graphics.Color.rgb(r.toInt().coerceIn(0, 255), g.toInt().coerceIn(0, 255), b.toInt().coerceIn(0, 255))
             }
         }
     }
