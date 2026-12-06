@@ -51,7 +51,7 @@ internal fun healAt(source: Bitmap, x: Float, y: Float, radius: Float): Bitmap {
 }
 
 /** Local liquify warp. Drag inward to gently pull a contour toward the finger. */
-internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Float, strength: Float): Bitmap {
+internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Float, strength: Float, protectionMask: FloatArray? = null, maskWidth: Int = 0, maskHeight: Int = 0): Bitmap {
     val w = source.width
     val h = source.height
     val r = radius.coerceIn(8f, 240f)
@@ -70,6 +70,11 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
         val dy = py - cy
         val dist = sqrt(dx * dx + dy * dy)
         if (dist >= r) continue
+        if (protectionMask != null && maskWidth > 0 && maskHeight > 0) {
+            val mx = (px.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
+            val my = (py.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
+            if (protectionMask[my * maskWidth + mx] < 0.30f) continue
+        }
         val weight = (1f - dist / r)
         val influence = weight * weight * amount
         val sampleX = (px - drag.x * influence).coerceIn(0f, (w - 1).toFloat())
