@@ -184,6 +184,7 @@ private fun FaceStudioApp() {
     var hairMask by remember { mutableStateOf<HairMask?>(null) }
     var hairBusy by remember { mutableStateOf(false) }
     var selectedHairColor by remember { mutableStateOf<Int?>(null) }
+    var portraitDetail by remember { mutableFloatStateOf(0f) }
     val hairSegmenter = remember(context) {
         val options = ImageSegmenter.ImageSegmenterOptions.builder()
             .setBaseOptions(BaseOptions.builder().setModelAssetPath("hair_segmenter.tflite").build())
@@ -287,7 +288,7 @@ private fun FaceStudioApp() {
                             Button(onClick = { picker.launch("image/*") }) { Text("Выбрать фото") }
                         }
                     } else {
-                        val rendered = remember(photo, selected, brightness, saturation, warmth, showOriginal, faceSettings, detectedFaces, portraitMask, backgroundBlur) {
+                        val rendered = remember(photo, selected, brightness, saturation, warmth, showOriginal, faceSettings, detectedFaces, portraitMask, backgroundBlur, hairMask, selectedHairColor, portraitDetail) {
                             if (showOriginal) photo else {
                                 val edited = applyFaceEffects(
                                     applyAdjustments(applyPreset(photo, selected), brightness, saturation, warmth),
@@ -297,7 +298,7 @@ private fun FaceStudioApp() {
                                 val withBackground = if (mask != null && backgroundBlur > 0f) applyPortraitBlur(edited, mask, backgroundBlur) else edited
                                 val hMask = hairMask
                                 val hColor = selectedHairColor
-                                if (hMask != null && hColor != null) applyHairColor(withBackground, hMask, hColor) else withBackground
+                                applyDetailEnhancement(if (hMask != null && hColor != null) applyHairColor(withBackground, hMask, hColor) else withBackground, portraitDetail)
                             }
                         }
                         Image(
@@ -406,6 +407,9 @@ private fun FaceStudioApp() {
                         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF201D20))) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("AI-ИНСТРУМЕНТЫ", color = Color(0xFFFFC46B), fontWeight = FontWeight.Bold)
+                                Text("Детализация портрета", color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
+                                AdjustmentSlider("Локальная резкость", portraitDetail, 0f..1f) { portraitDetail = it }
+                                Text("Это классическое улучшение деталей, не генеративная нейросеть. Оно не меняет черты лица.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
                                 Text("Портретная сегментация работает локально: модель отделяет человека от фона прямо на телефоне.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                 Button(
                                     onClick = {
@@ -885,6 +889,41 @@ private fun FaceDetectionPanel(bitmap: Bitmap) {
     }
 }
 
+
+private fun applyDetailEnhancement(source: Bitmap, amount: Float): Bitmap {
+    val strength = amount.coerceIn(0f, 1f)
+    if (strength <= 0.001f || source.width < 3 || source.height < 3) return source
+    val width = source.width
+    val height = source.height
+    val input = IntArray(width * height)
+    source.getPixels(input, 0, width, 0, 0, width, height)
+    val output = input.copyOf()
+    val mix = strength * 0.72f
+    for (y in 1 until height - 1) {
+        for (x in 1 until width - 1) {
+            val i = y * width + x
+            val center = input[i]
+            val cR = android.graphics.Color.red(center)
+            val cG = android.graphics.Color.green(center)
+            val cB = android.graphics.Color.blue(center)
+            var sumR = 0; var sumG = 0; var sumB = 0
+            for (dy in -1..1) for (dx in -1..1) {
+                val p = input[(y + dy) * width + x + dx]
+                sumR += android.graphics.Color.red(p)
+                sumG += android.graphics.Color.green(p)
+                sumB += android.graphics.Color.blue(p)
+            }
+            val blurR = sumR / 9f
+            val blurG = sumG / 9f
+            val blurB = sumB / 9f
+            val r = (cR + (cR - blurR) * mix).toInt().coerceIn(0, 255)
+            val g = (cG + (cG - blurG) * mix).toInt().coerceIn(0, 255)
+            val b = (cB + (cB - blurB) * mix).toInt().coerceIn(0, 255)
+            output[i] = android.graphics.Color.rgb(r, g, b)
+        }
+    }
+    return Bitmap.createBitmap(output, width, height, Bitmap.Config.ARGB_8888)
+}
 
 private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int): Bitmap {
     if (mask.width <= 0 || mask.height <= 0 || mask.categories.isEmpty()) return source
