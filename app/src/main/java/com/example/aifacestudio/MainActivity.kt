@@ -195,7 +195,7 @@ private fun BeautyPresetCard(
                 }
             }
             Spacer(Modifier.height(5.dp))
-            Text(preset.title, style = MaterialTheme.typography.labelSmall, color = if (selected) Color(0xFFFFC46B) else Color.White, textAlign = TextAlign.Center, maxLines = 2)
+            Text(preset.title, style = MaterialTheme.typography.labelSmall, color = if (selected) Color(0xFF5148C8) else Color(0xFF596276), textAlign = TextAlign.Center, maxLines = 2)
         }
     }
 }
@@ -382,7 +382,7 @@ private fun FaceStudioApp() {
                     Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp, bottom = 10.dp)
                         .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
                         .onSizeChanged { previewSize = it }
-                        .pointerInput(tab, original, brushSize, brushStrength, previewSize) {
+                        .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack) {
                             if (tab == EditorTab.RETOUCH || tab == EditorTab.SHAPE) {
                                 var start = Offset.Zero
                                 val path = mutableListOf<Offset>()
@@ -419,7 +419,7 @@ private fun FaceStudioApp() {
                             Text("✦", color = Color(0xFFFFC46B), style = MaterialTheme.typography.displayLarge)
                             Text("Твоя фотография", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(6.dp))
-                            Text("Выбери снимок, чтобы начать редактирование", color = Color.LightGray, textAlign = TextAlign.Center)
+                            Text("Выбери снимок, чтобы начать редактирование", color = Color(0xFF687386), textAlign = TextAlign.Center)
                             Spacer(Modifier.height(18.dp))
                             Button(onClick = { picker.launch("image/*") }) { Text("Выбрать фото") }
                         }
@@ -547,9 +547,9 @@ private fun FaceStudioApp() {
                                             Modifier.size(48.dp).background(Color(color), CircleShape),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            if (selectedHairColor == color) Text("✓", color = Color.White, fontWeight = FontWeight.Bold)
+                                            if (selectedHairColor == color) Text("✓", color = Color(0xFF202536), fontWeight = FontWeight.Bold)
                                         }
-                                        Text(name, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                        Text(name, color = Color(0xFF596276), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     }
                                 }
                             }
