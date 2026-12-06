@@ -104,16 +104,13 @@ private fun BeautyPresetCard(
     faces: List<Face>,
     onClick: () -> Unit
 ) {
-    val preview = remember(photo, preset, faces) {
+    val preview = remember(photo, preset) {
         photo?.let {
-            val settings = List(faces.size) {
-                FaceEffectSettings(preset.smoothing, preset.blush, preset.lipstick, preset.eyes)
-            }
-            applyFaceEffects(
-                applyAdjustments(applyPreset(it, preset.base), preset.brightness, preset.saturation, preset.warmth),
-                faces,
-                settings
-            )
+            val scale = minOf(1f, 240f / maxOf(it.width, it.height).toFloat())
+            val thumb = if (scale < 1f) Bitmap.createScaledBitmap(
+                it, (it.width * scale).toInt().coerceAtLeast(1), (it.height * scale).toInt().coerceAtLeast(1), true
+            ) else it
+            applyAdjustments(applyPreset(thumb, preset.base), preset.brightness, preset.saturation, preset.warmth)
         }
     }
     Card(
