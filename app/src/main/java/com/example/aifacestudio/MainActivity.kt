@@ -68,6 +68,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private enum class EditorTab(val title: String) {
+    FILTERS("Фильтры"), LIGHT("Свет"), COLOR("Цвет"), FACE("Лицо"), AI("AI")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FaceStudioApp() {
@@ -75,155 +79,173 @@ private fun FaceStudioApp() {
     val scope = rememberCoroutineScope()
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var selected by remember { mutableStateOf(Preset.ORIGINAL) }
+    var tab by remember { mutableStateOf(EditorTab.FILTERS) }
     var brightness by remember { mutableFloatStateOf(0f) }
     var saturation by remember { mutableFloatStateOf(1f) }
     var warmth by remember { mutableFloatStateOf(0f) }
+    var showOriginal by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            scope.launch {
-                busy = true
-                original = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use {
-                        BitmapFactory.decodeStream(it)
-                    }
-                }
-                selected = Preset.ORIGINAL
-                brightness = 0f
-                saturation = 1f
-                warmth = 0f
-                busy = false
-                if (original == null) Toast.makeText(context, "Не удалось открыть фото", Toast.LENGTH_SHORT).show()
+        if (uri != null) scope.launch {
+            busy = true
+            original = withContext(Dispatchers.IO) {
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
             }
+            selected = Preset.ORIGINAL
+            brightness = 0f
+            saturation = 1f
+            warmth = 0f
+            showOriginal = false
+            busy = false
+            if (original == null) Toast.makeText(context, "Не удалось открыть фото", Toast.LENGTH_SHORT).show()
         }
     }
 
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Color(0xFFB7A2FF),
-            secondary = Color(0xFF9AD9D0),
-            background = Color(0xFF101014),
-            surface = Color(0xFF1A1A22)
-        )
-    ) {
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = Color(0xFFFFC46B),
+        secondary = Color(0xFFE9A7B0),
+        background = Color(0xFF09090B),
+        surface = Color(0xFF19191E)
+    )) {
         Scaffold(
+            containerColor = Color(0xFF09090B),
             topBar = {
                 TopAppBar(
                     title = {
                         Column {
                             Text("AI Face Studio", fontWeight = FontWeight.Bold)
-                            Text("Твоя фотолаборатория", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
+                            Text("Фоторедактор", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF101014))
+                    actions = {
+                        TextButton(onClick = { showOriginal = !showOriginal }, enabled = original != null) {
+                            Text(if (showOriginal) "Результат" else "До / после", color = Color(0xFFFFC46B))
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF09090B))
                 )
-            },
-            containerColor = Color(0xFF101014)
+            }
         ) { padding ->
             Column(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp),
+                Modifier.fillMaxSize().padding(padding).padding(horizontal = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(Modifier.height(12.dp))
                 Box(
-                    modifier = Modifier.fillMaxWidth().weight(1f)
-                        .background(Color(0xFF20202A), RoundedCornerShape(24.dp)),
+                    Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp, bottom = 10.dp)
+                        .background(Color(0xFF17171C), RoundedCornerShape(22.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     val photo = original
                     if (photo == null) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Добавь фотографию", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.height(8.dp))
-                            Text("Начнём с базовых эффектов", color = Color.LightGray)
+                            Text("✦", color = Color(0xFFFFC46B), style = MaterialTheme.typography.displayLarge)
+                            Text("Твоя фотография", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(6.dp))
+                            Text("Выбери снимок, чтобы начать редактирование", color = Color.LightGray, textAlign = TextAlign.Center)
                             Spacer(Modifier.height(18.dp))
                             Button(onClick = { picker.launch("image/*") }) { Text("Выбрать фото") }
                         }
                     } else {
-                        val filtered = remember(photo, selected, brightness, saturation, warmth) {
-                            applyAdjustments(applyPreset(photo, selected), brightness, saturation, warmth)
+                        val rendered = remember(photo, selected, brightness, saturation, warmth, showOriginal) {
+                            if (showOriginal) photo else applyAdjustments(
+                                applyPreset(photo, selected), brightness, saturation, warmth
+                            )
                         }
                         Image(
-                            bitmap = filtered.asImageBitmap(),
-                            contentDescription = "Фото для редактирования",
-                            modifier = Modifier.fillMaxSize().padding(8.dp),
+                            bitmap = rendered.asImageBitmap(),
+                            contentDescription = "Предпросмотр фотографии",
+                            modifier = Modifier.fillMaxSize().padding(7.dp),
                             contentScale = ContentScale.Fit
                         )
+                        if (showOriginal) {
+                            Surface(
+                                Modifier.align(Alignment.TopStart).padding(12.dp),
+                                color = Color(0xCC111116), shape = RoundedCornerShape(8.dp)
+                            ) { Text("ОРИГИНАЛ", Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = Color.White, style = MaterialTheme.typography.labelSmall) }
+                        }
                     }
-                    if (busy) CircularProgressIndicator()
+                    if (busy) CircularProgressIndicator(color = Color(0xFFFFC46B))
                 }
-                if (original != null) FaceDetectionPanel(original!!)
-                Spacer(Modifier.height(12.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF252238))
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                        Text("РАСШИРЕННЫЙ AI-РЕДАКТОР", fontWeight = FontWeight.Bold, color = Color(0xFFB7A2FF))
-                        Spacer(Modifier.height(5.dp))
-                        Text(
-                            "Ретушь кожи, макияж, перекраска волос, изменение формы лица и другие инструменты FaceStudio. Фото обрабатывается на устройстве, но при работе отправляется анонимная статистика использования. Модели загружаются при первом запуске.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.LightGray
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Button(
-                            onClick = {
-                                val intent = Intent(context, FaceStudioWebActivity::class.java)
-                                context.startActivity(intent)
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Открыть расширенный редактор") }
-                    }
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("ИНСТРУМЕНТЫ", color = Color.LightGray, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    Text("Локальная обработка", color = Color(0xFF9AD9B0), style = MaterialTheme.typography.labelSmall)
                 }
-                Spacer(Modifier.height(16.dp))
-                Text("ЭФФЕКТЫ", modifier = Modifier.fillMaxWidth(), color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Preset.entries.forEach { preset ->
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    EditorTab.entries.forEach { item ->
                         FilterChip(
-                            selected = selected == preset,
-                            onClick = { selected = preset },
-                            label = { Text(preset.title) }
+                            selected = tab == item,
+                            onClick = { tab = item },
+                            label = { Text(item.title) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0xFFFFC46B),
+                                selectedLabelColor = Color(0xFF19130A)
+                            )
                         )
                     }
                 }
-                Spacer(Modifier.height(14.dp))
-                Text("ТОНКАЯ НАСТРОЙКА", modifier = Modifier.fillMaxWidth(), color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
-                AdjustmentSlider("Яркость", brightness, -0.35f..0.35f) { brightness = it }
-                AdjustmentSlider("Насыщенность", saturation, 0f..2f) { saturation = it }
-                AdjustmentSlider("Теплота", warmth, -0.5f..0.5f) { warmth = it }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(8.dp))
+
+                when (tab) {
+                    EditorTab.FILTERS -> {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Preset.entries.forEach { preset ->
+                                FilterChip(selected = selected == preset, onClick = { selected = preset }, label = { Text(preset.title) })
+                            }
+                        }
+                    }
+                    EditorTab.LIGHT -> {
+                        AdjustmentSlider("Яркость", brightness, -0.35f..0.35f) { brightness = it }
+                    }
+                    EditorTab.COLOR -> {
+                        AdjustmentSlider("Насыщенность", saturation, 0f..2f) { saturation = it }
+                        AdjustmentSlider("Теплота", warmth, -0.5f..0.5f) { warmth = it }
+                    }
+                    EditorTab.FACE -> {
+                        if (original != null) FaceDetectionPanel(original!!)
+                        else Text("Сначала выбери фотографию", color = Color.LightGray)
+                    }
+                    EditorTab.AI -> {
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF201D20))) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text("AI-ИНСТРУМЕНТЫ", color = Color(0xFFFFC46B), fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(5.dp))
+                                Text("Следующий этап: локальная ретушь, возраст, причёски, макияж и генеративные эффекты. Здесь появятся только реально подключённые инструменты.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                Spacer(Modifier.height(8.dp))
+                                Text("Автономно: базовые функции работают без сети. Облако: будет дополнительным режимом без аккаунта, только по твоему выбору.", color = Color(0xFF9AD9B0), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(
-                        onClick = { picker.launch("image/*") },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Другое фото") }
+                    OutlinedButton(onClick = { picker.launch("image/*") }, Modifier.weight(1f)) { Text("Открыть фото") }
                     Button(
                         onClick = {
                             val photo = original
                             if (photo != null && !busy) {
                                 busy = true
                                 scope.launch {
-                                    val result = withContext(Dispatchers.IO) {
+                                    val result = withContext(Dispatchers.Default) {
                                         applyAdjustments(applyPreset(photo, selected), brightness, saturation, warmth)
                                     }
                                     val saved = withContext(Dispatchers.IO) { saveBitmap(context, result) }
                                     busy = false
-                                    Toast.makeText(
-                                        context,
-                                        if (saved) "Фото сохранено в галерею" else "Не удалось сохранить фото",
-                                        Toast.LENGTH_LONG
-                                    ).show()
+                                    Toast.makeText(context, if (saved) "Фото сохранено в галерею" else "Не удалось сохранить фото", Toast.LENGTH_LONG).show()
                                 }
                             }
                         },
-                        modifier = Modifier.weight(1f),
+                        Modifier.weight(1f),
                         enabled = original != null && !busy
                     ) { Text("Сохранить") }
                 }
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(12.dp))
             }
         }
     }
