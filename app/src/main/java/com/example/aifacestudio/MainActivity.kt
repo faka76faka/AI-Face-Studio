@@ -262,8 +262,28 @@ private fun FaceStudioApp() {
                         }
                     },
                     actions = {
-                        TextButton(onClick = { showOriginal = !showOriginal }, enabled = original != null) {
-                            Text(if (showOriginal) "Результат" else "До / после", color = Color(0xFFFFC46B))
+                        Box(
+                            modifier = Modifier.size(48.dp).pointerInput(original) {
+                                detectTapGestures(
+                                    onPress = {
+                                        if (original != null) {
+                                            showOriginal = true
+                                            try {
+                                                tryAwaitRelease()
+                                            } finally {
+                                                showOriginal = false
+                                            }
+                                        }
+                                    }
+                                )
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "◐",
+                                color = if (original != null) Color(0xFFFFC46B) else Color.DarkGray,
+                                style = MaterialTheme.typography.headlineMedium
+                            )
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF09090B))
@@ -306,18 +326,7 @@ private fun FaceStudioApp() {
                         Image(
                             bitmap = rendered.asImageBitmap(),
                             contentDescription = "Предпросмотр фотографии",
-                            modifier = Modifier.fillMaxSize().padding(7.dp).pointerInput(photo) {
-                                detectTapGestures(
-                                    onPress = {
-                                        showOriginal = true
-                                        try {
-                                            tryAwaitRelease()
-                                        } finally {
-                                            showOriginal = false
-                                        }
-                                    }
-                                )
-                            },
+                            modifier = Modifier.fillMaxSize().padding(7.dp),
                             contentScale = ContentScale.Fit
                         )
                         if (showOriginal) {
