@@ -84,7 +84,7 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
             val b = extract(c01) * (1f - fx) + extract(c11) * fx
             return (a * (1f - fy) + b * fy).toInt().coerceIn(0, 255)
         }
-        output[py * w + px] = Color.argb(255, channel(Color::red), channel(Color::green), channel(Color::blue))
+        output[py * w + px] = Color.argb(255, channel { Color.red(it) }, channel { Color.green(it) }, channel { Color.blue(it) })
     }
     return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(output, 0, w, 0, 0, w, h) }
 }
