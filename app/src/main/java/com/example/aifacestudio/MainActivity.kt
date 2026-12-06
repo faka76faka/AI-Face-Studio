@@ -117,6 +117,9 @@ class MainActivity : ComponentActivity() {
 
 private data class PortraitMask(val confidence: FloatArray, val width: Int, val height: Int)
 private data class HairMask(val categories: ByteArray, val width: Int, val height: Int)
+private enum class HairTool(val title: String, val icon: String) {
+    VOLUME("Объём у корней", "↗"), FLYAWAYS("Убрать волоски", "✂"), POLISH("Пригладить", "〰"), SHINE("Блеск", "✦")
+}
 private val hairColors = listOf(
     "Брюнет" to android.graphics.Color.rgb(55, 31, 22),
     "Шоколад" to android.graphics.Color.rgb(105, 57, 35),
@@ -216,7 +219,7 @@ private fun mapPreviewPoint(point: Offset, size: IntSize, bitmap: Bitmap): Offse
 }
 
 private enum class EditorTab(val title: String, val icon: String) {
-    LOOKS("Образы", "✨"), FILTERS("Фильтры", "🎨"), HAIR("Причёски", "💇"),
+    LOOKS("Образы", "✨"), FILTERS("Фильтры", "🎨"), HAIR("Волосы", "💇"),
     RETOUCH("Изъяны", "🩹"), LIGHT("Свет", "☀️"), COLOR("Цвет", "🌈"),
     SKIN("Кожа", "🫧"), MAKEUP("Макияж", "💄"), FACE("Лицо", "🙂"), AI("Фон и AI", "✦"),
     SHAPE("Форма", "〰️")
@@ -261,6 +264,10 @@ private fun FaceStudioApp() {
     var hairMask by remember { mutableStateOf<HairMask?>(null) }
     var hairBusy by remember { mutableStateOf(false) }
     var selectedHairColor by remember { mutableStateOf<Int?>(null) }
+    var selectedHairTool by remember { mutableStateOf(HairTool.VOLUME) }
+    var hairSmoothness by remember { mutableFloatStateOf(0f) }
+    var hairShine by remember { mutableFloatStateOf(0f) }
+    val hairProtectionMask = remember(hairMask) { hairMask?.categories?.map { if (it.toInt() == 0) 0f else 1f }?.toFloatArray() }
     var portraitDetail by remember { mutableFloatStateOf(0f) }
     var manualEdits by remember { mutableStateOf<Bitmap?>(null) }
     var undoStack by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
@@ -280,7 +287,7 @@ private fun FaceStudioApp() {
     DisposableEffect(hairSegmenter) { onDispose { hairSegmenter.close() } }
     val segmenter = remember { Segmentation.getClient(SelfieSegmenterOptions.Builder().setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE).build()) }
     DisposableEffect(segmenter) { onDispose { segmenter.close() } }
-    LaunchedEffect(original) { faceSettings = emptyList(); selectedFaceIndex = -1; portraitMask = null; hairMask = null; selectedHairColor = null; manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }
+    LaunchedEffect(original) { faceSettings = emptyList(); selectedFaceIndex = -1; portraitMask = null; hairMask = null; selectedHairColor = null; selectedHairTool = HairTool.VOLUME; hairSmoothness = 0f; hairShine = 0f; manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }
     LaunchedEffect(detectedFaces) {
         faceSettings = List(detectedFaces.size) { index -> faceSettings.getOrNull(index) ?: FaceEffectSettings() }
         if (selectedFaceIndex >= detectedFaces.size) selectedFaceIndex = -1
@@ -382,8 +389,8 @@ private fun FaceStudioApp() {
                     Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp, bottom = 10.dp)
                         .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
                         .onSizeChanged { previewSize = it }
-                        .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack) {
-                            if (tab == EditorTab.RETOUCH || tab == EditorTab.SHAPE) {
+                        .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, hairMask, hairProtectionMask) {
+                            if (tab == EditorTab.RETOUCH || tab == EditorTab.SHAPE || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS))) {
                                 var start = Offset.Zero
                                 val path = mutableListOf<Offset>()
                                 detectDragGestures(
@@ -398,13 +405,18 @@ private fun FaceStudioApp() {
                                             redoStack = emptyList()
                                             val displayScale = minOf((previewSize.width - 14f) / photo.width, (previewSize.height - 14f) / photo.height).coerceAtLeast(0.001f)
                                             val radius = (brushSize / displayScale).coerceIn(5f, photo.width * 0.22f)
-                                            manualEdits = if (tab == EditorTab.RETOUCH) {
-                                                healStroke(base, points, radius)
-                                            } else {
-                                                val p0 = points.first()
-                                                val p1 = points.last()
-                                                val delta = Offset((p1.x - p0.x) * brushStrength, (p1.y - p0.y) * brushStrength)
-                                                liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, portraitMask?.confidence, portraitMask?.width ?: 0, portraitMask?.height ?: 0)
+                                            manualEdits = when {
+                                                tab == EditorTab.RETOUCH || (tab == EditorTab.HAIR && selectedHairTool == HairTool.FLYAWAYS) -> healStroke(base, points, radius.coerceAtMost(24f / displayScale))
+                                                tab == EditorTab.HAIR -> {
+                                                    val p0 = points.first(); val p1 = points.last()
+                                                    val delta = Offset((p1.x - p0.x) * brushStrength, (p1.y - p0.y) * brushStrength)
+                                                    liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, hairProtectionMask, hairMask?.width ?: 0, hairMask?.height ?: 0)
+                                                }
+                                                else -> {
+                                                    val p0 = points.first(); val p1 = points.last()
+                                                    val delta = Offset((p1.x - p0.x) * brushStrength, (p1.y - p0.y) * brushStrength)
+                                                    liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, portraitMask?.confidence, portraitMask?.width ?: 0, portraitMask?.height ?: 0)
+                                                }
                                             }
                                         }
                                     }
@@ -425,7 +437,7 @@ private fun FaceStudioApp() {
                         }
                     } else {
                         val renderSource = manualEdits ?: photo
-                        val rendered = remember(photo, renderSource, selected, brightness, saturation, warmth, showOriginal, faceSettings, detectedFaces, portraitMask, backgroundBlur, hairMask, selectedHairColor, portraitDetail) {
+                        val rendered = remember(photo, renderSource, selected, brightness, saturation, warmth, showOriginal, faceSettings, detectedFaces, portraitMask, backgroundBlur, hairMask, selectedHairColor, portraitDetail, hairSmoothness, hairShine) {
                             if (showOriginal) photo else {
                                 val edited = applyFaceEffects(
                                     applyAdjustments(applyPreset(renderSource, selected), brightness, saturation, warmth),
@@ -435,7 +447,7 @@ private fun FaceStudioApp() {
                                 val withBackground = if (mask != null && backgroundBlur > 0f) applyPortraitBlur(edited, mask, backgroundBlur) else edited
                                 val hMask = hairMask
                                 val hColor = selectedHairColor
-                                applyDetailEnhancement(applyDetailEnhancement(if (hMask != null && hColor != null) applyHairColor(withBackground, hMask, hColor) else withBackground, portraitDetail), portraitDetail)
+                                applyDetailEnhancement(if (hMask != null) applyHairFinish(if (hColor != null) applyHairColor(withBackground, hMask, hColor) else withBackground, hMask.categories, hMask.width, hMask.height, hairSmoothness, hairShine) else withBackground, portraitDetail)
                             }
                         }
                         Image(
@@ -503,7 +515,7 @@ private fun FaceStudioApp() {
                         }
                     }
                     EditorTab.HAIR -> {
-                        Text("ЦВЕТ ВОЛОС", Modifier.fillMaxWidth(), color = Color.LightGray, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text("ИНСТРУМЕНТЫ ДЛЯ ВОЛОС", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         if (hairMask == null) {
                             Text("Сначала распознаём волосы, затем выбираем цвет. Фото остаётся сверху.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                             Button(
@@ -537,6 +549,41 @@ private fun FaceStudioApp() {
                                 else Text("Распознать волосы")
                             }
                         } else {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                HairTool.entries.forEach { tool ->
+                                    Card(
+                                        modifier = Modifier.width(94.dp).height(76.dp).clickable { selectedHairTool = tool },
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = if (selectedHairTool == tool) androidx.compose.foundation.BorderStroke(2.dp, Color(0xFF6B63D9)) else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5E8F0)),
+                                        colors = CardDefaults.cardColors(containerColor = if (selectedHairTool == tool) Color(0xFFECEBFF) else Color.White)
+                                    ) {
+                                        Column(Modifier.fillMaxSize().padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                            Text(tool.icon, style = MaterialTheme.typography.titleLarge, color = Color(0xFF5148C8))
+                                            Text(tool.title, style = MaterialTheme.typography.labelSmall, color = Color(0xFF596276), textAlign = TextAlign.Center, maxLines = 2)
+                                        }
+                                    }
+                                }
+                            }
+                            when (selectedHairTool) {
+                                HairTool.VOLUME -> {
+                                    Text("Проведи по корням и слегка потяни наружу. Деформация ограничена маской волос.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                    AdjustmentSlider("Сила объёма", brushStrength, 0.10f..0.75f) { brushStrength = it }
+                                    AdjustmentSlider("Размер области", brushSize, 12f..72f) { brushSize = it }
+                                }
+                                HairTool.FLYAWAYS -> {
+                                    Text("Проводи кистью по отдельным торчащим волоскам. Инструмент заменяет их текстурой рядом; лучше работать короткими штрихами.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                    AdjustmentSlider("Размер кисти", brushSize, 5f..28f) { brushSize = it }
+                                }
+                                HairTool.POLISH -> {
+                                    Text("Мягко сглаживает мелкую пушистость внутри распознанной области волос.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                    AdjustmentSlider("Приглаживание", hairSmoothness, 0f..1f) { hairSmoothness = it }
+                                }
+                                HairTool.SHINE -> {
+                                    Text("Добавляет деликатное осветление естественных бликов на волосах.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                    AdjustmentSlider("Блеск", hairShine, 0f..1f) { hairShine = it }
+                                }
+                            }
+                            Text("ЦВЕТ ВОЛОС", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                 hairColors.forEach { (name, color) ->
                                     Column(
@@ -553,7 +600,7 @@ private fun FaceStudioApp() {
                                     }
                                 }
                             }
-                            OutlinedButton(onClick = { selectedHairColor = null; hairMask = null }) { Text("Сбросить") }
+                            OutlinedButton(onClick = { selectedHairColor = null; hairSmoothness = 0f; hairShine = 0f; hairMask = null; selectedHairTool = HairTool.VOLUME }) { Text("Сбросить") }
                             Text("Перекраска работает по маске волос. Выбор новой формы причёски требует отдельной генеративной модели, её не буду имитировать пустыми кнопками.", color = Color(0xFF9A6B25), style = MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -686,7 +733,7 @@ private fun FaceStudioApp() {
                                         val withBackground = if (mask != null && backgroundBlur > 0f) applyPortraitBlur(edited, mask, backgroundBlur) else edited
                                         val hMask = hairMask
                                         val hColor = selectedHairColor
-                                        if (hMask != null && hColor != null) applyHairColor(withBackground, hMask, hColor) else withBackground
+                                        if (hMask != null) applyHairFinish(if (hColor != null) applyHairColor(withBackground, hMask, hColor) else withBackground, hMask.categories, hMask.width, hMask.height, hairSmoothness, hairShine) else withBackground
                                     }
                                     val saved = withContext(Dispatchers.IO) { saveBitmap(context, result) }
                                     busy = false
