@@ -295,6 +295,8 @@ private fun FaceStudioApp() {
     var undoStack by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var redoStack by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var effectSnapshot by remember { mutableStateOf<EditorSnapshot?>(null) }
+    var appliedUndo by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
+    var appliedRedo by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
     var brushSize by remember { mutableFloatStateOf(28f) }
     var brushStrength by remember { mutableFloatStateOf(0.55f) }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
@@ -915,10 +917,44 @@ private fun FaceStudioApp() {
                         enabled = original != null && effectSnapshot != null && !busy && !brushBusy && !segmentationBusy && !hairBusy
                     ) { Text("Отменить эффект") }
                     Button(
-                        onClick = { effectSnapshot = captureEditorSnapshot() },
+                        onClick = {
+                            effectSnapshot?.let { previous ->
+                                appliedUndo = (appliedUndo + previous).takeLast(20)
+                                appliedRedo = emptyList()
+                            }
+                            effectSnapshot = captureEditorSnapshot()
+                        },
                         modifier = Modifier.weight(1f),
                         enabled = original != null && !busy && !brushBusy && !segmentationBusy && !hairBusy
                     ) { Text("Применить") }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            val target = appliedUndo.lastOrNull()
+                            if (target != null) {
+                                appliedRedo = (appliedRedo + captureEditorSnapshot()).takeLast(20)
+                                appliedUndo = appliedUndo.dropLast(1)
+                                restoreEditorSnapshot(target)
+                                effectSnapshot = target
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        enabled = appliedUndo.isNotEmpty() && !busy && !brushBusy && !segmentationBusy && !hairBusy
+                    ) { Text("↶ История") }
+                    OutlinedButton(
+                        onClick = {
+                            val target = appliedRedo.lastOrNull()
+                            if (target != null) {
+                                appliedUndo = (appliedUndo + captureEditorSnapshot()).takeLast(20)
+                                appliedRedo = appliedRedo.dropLast(1)
+                                restoreEditorSnapshot(target)
+                                effectSnapshot = target
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        enabled = appliedRedo.isNotEmpty() && !busy && !brushBusy && !segmentationBusy && !hairBusy
+                    ) { Text("↷ Повторить") }
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
