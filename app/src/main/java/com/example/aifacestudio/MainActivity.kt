@@ -1221,8 +1221,6 @@ private fun applyFaceEffects(
     val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     output.setPixels(result, 0, width, 0, 0, width, height)
     if (settings.any { it.smile > 0f }) {
-        val smilePixels = IntArray(width * height)
-        output.getPixels(smilePixels, 0, width, 0, 0, width, height)
         faces.forEachIndexed { index, face ->
             val amount = (settings.getOrNull(index)?.smile ?: 0f).coerceIn(0f, 1f)
             if (amount <= 0f) return@forEachIndexed
@@ -1245,6 +1243,18 @@ private fun applyFaceEffects(
             val x1 = (centerX + radiusX).toInt().coerceIn(1, width - 2)
             val y0 = (centerY - radiusY).toInt().coerceIn(1, height - 2)
             val y1 = (centerY + radiusY).toInt().coerceIn(1, height - 2)
+            val patchPadX = kotlin.math.ceil(radiusX * 0.15f).toInt() + 2
+            val patchPadY = kotlin.math.ceil(lift * 2f).toInt() + 2
+            val patchLeft = (x0 - patchPadX).coerceAtLeast(0)
+            val patchTop = (y0 - patchPadY).coerceAtLeast(0)
+            val patchRight = (x1 + patchPadX).coerceAtMost(width - 1)
+            val patchBottom = (y1 + patchPadY).coerceAtMost(height - 1)
+            val patchWidth = patchRight - patchLeft + 1
+            val patchHeight = patchBottom - patchTop + 1
+            val mouthPatch = IntArray(patchWidth * patchHeight)
+            for (row in 0 until patchHeight) {
+                System.arraycopy(result, (patchTop + row) * width + patchLeft, mouthPatch, row * patchWidth, patchWidth)
+            }
             for (y in y0..y1) for (x in x0..x1) {
                 val nx = (x - centerX) / radiusX
                 val ny = (y - centerY) / radiusY
@@ -1253,7 +1263,7 @@ private fun applyFaceEffects(
                 val weight = (1f - distance) * (1f - distance)
                 val sourceX = centerX + (x - centerX) / (1f + 0.12f * amount * weight)
                 val sourceY = y + nx * nx * lift * weight * 2f
-                result[y * width + x] = sampleBilinearPixel(smilePixels, width, height, sourceX, sourceY)
+                result[y * width + x] = sampleBilinearPixel(mouthPatch, patchWidth, patchHeight, sourceX - patchLeft, sourceY - patchTop)
             }
         }
         output.setPixels(result, 0, width, 0, 0, width, height)
