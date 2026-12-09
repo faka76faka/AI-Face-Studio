@@ -34,7 +34,7 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - Local portrait segmentation for background protection/blur.
 - Retouch brush, liquify brush, undo/redo history, and save to gallery.
 - Press-and-hold original comparison is already present in the top app bar.
-- Brush/liquify now has a reduced-resolution live preview (longest side capped at 840 px) during pointer movement; the final full-resolution operation runs asynchronously after release.
+- Brush/liquify now has a reduced-resolution live preview (longest side capped at 840 px) during pointer movement; live paths are downsampled to at most 48 points, while the final full-resolution operation uses the full stroke asynchronously after release.
 - Full-resolution brush commits are protected against overlapping strokes; save/open/reset controls are disabled while image or segmentation processing is active.
 - Liquify now samples only the local source patch around the brush instead of allocating two full-photo pixel arrays, and caps extreme drag displacement to keep memory use predictable.
 - Face-shape deformation now uses a compact 256×256 face-region mask generated from ML Kit face bounds; brush warps are restricted to the selected face or all detected faces rather than the full person silhouette.
