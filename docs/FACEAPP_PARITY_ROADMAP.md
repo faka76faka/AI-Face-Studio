@@ -43,7 +43,7 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - Added per-tool Apply/Cancel transaction snapshots and a separate three-step undo/redo history for committed effect transactions; existing brush stroke undo/redo remains.
 - Hair segmentation is shared between Hair Styles and Hair Colors rather than duplicated.
 - Added a local contour-based smile adjustment with per-face intensity control; it subtly lifts mouth corners and widens the mouth region. It does not synthesize teeth or a fully generated open-mouth smile.
-- Android app version is 0.9.1 (versionCode 13); later commits are rebuilding the same version with additional editor changes. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
+- Android app version is 0.9.2 (versionCode 14); the integrated build includes the new editor transactions, smile adjustment, memory optimizations, and face-bounded shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
 
 ## Implementation priorities
 
