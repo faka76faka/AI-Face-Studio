@@ -40,16 +40,16 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - Face-shape deformation now uses a compact 256×256 face-region mask generated from ML Kit face bounds; brush warps are restricted to the selected face or all detected faces rather than the full person silhouette.
 - Portrait and hair segmentation results are ignored if they belong to a photo that is no longer active.
 - Changing the source photo resets its prior edits, face detections, masks, adjustment values, and applied-effect history. The global reset action returns the editor to the Looks tab and clears edits.
-- Added per-tool Apply/Cancel transaction snapshots and a separate three-step undo/redo history for committed effect transactions; existing brush stroke undo/redo remains.
+- Added per-category Apply/Cancel transaction snapshots and a compact three-step undo / five-step redo history for committed effect transactions; existing brush stroke undo/redo remains.
 - Hair segmentation is shared between Hair Styles and Hair Colors rather than duplicated.
 - Added local contour-based smile, nose-slimming, lip-volume, and cheekbone-lift adjustments with per-face intensity controls. These are restrained geometric warps, not generative facial reconstruction; smile does not synthesize teeth or a fully generated open-mouth smile.
-- Android app version is 0.9.2 (versionCode 14); the integrated build includes the new editor transactions, smile adjustment, memory optimizations, and face-bounded shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
+- Android app version is 0.9.2 (versionCode 14); the integrated build includes the new editor transactions, smile/nose/lip/cheek adjustments, memory optimizations, and selected-face shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
 
 ## Implementation priorities
 
 ### P0 — Editor interaction and stability
 1. Preserve the existing photo picker, face detection, segmentation, brush tools, undo/redo, save, and press-and-hold original comparison.
-2. Add a proper per-effect edit session model so Cancel discards pending changes and Apply commits them. (Initial transaction snapshot, Apply/Cancel controls, and 20-step applied-effect undo/redo history are now implemented; device validation and edge-case testing remain.)
+2. Add a proper per-effect edit session model so Cancel discards pending changes and Apply commits them. (Initial transaction snapshot, Apply/Cancel controls, and compact applied-effect undo/redo history are implemented; device validation and edge-case testing remain.)
 3. Keep a low-resolution interactive preview separate from the full-resolution export bitmap. (Partially implemented for brush/liquify; needs performance validation and broader effect coverage.)
 4. Ensure all expensive image processing runs off the UI thread. (Brush commit and export run off the UI thread; audit remaining image operations.)
 
