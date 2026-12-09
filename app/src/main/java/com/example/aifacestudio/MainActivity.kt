@@ -1108,10 +1108,6 @@ private fun sampleBilinearPixel(pixels: IntArray, width: Int, height: Int, x: Fl
     val c10 = pixels[y0 * width + x1]
     val c01 = pixels[y1 * width + x0]
     val c11 = pixels[y1 * width + x1]
-    fun channel(shift: Int): Int {
-        val top = android.graphics.Color.red(c00 ushr shift shl 16) // placeholder
-        return top
-    }
     fun blend(shift: Int): Int {
         val a = (c00 ushr shift) and 0xFF
         val b = (c10 ushr shift) and 0xFF
@@ -1221,9 +1217,9 @@ private fun applyFaceEffects(
                 val distance = nx * nx + ny * ny
                 if (distance >= 1f) continue
                 val weight = (1f - distance) * (1f - distance)
-                val sourceX = (centerX + (x - centerX) / (1f + 0.12f * amount * weight)).toInt().coerceIn(0, width - 1)
-                val sourceY = (y + nx * nx * lift * weight * 2f).toInt().coerceIn(0, height - 1)
-                result[y * width + x] = sampleBilinearPixel(smilePixels, width, height, centerX + (x - centerX) / (1f + 0.12f * amount * weight), y + nx * nx * lift * weight * 2f)
+                val sourceX = centerX + (x - centerX) / (1f + 0.12f * amount * weight)
+                val sourceY = y + nx * nx * lift * weight * 2f
+                result[y * width + x] = sampleBilinearPixel(smilePixels, width, height, sourceX, sourceY)
             }
         }
         output.setPixels(result, 0, width, 0, 0, width, height)
