@@ -40,7 +40,7 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - Face-shape deformation now uses a compact 256×256 face-region mask generated from ML Kit face bounds; brush warps are restricted to the selected face or all detected faces rather than the full person silhouette.
 - Portrait and hair segmentation results are ignored if they belong to a photo that is no longer active.
 - Changing the source photo resets its prior edits, face detections, masks, adjustment values, and applied-effect history. The global reset action returns the editor to the Looks tab and clears edits.
-- Added per-category Apply/Cancel transaction snapshots and a compact three-step undo / five-step redo history for committed effect transactions; existing brush stroke undo/redo remains.
+- Added per-category Apply/Cancel transaction snapshots and a compact three-step undo / five-step redo history for committed effect transactions; switching categories no longer silently resets the pending transaction baseline. Existing brush stroke undo/redo remains.
 - Hair segmentation is shared between Hair Styles and Hair Colors rather than duplicated.
 - Added local contour-based smile, nose-slimming, lip-volume, and cheekbone-lift adjustments with per-face intensity controls. These are restrained geometric warps, not generative facial reconstruction; smile does not synthesize teeth or a fully generated open-mouth smile.
 - Android app version is 0.9.2 (versionCode 14); the integrated build includes the new editor transactions, smile/nose/lip/cheek adjustments, memory optimizations, and selected-face shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
@@ -72,6 +72,6 @@ Implement each category as a real image operation with preview, selection state,
 - Before/after is shown by holding the comparison control and reverts on release.
 - A geometry stroke visibly responds during the drag, not only after release.
 - Full-resolution export does not block the UI.
-- Undo/redo and Cancel restore the correct edit-session state.
+- Undo/redo and Cancel restore the correct edit-session state, including when the user changes categories before applying.
 - Face selection scopes supported face effects to the selected face; "All faces" remains available.
 - The UI remains usable on an 8 GB Android tablet and handles large photos without avoidable full-frame temporary arrays.
