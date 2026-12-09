@@ -1165,6 +1165,31 @@ private fun sampleBilinearPixel(pixels: IntArray, width: Int, height: Int, x: Fl
     return android.graphics.Color.argb(blend(24), blend(16), blend(8), blend(0))
 }
 
+private fun pointInsidePolygon(x: Float, y: Float, polygon: List<android.graphics.PointF>): Boolean {
+    if (polygon.size < 3) return false
+    var inside = false
+    var j = polygon.lastIndex
+    for (i in polygon.indices) {
+        val a = polygon[i]
+        val b = polygon[j]
+        val crosses = (a.y > y) != (b.y > y) &&
+            x < (b.x - a.x) * (y - a.y) / ((b.y - a.y).let { if (kotlin.math.abs(it) < 0.0001f) 0.0001f else it }) + a.x
+        if (crosses) inside = !inside
+        j = i
+    }
+    return inside
+}
+
+private fun blendOverlay(base: Int, overlay: Int, amount: Float): Int {
+    val alpha = amount.coerceIn(0f, 1f)
+    val inverse = 1f - alpha
+    return android.graphics.Color.rgb(
+        (android.graphics.Color.red(base) * inverse + android.graphics.Color.red(overlay) * alpha).toInt().coerceIn(0, 255),
+        (android.graphics.Color.green(base) * inverse + android.graphics.Color.green(overlay) * alpha).toInt().coerceIn(0, 255),
+        (android.graphics.Color.blue(base) * inverse + android.graphics.Color.blue(overlay) * alpha).toInt().coerceIn(0, 255)
+    )
+}
+
 private fun warpFaceFeature(
     pixels: IntArray,
     width: Int,
@@ -1274,6 +1299,48 @@ private fun applyFaceEffects(
     faces.forEachIndexed { index, face ->
         val effect = settings.getOrNull(index) ?: FaceEffectSettings()
         val bounds = face.boundingBox
+        val blushAmount = effect.blush.coerceIn(0f, 1f) * 0.34f
+        if (blushAmount > 0f) {
+            listOf(FaceContour.LEFT_CHEEK, FaceContour.RIGHT_CHEEK).forEach { contour ->
+                val cheekPoints = face.getContour(contour)?.points.orEmpty()
+                if (cheekPoints.size >= 3) {
+                    val centerX = cheekPoints.map { it.x }.average().toFloat()
+                    val centerY = cheekPoints.map { it.y }.average().toFloat()
+                    val radiusX = (bounds.width() * 0.14f).coerceAtLeast(3f)
+                    val radiusY = (bounds.height() * 0.075f).coerceAtLeast(3f)
+                    val x0 = (centerX - radiusX).toInt().coerceIn(0, width - 1)
+                    val x1 = (centerX + radiusX).toInt().coerceIn(0, width - 1)
+                    val y0 = (centerY - radiusY).toInt().coerceIn(0, height - 1)
+                    val y1 = (centerY + radiusY).toInt().coerceIn(0, height - 1)
+                    for (y in y0..y1) for (x in x0..x1) {
+                        val nx = (x - centerX) / radiusX
+                        val ny = (y - centerY) / radiusY
+                        val distance = nx * nx + ny * ny
+                        if (distance >= 1f) continue
+                        val alpha = blushAmount * (1f - distance) * (1f - distance)
+                        val offset = y * width + x
+                        result[offset] = blendOverlay(result[offset], android.graphics.Color.rgb(224, 112, 132), alpha)
+                    }
+                }
+            }
+        }
+        val lipstickAmount = effect.lipstick.coerceIn(0f, 1f) * 0.58f
+        if (lipstickAmount > 0f) {
+            val upperLip = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty()
+            val lowerLip = face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
+            val lipPolygon = upperLip + lowerLip.asReversed()
+            if (lipPolygon.size >= 6) {
+                val minX = lipPolygon.minOf { it.x }.toInt().coerceIn(0, width - 1)
+                val maxX = lipPolygon.maxOf { it.x }.toInt().coerceIn(0, width - 1)
+                val minY = lipPolygon.minOf { it.y }.toInt().coerceIn(0, height - 1)
+                val maxY = lipPolygon.maxOf { it.y }.toInt().coerceIn(0, height - 1)
+                for (y in minY..maxY) for (x in minX..maxX) {
+                    if (!pointInsidePolygon(x + 0.5f, y + 0.5f, lipPolygon)) continue
+                    val offset = y * width + x
+                    result[offset] = blendOverlay(result[offset], android.graphics.Color.rgb(176, 48, 82), lipstickAmount)
+                }
+            }
+        }
         if (effect.noseSlimming > 0f) {
             val nosePoints = face.getContour(FaceContour.NOSE_BRIDGE)?.points.orEmpty() +
                 face.getContour(FaceContour.NOSE_BOTTOM)?.points.orEmpty()
