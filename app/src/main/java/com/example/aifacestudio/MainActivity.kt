@@ -133,6 +133,26 @@ private val hairColors = listOf(
 
 private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f)
 
+private data class EditorSnapshot(
+    val preset: Preset,
+    val brightness: Float,
+    val saturation: Float,
+    val warmth: Float,
+    val faceSettings: List<FaceEffectSettings>,
+    val selectedFaceIndex: Int,
+    val portraitMask: PortraitMask?,
+    val backgroundBlur: Float,
+    val hairMask: HairMask?,
+    val selectedHairColor: Int?,
+    val selectedHairTool: HairTool,
+    val hairSmoothness: Float,
+    val hairShine: Float,
+    val portraitDetail: Float,
+    val manualEdits: Bitmap?,
+    val undoStack: List<Bitmap>,
+    val redoStack: List<Bitmap>
+)
+
 private data class BeautyPreset(
     val title: String,
     val base: Preset,
@@ -274,6 +294,7 @@ private fun FaceStudioApp() {
     var brushBusy by remember { mutableStateOf(false) }
     var undoStack by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var redoStack by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+    var effectSnapshot by remember { mutableStateOf<EditorSnapshot?>(null) }
     var brushSize by remember { mutableFloatStateOf(28f) }
     var brushStrength by remember { mutableFloatStateOf(0.55f) }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
@@ -379,6 +400,48 @@ private fun FaceStudioApp() {
         }
     }
     val activeSettings = if (selectedFaceIndex in faceSettings.indices) faceSettings[selectedFaceIndex] else faceSettings.firstOrNull() ?: FaceEffectSettings()
+    fun captureEditorSnapshot() = EditorSnapshot(
+        preset = selected,
+        brightness = brightness,
+        saturation = saturation,
+        warmth = warmth,
+        faceSettings = faceSettings.toList(),
+        selectedFaceIndex = selectedFaceIndex,
+        portraitMask = portraitMask,
+        backgroundBlur = backgroundBlur,
+        hairMask = hairMask,
+        selectedHairColor = selectedHairColor,
+        selectedHairTool = selectedHairTool,
+        hairSmoothness = hairSmoothness,
+        hairShine = hairShine,
+        portraitDetail = portraitDetail,
+        manualEdits = manualEdits,
+        undoStack = undoStack.toList(),
+        redoStack = redoStack.toList()
+    )
+    fun restoreEditorSnapshot(snapshot: EditorSnapshot) {
+        selected = snapshot.preset
+        brightness = snapshot.brightness
+        saturation = snapshot.saturation
+        warmth = snapshot.warmth
+        faceSettings = snapshot.faceSettings
+        selectedFaceIndex = snapshot.selectedFaceIndex
+        portraitMask = snapshot.portraitMask
+        backgroundBlur = snapshot.backgroundBlur
+        hairMask = snapshot.hairMask
+        selectedHairColor = snapshot.selectedHairColor
+        selectedHairTool = snapshot.selectedHairTool
+        hairSmoothness = snapshot.hairSmoothness
+        hairShine = snapshot.hairShine
+        portraitDetail = snapshot.portraitDetail
+        manualEdits = snapshot.manualEdits
+        livePreview = null
+        undoStack = snapshot.undoStack
+        redoStack = snapshot.redoStack
+    }
+    LaunchedEffect(tab, original) {
+        effectSnapshot = captureEditorSnapshot()
+    }
     val effectsDetector = remember {
         FaceDetection.getClient(FaceDetectorOptions.Builder()
             .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
@@ -845,6 +908,18 @@ private fun FaceStudioApp() {
                     }
                 }
 
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { effectSnapshot?.let { restoreEditorSnapshot(it) } },
+                        modifier = Modifier.weight(1f),
+                        enabled = original != null && effectSnapshot != null && !busy && !brushBusy && !segmentationBusy && !hairBusy
+                    ) { Text("Отменить эффект") }
+                    Button(
+                        onClick = { effectSnapshot = captureEditorSnapshot() },
+                        modifier = Modifier.weight(1f),
+                        enabled = original != null && !busy && !brushBusy && !segmentationBusy && !hairBusy
+                    ) { Text("Применить") }
+                }
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
