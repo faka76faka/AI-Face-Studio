@@ -42,7 +42,7 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - Changing the source photo resets its prior edits, face detections, masks, adjustment values, and applied-effect history. The global reset action returns the editor to the Looks tab and clears edits.
 - Added per-tool Apply/Cancel transaction snapshots and a separate three-step undo/redo history for committed effect transactions; existing brush stroke undo/redo remains.
 - Hair segmentation is shared between Hair Styles and Hair Colors rather than duplicated.
-- Added a local contour-based smile adjustment with per-face intensity control; it subtly lifts mouth corners and widens the mouth region. It does not synthesize teeth or a fully generated open-mouth smile.
+- Added local contour-based smile, nose-slimming, and lip-volume adjustments with per-face intensity controls. These are restrained geometric warps, not generative facial reconstruction; smile does not synthesize teeth or a fully generated open-mouth smile.
 - Android app version is 0.9.2 (versionCode 14); the integrated build includes the new editor transactions, smile adjustment, memory optimizations, and face-bounded shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
 
 ## Implementation priorities
@@ -65,7 +65,7 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 Organize the editor around the demonstrated categories: Impression, Hair Styles, Sizes, Makeup, Skin, Smiles, Hair Colors, Age, Gender, Glasses. Keep the large photo preview and horizontally scrolling effect tiles.
 
 ### P3 — Real effect implementations
-Implement each category as a real image operation with preview, selection state, cancel/apply, and undo/redo. The basic smile warp is implemented; generated hairstyle transfer, age/gender transformation, and realistic glasses still require suitable bundled models or assets. Do not expose decorative tiles that do not perform an edit. Where a feature needs a model or asset that is not bundled, mark it unavailable rather than silently faking it.
+Implement each category as a real image operation with preview, selection state, cancel/apply, and undo/redo. Basic smile, nose slimming, and lip-volume warps are implemented; generated hairstyle transfer, age/gender transformation, and realistic glasses still require suitable bundled models or assets. Do not expose decorative tiles that do not perform an edit. Where a feature needs a model or asset that is not bundled, mark it unavailable rather than silently faking it.
 
 ## Acceptance checks
 - Selecting a category does not reset the source photo or unrelated edits.
