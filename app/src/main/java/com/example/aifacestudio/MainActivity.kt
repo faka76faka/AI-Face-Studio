@@ -872,28 +872,43 @@ private fun FaceStudioApp() {
                             val photo = original
                             if (photo != null && !busy) {
                                 busy = true
+                                val sourcePhoto = manualEdits ?: photo
+                                val exportPreset = selected
+                                val exportBrightness = brightness
+                                val exportSaturation = saturation
+                                val exportWarmth = warmth
+                                val exportFaces = detectedFaces
+                                val exportFaceSettings = faceSettings
+                                val exportMask = portraitMask
+                                val exportBlur = backgroundBlur
+                                val exportHairMask = hairMask
+                                val exportHairColor = selectedHairColor
+                                val exportHairSmoothness = hairSmoothness
+                                val exportHairShine = hairShine
+                                val exportDetail = portraitDetail
                                 scope.launch {
-                                    val result = withContext(Dispatchers.Default) {
-                                        val sourcePhoto = manualEdits ?: photo
-                                        val edited = applyFaceEffects(
-                                            applyAdjustments(applyPreset(sourcePhoto, selected), brightness, saturation, warmth),
-                                            detectedFaces, faceSettings
-                                        )
-                                        val mask = portraitMask
-                                        val withBackground = if (mask != null && backgroundBlur > 0f) applyPortraitBlur(edited, mask, backgroundBlur) else edited
-                                        val hMask = hairMask
-                                        val hColor = selectedHairColor
-                                        val finishedHair = if (hMask != null) {
-                                            applyHairFinish(
-                                                if (hColor != null) applyHairColor(withBackground, hMask, hColor) else withBackground,
-                                                hMask.categories, hMask.width, hMask.height, hairSmoothness, hairShine
+                                    try {
+                                        val result = withContext(Dispatchers.Default) {
+                                            val edited = applyFaceEffects(
+                                                applyAdjustments(applyPreset(sourcePhoto, exportPreset), exportBrightness, exportSaturation, exportWarmth),
+                                                exportFaces, exportFaceSettings
                                             )
-                                        } else withBackground
-                                        applyDetailEnhancement(finishedHair, portraitDetail)
+                                            val withBackground = if (exportMask != null && exportBlur > 0f) applyPortraitBlur(edited, exportMask, exportBlur) else edited
+                                            val finishedHair = if (exportHairMask != null) {
+                                                applyHairFinish(
+                                                    if (exportHairColor != null) applyHairColor(withBackground, exportHairMask, exportHairColor) else withBackground,
+                                                    exportHairMask.categories, exportHairMask.width, exportHairMask.height, exportHairSmoothness, exportHairShine
+                                                )
+                                            } else withBackground
+                                            applyDetailEnhancement(finishedHair, exportDetail)
+                                        }
+                                        val saved = withContext(Dispatchers.IO) { saveBitmap(context, result) }
+                                        Toast.makeText(context, if (saved) "Фото сохранено в галерею" else "Не удалось сохранить фото", Toast.LENGTH_LONG).show()
+                                    } catch (error: Exception) {
+                                        Toast.makeText(context, "Не удалось обработать фото: ${error.localizedMessage ?: "ошибка"}", Toast.LENGTH_LONG).show()
+                                    } finally {
+                                        busy = false
                                     }
-                                    val saved = withContext(Dispatchers.IO) { saveBitmap(context, result) }
-                                    busy = false
-                                    Toast.makeText(context, if (saved) "Фото сохранено в галерею" else "Не удалось сохранить фото", Toast.LENGTH_LONG).show()
                                 }
                             }
                         },
