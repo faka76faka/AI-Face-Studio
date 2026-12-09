@@ -42,8 +42,9 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - Changing the source photo resets its prior edits, face detections, masks, adjustment values, and applied-effect history. The global reset action returns the editor to the Looks tab and clears edits.
 - Added per-category Apply/Cancel transaction snapshots and a compact three-step undo / five-step redo history for committed effect transactions; switching categories no longer silently resets the pending transaction baseline. Existing brush stroke undo/redo remains.
 - Hair segmentation is shared between Hair Styles and Hair Colors rather than duplicated.
-- Added local contour-based smile, nose-slimming, lip-volume, and cheekbone-lift adjustments with per-face intensity controls. These are restrained geometric warps, not generative facial reconstruction; smile does not synthesize teeth or a fully generated open-mouth smile.
-- Android app version is 0.9.2 (versionCode 14); the integrated build includes the new editor transactions, smile/nose/lip/cheek adjustments, memory optimizations, and selected-face shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
+- Added local contour-based smile, nose-slimming, lip-volume, and cheekbone-lift adjustments with per-face intensity controls.
+- Implemented makeup overlays: blush is feathered inside cheek regions and lipstick is clipped to the detected lip contour polygon; these controls now alter rendered pixels rather than only storing slider values. These are restrained geometric warps, not generative facial reconstruction; smile does not synthesize teeth or a fully generated open-mouth smile.
+- Android app version is 0.9.3 (versionCode 15); the integrated build includes editor transactions, contour-based makeup and face-shape adjustments, memory optimizations, and selected-face shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
 
 ## Implementation priorities
 
