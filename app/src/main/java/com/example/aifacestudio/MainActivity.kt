@@ -288,7 +288,7 @@ private fun FaceStudioApp() {
     var hairSmoothness by remember { mutableFloatStateOf(0f) }
     var hairShine by remember { mutableFloatStateOf(0f) }
     val hairProtectionMask = remember(hairMask) { hairMask?.categories?.map { if (it.toInt() == 0) 0f else 1f }?.toFloatArray() }
-    val faceShapeMask = remember(original, detectedFaces) { createFaceShapeMask(original, detectedFaces) }
+    val faceShapeMask = remember(original, detectedFaces, selectedFaceIndex) { createFaceShapeMask(original, detectedFaces, selectedFaceIndex) }
     var portraitDetail by remember { mutableFloatStateOf(0f) }
     var manualEdits by remember { mutableStateOf<Bitmap?>(null) }
     var livePreview by remember { mutableStateOf<Bitmap?>(null) }
@@ -900,6 +900,7 @@ private fun FaceStudioApp() {
                     }
                     EditorTab.SHAPE -> {
                         Text("КОРРЕКЦИЯ ФОРМЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
                         Text("Деформация включается после отделения человека от фона. Это защищает окружающую сцену от случайного растягивания.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         if (portraitMask == null || faceShapeMask == null) {
                             if (detectedFaces.isEmpty()) Text("Сначала дождись распознавания лица на фотографии.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
@@ -1098,10 +1099,11 @@ private fun AdjustmentSlider(label: String, value: Float, range: ClosedFloatingP
 }
 
 
-private fun createFaceShapeMask(bitmap: Bitmap?, faces: List<Face>, maskSize: Int = 256): FloatArray? {
+private fun createFaceShapeMask(bitmap: Bitmap?, faces: List<Face>, selectedFaceIndex: Int, maskSize: Int = 256): FloatArray? {
     if (bitmap == null || faces.isEmpty()) return null
+    val scopedFaces = if (selectedFaceIndex in faces.indices) listOf(faces[selectedFaceIndex]) else faces
     val mask = FloatArray(maskSize * maskSize)
-    val faceBounds = faces.map { face ->
+    val faceBounds = scopedFaces.map { face ->
         val bounds = face.boundingBox
         val cx = (bounds.left + bounds.right) / 2f
         val cy = (bounds.top + bounds.bottom) / 2f
