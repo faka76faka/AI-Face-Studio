@@ -37,6 +37,7 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - Brush/liquify now has a reduced-resolution live preview (longest side capped at 840 px) during pointer movement; the final full-resolution operation runs asynchronously after release.
 - Full-resolution brush commits are protected against overlapping strokes; save/open/reset controls are disabled while image or segmentation processing is active.
 - Liquify now samples only the local source patch around the brush instead of allocating two full-photo pixel arrays, and caps extreme drag displacement to keep memory use predictable.
+- Face-shape deformation now uses a compact 256×256 face-region mask generated from ML Kit face bounds; brush warps are restricted to detected face areas rather than the full person silhouette.
 - Portrait and hair segmentation results are ignored if they belong to a photo that is no longer active.
 - Changing the source photo resets its prior edits, face detections, masks, adjustment values, and applied-effect history. The global reset action returns the editor to the Looks tab and clears edits.
 - Added per-tool Apply/Cancel transaction snapshots and a separate three-step undo/redo history for committed effect transactions; existing brush stroke undo/redo remains.
@@ -57,7 +58,7 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 2. Render a live warp preview while the pointer moves, without rerunning face detection or segmentation per pointer event. (A CPU bitmap preview exists; GPU-backed rendering is still outstanding.)
 3. Use GPU-backed rendering (OpenGL ES or an equivalent supported Android rendering path) for the interactive preview. (Not implemented; do not claim 60 FPS.)
 4. Bake the final full-resolution warp asynchronously on release.
-5. Preserve the background using the existing portrait/person mask where available.
+5. Preserve the background and keep shape deformation inside detected face regions using the compact face mask. (Face-region restriction implemented; device-quality tuning remains.)
 6. Keep each face's edit region isolated when a face is selected.
 
 ### P2 — Video-matched category structure
