@@ -219,10 +219,10 @@ private fun mapPreviewPoint(point: Offset, size: IntSize, bitmap: Bitmap): Offse
 }
 
 private enum class EditorTab(val title: String, val icon: String) {
-    LOOKS("Образы", "✨"), FILTERS("Фильтры", "🎨"), HAIR("Волосы", "💇"),
-    RETOUCH("Изъяны", "🩹"), LIGHT("Свет", "☀️"), COLOR("Цвет", "🌈"),
+    LOOKS("Впечатление", "✨"), FILTERS("Фильтры", "🎨"), HAIR("Причёски", "💇"),
+    HAIR_COLOR("Цвет волос", "🎨"), RETOUCH("Ретушь", "🩹"), LIGHT("Свет", "☀️"), COLOR("Цвет", "🌈"),
     SKIN("Кожа", "🫧"), MAKEUP("Макияж", "💄"), FACE("Лицо", "🙂"), AI("Фон и AI", "✦"),
-    SHAPE("Форма", "〰️")
+    SHAPE("Размеры", "〰️")
 }
 
 @Composable
@@ -606,6 +606,57 @@ private fun FaceStudioApp() {
                                 TextButton(onClick = { selectedHairColor = null; hairSmoothness = 0f; hairShine = 0f; manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }) { Text("Сброс") }
                             }
                             Text("Цвет, объём, приглаживание и ретушь отдельных волосков работают по распознанной области или кисти. Новая форма причёски не подменяется фальшивым эффектом.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    EditorTab.HAIR_COLOR -> {
+                        Text("ЦВЕТ ВОЛОС", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        if (hairMask == null) {
+                            Text("Сначала отделим волосы от фона, чтобы окрашивание не затронуло лицо и одежду.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            Button(
+                                onClick = {
+                                    val photo = original
+                                    if (photo != null && !hairBusy) {
+                                        hairBusy = true
+                                        scope.launch {
+                                            try {
+                                                val result = withContext(Dispatchers.Default) {
+                                                    val mpImage = BitmapImageBuilder(photo).build()
+                                                    val segmentation = hairSegmenter.segment(mpImage)
+                                                    val maskImage = segmentation.categoryMask().get()
+                                                    val buffer = ByteBufferExtractor.extract(maskImage)
+                                                    buffer.rewind()
+                                                    val categories = ByteArray(buffer.remaining())
+                                                    buffer.get(categories)
+                                                    HairMask(categories, maskImage.width, maskImage.height)
+                                                }
+                                                hairMask = result
+                                            } catch (error: Exception) {
+                                                Toast.makeText(context, "Не удалось распознать волосы: ${error.localizedMessage ?: "ошибка модели"}", Toast.LENGTH_LONG).show()
+                                            } finally { hairBusy = false }
+                                        }
+                                    }
+                                },
+                                enabled = original != null && !hairBusy
+                            ) {
+                                if (hairBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                else Text("Распознать волосы")
+                            }
+                        } else {
+                            Text("Выбери оттенок. Маска ограничивает окрашивание распознанными волосами.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                hairColors.forEach { (name, color) ->
+                                    Column(Modifier.width(72.dp).clickable { selectedHairColor = color }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Box(Modifier.size(48.dp).background(Color(color), CircleShape), contentAlignment = Alignment.Center) {
+                                            if (selectedHairColor == color) Text("✓", color = Color(0xFF202536), fontWeight = FontWeight.Bold)
+                                        }
+                                        Text(name, color = Color(0xFF596276), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { selectedHairColor = null }) { Text("Оригинальный цвет") }
+                                TextButton(onClick = { hairMask = null; selectedHairColor = null }) { Text("Сбросить маску") }
+                            }
                         }
                     }
                     EditorTab.RETOUCH -> {
