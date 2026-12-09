@@ -270,6 +270,7 @@ private fun FaceStudioApp() {
     val hairProtectionMask = remember(hairMask) { hairMask?.categories?.map { if (it.toInt() == 0) 0f else 1f }?.toFloatArray() }
     var portraitDetail by remember { mutableFloatStateOf(0f) }
     var manualEdits by remember { mutableStateOf<Bitmap?>(null) }
+    var livePreview by remember { mutableStateOf<Bitmap?>(null) }
     var undoStack by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var redoStack by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var brushSize by remember { mutableFloatStateOf(28f) }
@@ -287,7 +288,7 @@ private fun FaceStudioApp() {
     DisposableEffect(hairSegmenter) { onDispose { hairSegmenter.close() } }
     val segmenter = remember { Segmentation.getClient(SelfieSegmenterOptions.Builder().setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE).build()) }
     DisposableEffect(segmenter) { onDispose { segmenter.close() } }
-    LaunchedEffect(original) { faceSettings = emptyList(); selectedFaceIndex = -1; portraitMask = null; hairMask = null; selectedHairColor = null; selectedHairTool = HairTool.VOLUME; hairSmoothness = 0f; hairShine = 0f; manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }
+    LaunchedEffect(original) { faceSettings = emptyList(); selectedFaceIndex = -1; portraitMask = null; hairMask = null; selectedHairColor = null; selectedHairTool = HairTool.VOLUME; hairSmoothness = 0f; hairShine = 0f; manualEdits = null; livePreview = null; undoStack = emptyList(); redoStack = emptyList() }
     LaunchedEffect(detectedFaces) {
         faceSettings = List(detectedFaces.size) { index -> faceSettings.getOrNull(index) ?: FaceEffectSettings() }
         if (selectedFaceIndex >= detectedFaces.size) selectedFaceIndex = -1
@@ -391,34 +392,82 @@ private fun FaceStudioApp() {
                         .onSizeChanged { previewSize = it }
                         .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, hairMask, hairProtectionMask) {
                             if (tab == EditorTab.RETOUCH || tab == EditorTab.SHAPE || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS))) {
-                                var start = Offset.Zero
                                 val path = mutableListOf<Offset>()
+                                var strokeBase: Bitmap? = null
+                                var previewBase: Bitmap? = null
+                                var previewFactor = 1f
                                 detectDragGestures(
-                                    onDragStart = { start = it; path.clear(); path.add(it) },
-                                    onDrag = { change, _ -> change.consume(); path.add(change.position) },
-                                    onDragEnd = {
-                                        val photo = original ?: return@detectDragGestures
-                                        val points = path.mapNotNull { mapPreviewPoint(it, previewSize, photo) }
-                                        if (points.isNotEmpty()) {
-                                            val base = manualEdits ?: photo
-                                            undoStack = (undoStack + listOf(base.copy(Bitmap.Config.ARGB_8888, true))).takeLast(12)
-                                            redoStack = emptyList()
-                                            val displayScale = minOf((previewSize.width - 14f) / photo.width, (previewSize.height - 14f) / photo.height).coerceAtLeast(0.001f)
-                                            val radius = (brushSize / displayScale).coerceIn(5f, photo.width * 0.22f)
-                                            manualEdits = when {
-                                                tab == EditorTab.RETOUCH || (tab == EditorTab.HAIR && selectedHairTool == HairTool.FLYAWAYS) -> healStroke(base, points, radius.coerceAtMost(24f / displayScale))
-                                                tab == EditorTab.HAIR -> {
-                                                    val p0 = points.first(); val p1 = points.last()
-                                                    val delta = Offset((p1.x - p0.x) * brushStrength, (p1.y - p0.y) * brushStrength)
-                                                    liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, hairProtectionMask, hairMask?.width ?: 0, hairMask?.height ?: 0)
-                                                }
-                                                else -> {
-                                                    val p0 = points.first(); val p1 = points.last()
-                                                    val delta = Offset((p1.x - p0.x) * brushStrength, (p1.y - p0.y) * brushStrength)
-                                                    liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, portraitMask?.confidence, portraitMask?.width ?: 0, portraitMask?.height ?: 0)
+                                    onDragStart = { point ->
+                                        path.clear()
+                                        path.add(point)
+                                        strokeBase = manualEdits ?: original
+                                        livePreview = null
+                                        val base = strokeBase
+                                        if (base != null) {
+                                            previewFactor = minOf(1f, 840f / maxOf(base.width, base.height).toFloat())
+                                            previewBase = if (previewFactor < 1f) Bitmap.createScaledBitmap(base,
+                                                (base.width * previewFactor).toInt().coerceAtLeast(1),
+                                                (base.height * previewFactor).toInt().coerceAtLeast(1), true) else base
+                                        }
+                                    },
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        path.add(change.position)
+                                        val photo = original
+                                        val base = previewBase
+                                        if (photo != null && base != null) {
+                                            val points = path.mapNotNull { mapPreviewPoint(it, previewSize, photo) }
+                                                .map { Offset(it.x * previewFactor, it.y * previewFactor) }
+                                            if (points.isNotEmpty()) {
+                                                val displayScale = minOf((previewSize.width - 14f) / photo.width, (previewSize.height - 14f) / photo.height).coerceAtLeast(0.001f)
+                                                val radius = (brushSize / displayScale * previewFactor).coerceIn(3f, base.width * 0.22f)
+                                                livePreview = when {
+                                                    tab == EditorTab.RETOUCH || (tab == EditorTab.HAIR && selectedHairTool == HairTool.FLYAWAYS) ->
+                                                        healStroke(base, points, radius.coerceAtMost(24f / displayScale * previewFactor))
+                                                    else -> {
+                                                        val p0 = points.first()
+                                                        val p1 = points.last()
+                                                        val delta = Offset((p1.x - p0.x) * brushStrength, (p1.y - p0.y) * brushStrength)
+                                                        if (tab == EditorTab.HAIR) liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, hairProtectionMask, hairMask?.width ?: 0, hairMask?.height ?: 0)
+                                                        else liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, portraitMask?.confidence, portraitMask?.width ?: 0, portraitMask?.height ?: 0)
+                                                    }
                                                 }
                                             }
                                         }
+                                    },
+                                    onDragEnd = {
+                                        val photo = original
+                                        val base = strokeBase
+                                        if (photo != null && base != null) {
+                                            val points = path.mapNotNull { mapPreviewPoint(it, previewSize, photo) }
+                                            if (points.isNotEmpty()) {
+                                                undoStack = (undoStack + listOf(base.copy(Bitmap.Config.ARGB_8888, true))).takeLast(12)
+                                                redoStack = emptyList()
+                                                val displayScale = minOf((previewSize.width - 14f) / photo.width, (previewSize.height - 14f) / photo.height).coerceAtLeast(0.001f)
+                                                val radius = (brushSize / displayScale).coerceIn(5f, photo.width * 0.22f)
+                                                manualEdits = when {
+                                                    tab == EditorTab.RETOUCH || (tab == EditorTab.HAIR && selectedHairTool == HairTool.FLYAWAYS) -> healStroke(base, points, radius.coerceAtMost(24f / displayScale))
+                                                    tab == EditorTab.HAIR -> {
+                                                        val p0 = points.first(); val p1 = points.last()
+                                                        val delta = Offset((p1.x - p0.x) * brushStrength, (p1.y - p0.y) * brushStrength)
+                                                        liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, hairProtectionMask, hairMask?.width ?: 0, hairMask?.height ?: 0)
+                                                    }
+                                                    else -> {
+                                                        val p0 = points.first(); val p1 = points.last()
+                                                        val delta = Offset((p1.x - p0.x) * brushStrength, (p1.y - p0.y) * brushStrength)
+                                                        liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, portraitMask?.confidence, portraitMask?.width ?: 0, portraitMask?.height ?: 0)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        livePreview = null
+                                        previewBase = null
+                                        strokeBase = null
+                                    },
+                                    onDragCancel = {
+                                        livePreview = null
+                                        previewBase = null
+                                        strokeBase = null
                                     }
                                 )
                             }
@@ -436,12 +485,13 @@ private fun FaceStudioApp() {
                             Button(onClick = { picker.launch("image/*") }) { Text("Выбрать фото") }
                         }
                     } else {
-                        val renderSource = manualEdits ?: photo
-                        val rendered = remember(photo, renderSource, selected, brightness, saturation, warmth, showOriginal, faceSettings, detectedFaces, portraitMask, backgroundBlur, hairMask, selectedHairColor, portraitDetail, hairSmoothness, hairShine) {
+                        val renderSource = livePreview ?: manualEdits ?: photo
+                        val renderFaces = if (livePreview == null) detectedFaces else emptyList()
+                        val rendered = remember(photo, renderSource, selected, brightness, saturation, warmth, showOriginal, faceSettings, renderFaces, portraitMask, backgroundBlur, hairMask, selectedHairColor, portraitDetail, hairSmoothness, hairShine) {
                             if (showOriginal) photo else {
                                 val edited = applyFaceEffects(
                                     applyAdjustments(applyPreset(renderSource, selected), brightness, saturation, warmth),
-                                    detectedFaces, faceSettings
+                                    renderFaces, faceSettings
                                 )
                                 val mask = portraitMask
                                 val withBackground = if (mask != null && backgroundBlur > 0f) applyPortraitBlur(edited, mask, backgroundBlur) else edited
