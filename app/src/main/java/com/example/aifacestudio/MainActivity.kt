@@ -131,7 +131,7 @@ private val hairColors = listOf(
     "Фиолетовый" to android.graphics.Color.rgb(120, 70, 165)
 )
 
-private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f)
+private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f)
 
 private data class EditorSnapshot(
     val preset: Preset,
@@ -872,6 +872,9 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Сглаживание кожи", activeSettings.smoothing, 0f..1f) { value ->
                             updateFaceSetting { settings -> settings.copy(smoothing = value.coerceIn(0f, 1f)) }
                         }
+                        AdjustmentSlider("Осветлить область под глазами", activeSettings.underEyeBrightening, 0f..1f) { value ->
+                            updateFaceSetting { settings -> settings.copy(underEyeBrightening = value.coerceIn(0f, 1f)) }
+                        }
                         Text(if (selectedFaceIndex == -1) "Настройка применяется ко всем найденным лицам." else "Настройка применяется только к лицу ${selectedFaceIndex + 1}.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
                     EditorTab.MAKEUP -> {
@@ -1237,7 +1240,7 @@ private fun applyFaceEffects(
     faces: List<Face>,
     settings: List<FaceEffectSettings>
 ): Bitmap {
-    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f }) return source
+    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f }) return source
     val width = source.width
     val height = source.height
     val pixels = IntArray(width * height)
@@ -1321,6 +1324,32 @@ private fun applyFaceEffects(
                         val offset = y * width + x
                         result[offset] = blendOverlay(result[offset], android.graphics.Color.rgb(224, 112, 132), alpha)
                     }
+                }
+            }
+        }
+        val underEyeAmount = effect.underEyeBrightening.coerceIn(0f, 1f) * 0.32f
+        if (underEyeAmount > 0f) {
+            val eyePoints = listOf(
+                com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE,
+                com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE
+            ).mapNotNull { face.getLandmark(it)?.position }
+            eyePoints.forEach { eye ->
+                val centerX = eye.x
+                val centerY = eye.y + bounds.height() * 0.045f
+                val radiusX = (bounds.width() * 0.105f).coerceAtLeast(3f)
+                val radiusY = (bounds.height() * 0.045f).coerceAtLeast(3f)
+                val x0 = (centerX - radiusX).toInt().coerceIn(0, width - 1)
+                val x1 = (centerX + radiusX).toInt().coerceIn(0, width - 1)
+                val y0 = (centerY - radiusY).toInt().coerceIn(0, height - 1)
+                val y1 = (centerY + radiusY).toInt().coerceIn(0, height - 1)
+                for (y in y0..y1) for (x in x0..x1) {
+                    val nx = (x - centerX) / radiusX
+                    val ny = (y - centerY) / radiusY
+                    val distance = nx * nx + ny * ny
+                    if (distance >= 1f) continue
+                    val alpha = underEyeAmount * (1f - distance) * (1f - distance)
+                    val offset = y * width + x
+                    result[offset] = blendOverlay(result[offset], android.graphics.Color.rgb(238, 219, 204), alpha)
                 }
             }
         }
