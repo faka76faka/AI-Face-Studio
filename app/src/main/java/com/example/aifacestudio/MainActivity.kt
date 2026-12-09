@@ -421,8 +421,8 @@ private fun FaceStudioApp() {
         hairShine = hairShine,
         portraitDetail = portraitDetail,
         manualEdits = manualEdits,
-        undoStack = undoStack.toList(),
-        redoStack = redoStack.toList()
+        undoStack = undoStack.takeLast(6),
+        redoStack = redoStack.takeLast(6)
     )
     fun restoreEditorSnapshot(snapshot: EditorSnapshot) {
         selected = snapshot.preset
@@ -922,7 +922,7 @@ private fun FaceStudioApp() {
                     Button(
                         onClick = {
                             effectSnapshot?.let { previous ->
-                                appliedUndo = (appliedUndo + previous).takeLast(20)
+                                appliedUndo = (appliedUndo + previous).takeLast(5)
                                 appliedRedo = emptyList()
                             }
                             effectSnapshot = captureEditorSnapshot()
