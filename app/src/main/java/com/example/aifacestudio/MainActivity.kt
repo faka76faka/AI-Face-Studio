@@ -131,7 +131,7 @@ private val hairColors = listOf(
     "Фиолетовый" to android.graphics.Color.rgb(120, 70, 165)
 )
 
-private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f)
+private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f)
 
 private data class EditorSnapshot(
     val preset: Preset,
@@ -912,6 +912,9 @@ private fun FaceStudioApp() {
                             AdjustmentSlider("Объём губ", activeSettings.lipPlump, 0f..1f) { value ->
                                 updateFaceSetting { settings -> settings.copy(lipPlump = value.coerceIn(0f, 1f)) }
                             }
+                            AdjustmentSlider("Поднять скулы", activeSettings.cheekLift, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(cheekLift = value.coerceIn(0f, 1f)) }
+                            }
                         }
                         Text("Автокоррекция носа и губ работает по контурам лица. Кисть формы ограничена маской выбранного лица.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         if (portraitMask == null || faceShapeMask == null) {
@@ -1171,7 +1174,8 @@ private fun warpFaceFeature(
     radiusX: Float,
     radiusY: Float,
     scaleX: Float,
-    scaleY: Float
+    scaleY: Float,
+    offsetY: Float = 0f
 ) {
     val rx = radiusX.coerceAtLeast(4f)
     val ry = radiusY.coerceAtLeast(4f)
@@ -1180,7 +1184,7 @@ private fun warpFaceFeature(
     val y0 = (centerY - ry).toInt().coerceIn(1, height - 2)
     val y1 = (centerY + ry).toInt().coerceIn(1, height - 2)
     val padX = kotlin.math.ceil(rx * kotlin.math.abs(scaleX - 1f)).toInt() + 2
-    val padY = kotlin.math.ceil(ry * kotlin.math.abs(scaleY - 1f)).toInt() + 2
+    val padY = kotlin.math.ceil(ry * kotlin.math.abs(scaleY - 1f) + kotlin.math.abs(offsetY)).toInt() + 2
     val patchLeft = (x0 - padX).coerceAtLeast(0)
     val patchTop = (y0 - padY).coerceAtLeast(0)
     val patchRight = (x1 + padX).coerceAtMost(width - 1)
@@ -1198,7 +1202,7 @@ private fun warpFaceFeature(
         if (distance >= 1f) continue
         val weight = (1f - distance) * (1f - distance)
         val sourceX = centerX + (x - centerX) * (1f + (scaleX - 1f) * weight)
-        val sourceY = centerY + (y - centerY) * (1f + (scaleY - 1f) * weight)
+        val sourceY = centerY + (y - centerY) * (1f + (scaleY - 1f) * weight) + offsetY * weight
         pixels[y * width + x] = sampleBilinearPixel(patch, patchWidth, patchHeight, sourceX - patchLeft, sourceY - patchTop)
     }
 }
@@ -1208,7 +1212,7 @@ private fun applyFaceEffects(
     faces: List<Face>,
     settings: List<FaceEffectSettings>
 ): Bitmap {
-    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f }) return source
+    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f }) return source
     val width = source.width
     val height = source.height
     val pixels = IntArray(width * height)
@@ -1297,6 +1301,20 @@ private fun applyFaceEffects(
                     1f - effect.lipPlump.coerceIn(0f, 1f) * 0.06f,
                     1f - effect.lipPlump.coerceIn(0f, 1f) * 0.18f
                 )
+            }
+        }
+        if (effect.cheekLift > 0f) {
+            listOf(FaceContour.LEFT_CHEEK, FaceContour.RIGHT_CHEEK).forEach { contour ->
+                val points = face.getContour(contour)?.points.orEmpty()
+                if (points.size >= 3) {
+                    val centerX = points.map { it.x }.average().toFloat()
+                    val centerY = points.map { it.y }.average().toFloat()
+                    warpFaceFeature(
+                        result, width, height, centerX, centerY,
+                        bounds.width() * 0.17f, bounds.height() * 0.12f,
+                        1f, 1f, bounds.height() * 0.025f * effect.cheekLift.coerceIn(0f, 1f)
+                    )
+                }
             }
         }
     }
