@@ -318,6 +318,31 @@ private fun FaceStudioApp() {
             }
         }
     }
+    fun startHairSegmentation() {
+        val photo = original ?: return
+        if (hairBusy) return
+        hairBusy = true
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.Default) {
+                    val mpImage = BitmapImageBuilder(photo).build()
+                    val segmentation = hairSegmenter.segment(mpImage)
+                    val maskImage = segmentation.categoryMask().get()
+                    val buffer = ByteBufferExtractor.extract(maskImage)
+                    buffer.rewind()
+                    val categories = ByteArray(buffer.remaining())
+                    buffer.get(categories)
+                    HairMask(categories, maskImage.width, maskImage.height)
+                }
+                hairMask = result
+                if (selectedHairColor == null) selectedHairColor = hairColors.first().second
+            } catch (error: Exception) {
+                Toast.makeText(context, "Не удалось распознать волосы: ${error.localizedMessage ?: "ошибка модели"}", Toast.LENGTH_LONG).show()
+            } finally {
+                hairBusy = false
+            }
+        }
+    }
     LaunchedEffect(original) { faceSettings = emptyList(); selectedFaceIndex = -1; portraitMask = null; hairMask = null; selectedHairColor = null; selectedHairTool = HairTool.VOLUME; hairSmoothness = 0f; hairShine = 0f; manualEdits = null; livePreview = null; undoStack = emptyList(); redoStack = emptyList() }
     LaunchedEffect(detectedFaces) {
         faceSettings = List(detectedFaces.size) { index -> faceSettings.getOrNull(index) ?: FaceEffectSettings() }
@@ -623,30 +648,7 @@ private fun FaceStudioApp() {
                         if (hairMask == null) {
                             Text("Сначала распознаём волосы, затем выбираем цвет. Фото остаётся сверху.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                             Button(
-                                onClick = {
-                                    val photo = original
-                                    if (photo != null && !hairBusy) {
-                                        hairBusy = true
-                                        scope.launch {
-                                            try {
-                                                val result = withContext(Dispatchers.Default) {
-                                                    val mpImage = BitmapImageBuilder(photo).build()
-                                                    val segmentation = hairSegmenter.segment(mpImage)
-                                                    val maskImage = segmentation.categoryMask().get()
-                                                    val buffer = ByteBufferExtractor.extract(maskImage)
-                                                    buffer.rewind()
-                                                    val categories = ByteArray(buffer.remaining())
-                                                    buffer.get(categories)
-                                                    HairMask(categories, maskImage.width, maskImage.height)
-                                                }
-                                                hairMask = result
-                                                if (selectedHairColor == null) selectedHairColor = hairColors.first().second
-                                            } catch (error: Exception) {
-                                                Toast.makeText(context, "Не удалось распознать волосы: ${error.localizedMessage ?: "ошибка модели"}", Toast.LENGTH_LONG).show()
-                                            } finally { hairBusy = false }
-                                        }
-                                    }
-                                },
+                                onClick = { startHairSegmentation() },
                                 enabled = original != null && !hairBusy
                             ) {
                                 if (hairBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -702,29 +704,7 @@ private fun FaceStudioApp() {
                         if (hairMask == null) {
                             Text("Сначала отделим волосы от фона, чтобы окрашивание не затронуло лицо и одежду.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Button(
-                                onClick = {
-                                    val photo = original
-                                    if (photo != null && !hairBusy) {
-                                        hairBusy = true
-                                        scope.launch {
-                                            try {
-                                                val result = withContext(Dispatchers.Default) {
-                                                    val mpImage = BitmapImageBuilder(photo).build()
-                                                    val segmentation = hairSegmenter.segment(mpImage)
-                                                    val maskImage = segmentation.categoryMask().get()
-                                                    val buffer = ByteBufferExtractor.extract(maskImage)
-                                                    buffer.rewind()
-                                                    val categories = ByteArray(buffer.remaining())
-                                                    buffer.get(categories)
-                                                    HairMask(categories, maskImage.width, maskImage.height)
-                                                }
-                                                hairMask = result
-                                            } catch (error: Exception) {
-                                                Toast.makeText(context, "Не удалось распознать волосы: ${error.localizedMessage ?: "ошибка модели"}", Toast.LENGTH_LONG).show()
-                                            } finally { hairBusy = false }
-                                        }
-                                    }
-                                },
+                                onClick = { startHairSegmentation() },
                                 enabled = original != null && !hairBusy
                             ) {
                                 if (hairBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
