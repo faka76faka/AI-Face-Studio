@@ -131,7 +131,7 @@ private val hairColors = listOf(
     "Фиолетовый" to android.graphics.Color.rgb(120, 70, 165)
 )
 
-private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f, val smile: Float = 0f)
+private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f)
 
 private data class EditorSnapshot(
     val preset: Preset,
@@ -905,7 +905,15 @@ private fun FaceStudioApp() {
                     EditorTab.SHAPE -> {
                         Text("КОРРЕКЦИЯ ФОРМЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
-                        Text("Деформация включается после отделения человека от фона. Это защищает окружающую сцену от случайного растягивания.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        if (detectedFaces.isNotEmpty()) {
+                            AdjustmentSlider("Сузить нос", activeSettings.noseSlimming, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(noseSlimming = value.coerceIn(0f, 1f)) }
+                            }
+                            AdjustmentSlider("Объём губ", activeSettings.lipPlump, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(lipPlump = value.coerceIn(0f, 1f)) }
+                            }
+                        }
+                        Text("Автокоррекция носа и губ работает по контурам лица. Кисть формы ограничена маской выбранного лица.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         if (portraitMask == null || faceShapeMask == null) {
                             if (detectedFaces.isEmpty()) Text("Сначала дождись распознавания лица на фотографии.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Button(
@@ -1154,12 +1162,53 @@ private fun sampleBilinearPixel(pixels: IntArray, width: Int, height: Int, x: Fl
     return android.graphics.Color.argb(blend(24), blend(16), blend(8), blend(0))
 }
 
+private fun warpFaceFeature(
+    pixels: IntArray,
+    width: Int,
+    height: Int,
+    centerX: Float,
+    centerY: Float,
+    radiusX: Float,
+    radiusY: Float,
+    scaleX: Float,
+    scaleY: Float
+) {
+    val rx = radiusX.coerceAtLeast(4f)
+    val ry = radiusY.coerceAtLeast(4f)
+    val x0 = (centerX - rx).toInt().coerceIn(1, width - 2)
+    val x1 = (centerX + rx).toInt().coerceIn(1, width - 2)
+    val y0 = (centerY - ry).toInt().coerceIn(1, height - 2)
+    val y1 = (centerY + ry).toInt().coerceIn(1, height - 2)
+    val padX = kotlin.math.ceil(rx * kotlin.math.abs(scaleX - 1f)).toInt() + 2
+    val padY = kotlin.math.ceil(ry * kotlin.math.abs(scaleY - 1f)).toInt() + 2
+    val patchLeft = (x0 - padX).coerceAtLeast(0)
+    val patchTop = (y0 - padY).coerceAtLeast(0)
+    val patchRight = (x1 + padX).coerceAtMost(width - 1)
+    val patchBottom = (y1 + padY).coerceAtMost(height - 1)
+    val patchWidth = patchRight - patchLeft + 1
+    val patchHeight = patchBottom - patchTop + 1
+    val patch = IntArray(patchWidth * patchHeight)
+    for (row in 0 until patchHeight) {
+        System.arraycopy(pixels, (patchTop + row) * width + patchLeft, patch, row * patchWidth, patchWidth)
+    }
+    for (y in y0..y1) for (x in x0..x1) {
+        val nx = (x - centerX) / rx
+        val ny = (y - centerY) / ry
+        val distance = nx * nx + ny * ny
+        if (distance >= 1f) continue
+        val weight = (1f - distance) * (1f - distance)
+        val sourceX = centerX + (x - centerX) * (1f + (scaleX - 1f) * weight)
+        val sourceY = centerY + (y - centerY) * (1f + (scaleY - 1f) * weight)
+        pixels[y * width + x] = sampleBilinearPixel(patch, patchWidth, patchHeight, sourceX - patchLeft, sourceY - patchTop)
+    }
+}
+
 private fun applyFaceEffects(
     source: Bitmap,
     faces: List<Face>,
     settings: List<FaceEffectSettings>
 ): Bitmap {
-    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f }) return source
+    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f }) return source
     val width = source.width
     val height = source.height
     val pixels = IntArray(width * height)
@@ -1214,6 +1263,40 @@ private fun applyFaceEffects(
                     b += (255f - b) * eyeAmount
                 }
                 result[y * width + x] = android.graphics.Color.rgb(r.toInt().coerceIn(0, 255), g.toInt().coerceIn(0, 255), b.toInt().coerceIn(0, 255))
+            }
+        }
+    }
+
+    faces.forEachIndexed { index, face ->
+        val effect = settings.getOrNull(index) ?: FaceEffectSettings()
+        val bounds = face.boundingBox
+        if (effect.noseSlimming > 0f) {
+            val nosePoints = face.getContour(FaceContour.NOSE_BRIDGE)?.points.orEmpty() +
+                face.getContour(FaceContour.NOSE_BOTTOM)?.points.orEmpty()
+            if (nosePoints.size >= 2) {
+                val centerX = nosePoints.map { it.x }.average().toFloat()
+                val centerY = nosePoints.map { it.y }.average().toFloat()
+                warpFaceFeature(
+                    result, width, height, centerX, centerY,
+                    bounds.width() * 0.15f, bounds.height() * 0.18f,
+                    1f + effect.noseSlimming.coerceIn(0f, 1f) * 0.16f, 1.01f
+                )
+            }
+        }
+        if (effect.lipPlump > 0f) {
+            val lipPoints = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty() +
+                face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
+            if (lipPoints.size >= 4) {
+                val centerX = lipPoints.map { it.x }.average().toFloat()
+                val centerY = lipPoints.map { it.y }.average().toFloat()
+                val leftX = lipPoints.minOf { it.x }
+                val rightX = lipPoints.maxOf { it.x }
+                warpFaceFeature(
+                    result, width, height, centerX, centerY,
+                    (rightX - leftX) * 0.78f, bounds.height() * 0.095f,
+                    1f - effect.lipPlump.coerceIn(0f, 1f) * 0.06f,
+                    1f - effect.lipPlump.coerceIn(0f, 1f) * 0.18f
+                )
             }
         }
     }
