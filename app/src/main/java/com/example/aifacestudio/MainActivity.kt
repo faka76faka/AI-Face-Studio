@@ -150,9 +150,7 @@ private data class EditorSnapshot(
     val hairSmoothness: Float,
     val hairShine: Float,
     val portraitDetail: Float,
-    val manualEdits: Bitmap?,
-    val undoStack: List<Bitmap>,
-    val redoStack: List<Bitmap>
+    val manualEdits: Bitmap?
 )
 
 private data class BeautyPreset(
@@ -425,9 +423,7 @@ private fun FaceStudioApp() {
         hairSmoothness = hairSmoothness,
         hairShine = hairShine,
         portraitDetail = portraitDetail,
-        manualEdits = manualEdits,
-        undoStack = undoStack.takeLast(6),
-        redoStack = redoStack.takeLast(6)
+        manualEdits = manualEdits
     )
     fun restoreEditorSnapshot(snapshot: EditorSnapshot) {
         selected = snapshot.preset
@@ -448,8 +444,8 @@ private fun FaceStudioApp() {
         portraitDetail = snapshot.portraitDetail
         manualEdits = snapshot.manualEdits
         livePreview = null
-        undoStack = snapshot.undoStack
-        redoStack = snapshot.redoStack
+        undoStack = emptyList()
+        redoStack = emptyList()
     }
     val hasUnappliedChanges = effectSnapshot?.let { saved ->
         selected != saved.preset ||
@@ -959,7 +955,7 @@ private fun FaceStudioApp() {
                     Button(
                         onClick = {
                             effectSnapshot?.let { previous ->
-                                appliedUndo = (appliedUndo + previous).takeLast(5)
+                                appliedUndo = (appliedUndo + previous).takeLast(3)
                                 appliedRedo = emptyList()
                             }
                             effectSnapshot = captureEditorSnapshot()
