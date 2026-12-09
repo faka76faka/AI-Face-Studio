@@ -587,12 +587,12 @@ private fun FaceStudioApp() {
                                         val photo = original
                                         val base = previewBase
                                         if (photo != null && base != null) {
-                                            val points = path.mapNotNull { mapPreviewPoint(it, previewSize, photo) }
+                                            val livePath = if (path.size > 48) {
+                                                val stride = kotlin.math.ceil(path.size / 48f).toInt()
+                                                path.filterIndexed { index, _ -> index % stride == 0 || index == path.lastIndex }
+                                            } else path
+                                            val previewPoints = livePath.mapNotNull { mapPreviewPoint(it, previewSize, photo) }
                                                 .map { Offset(it.x * previewFactor, it.y * previewFactor) }
-                                            val previewPoints = if (points.size > 48) {
-                                                val stride = kotlin.math.ceil(points.size / 48f).toInt()
-                                                points.filterIndexed { index, _ -> index % stride == 0 || index == points.lastIndex }
-                                            } else points
                                             if (previewPoints.isNotEmpty()) {
                                                 val displayScale = minOf((previewSize.width - 14f) / photo.width, (previewSize.height - 14f) / photo.height).coerceAtLeast(0.001f)
                                                 val radius = (brushSize / displayScale * previewFactor).coerceIn(3f, base.width * 0.22f)
