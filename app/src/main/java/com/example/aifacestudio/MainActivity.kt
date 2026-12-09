@@ -737,7 +737,13 @@ private fun FaceStudioApp() {
                                         val withBackground = if (mask != null && backgroundBlur > 0f) applyPortraitBlur(edited, mask, backgroundBlur) else edited
                                         val hMask = hairMask
                                         val hColor = selectedHairColor
-                                        if (hMask != null) applyHairFinish(if (hColor != null) applyHairColor(withBackground, hMask, hColor) else withBackground, hMask.categories, hMask.width, hMask.height, hairSmoothness, hairShine) else withBackground
+                                        val finishedHair = if (hMask != null) {
+                                            applyHairFinish(
+                                                if (hColor != null) applyHairColor(withBackground, hMask, hColor) else withBackground,
+                                                hMask.categories, hMask.width, hMask.height, hairSmoothness, hairShine
+                                            )
+                                        } else withBackground
+                                        applyDetailEnhancement(finishedHair, portraitDetail)
                                     }
                                     val saved = withContext(Dispatchers.IO) { saveBitmap(context, result) }
                                     busy = false
