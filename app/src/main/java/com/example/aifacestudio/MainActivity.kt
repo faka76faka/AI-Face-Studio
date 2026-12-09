@@ -390,6 +390,9 @@ private fun FaceStudioApp() {
         livePreview = null
         undoStack = emptyList()
         redoStack = emptyList()
+        appliedUndo = emptyList()
+        appliedRedo = emptyList()
+        effectSnapshot = null
         showOriginal = false
     }
     LaunchedEffect(detectedFaces) {
@@ -979,6 +982,9 @@ private fun FaceStudioApp() {
                             livePreview = null
                             undoStack = emptyList()
                             redoStack = emptyList()
+                            appliedUndo = emptyList()
+                            appliedRedo = emptyList()
+                            effectSnapshot = captureEditorSnapshot()
                             showOriginal = false
                         },
                         Modifier.weight(1f),
