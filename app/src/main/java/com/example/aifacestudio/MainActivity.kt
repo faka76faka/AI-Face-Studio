@@ -288,6 +288,35 @@ private fun FaceStudioApp() {
     DisposableEffect(hairSegmenter) { onDispose { hairSegmenter.close() } }
     val segmenter = remember { Segmentation.getClient(SelfieSegmenterOptions.Builder().setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE).build()) }
     DisposableEffect(segmenter) { onDispose { segmenter.close() } }
+    fun startPortraitSegmentation(photo: Bitmap) {
+        if (segmentationBusy) return
+        segmentationBusy = true
+        scope.launch {
+            try {
+                val mask = withContext(Dispatchers.Default) {
+                    suspendCancellableCoroutine<PortraitMask> { continuation ->
+                        segmenter.process(InputImage.fromBitmap(photo, 0))
+                            .addOnSuccessListener { result ->
+                                if (continuation.isActive) {
+                                    val values = FloatArray(result.width * result.height)
+                                    result.buffer.asFloatBuffer().get(values)
+                                    continuation.resume(PortraitMask(values, result.width, result.height))
+                                }
+                            }
+                            .addOnFailureListener { error ->
+                                if (continuation.isActive) continuation.resumeWithException(error)
+                            }
+                    }
+                }
+                portraitMask = mask
+                Toast.makeText(context, "Человек отделён от фона", Toast.LENGTH_SHORT).show()
+            } catch (error: Exception) {
+                Toast.makeText(context, "Ошибка сегментации: ${error.localizedMessage ?: "неизвестно"}", Toast.LENGTH_LONG).show()
+            } finally {
+                segmentationBusy = false
+            }
+        }
+    }
     LaunchedEffect(original) { faceSettings = emptyList(); selectedFaceIndex = -1; portraitMask = null; hairMask = null; selectedHairColor = null; selectedHairTool = HairTool.VOLUME; hairSmoothness = 0f; hairShine = 0f; manualEdits = null; livePreview = null; undoStack = emptyList(); redoStack = emptyList() }
     LaunchedEffect(detectedFaces) {
         faceSettings = List(detectedFaces.size) { index -> faceSettings.getOrNull(index) ?: FaceEffectSettings() }
@@ -391,7 +420,7 @@ private fun FaceStudioApp() {
                         .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
                         .onSizeChanged { previewSize = it }
                         .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, hairMask, hairProtectionMask) {
-                            if (tab == EditorTab.RETOUCH || tab == EditorTab.SHAPE || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS))) {
+                            if (tab == EditorTab.RETOUCH || (tab == EditorTab.SHAPE && portraitMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS))) {
                                 val path = mutableListOf<Offset>()
                                 var strokeBase: Bitmap? = null
                                 var previewBase: Bitmap? = null
@@ -738,9 +767,21 @@ private fun FaceStudioApp() {
                     }
                     EditorTab.SHAPE -> {
                         Text("КОРРЕКЦИЯ ФОРМЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Text("Проведи пальцем по области и слегка потяни контур в нужную сторону. Работает локальная деформация изображения, а не фильтр размытия.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                        AdjustmentSlider("Размер области", brushSize, 18f..110f) { brushSize = it }
-                        AdjustmentSlider("Сила деформации", brushStrength, 0.1f..1f) { brushStrength = it }
+                        Text("Деформация включается после отделения человека от фона. Это защищает окружающую сцену от случайного растягивания.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        if (portraitMask == null) {
+                            Button(
+                                onClick = { original?.let { startPortraitSegmentation(it) } },
+                                enabled = original != null && !segmentationBusy
+                            ) {
+                                if (segmentationBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                else Text("Распознать человека для защиты фона")
+                            }
+                        } else {
+                            Text("Маска человека активна. Фон защищён.", color = Color(0xFF39835C), style = MaterialTheme.typography.bodySmall)
+                            AdjustmentSlider("Размер области", brushSize, 18f..110f) { brushSize = it }
+                            AdjustmentSlider("Сила деформации", brushStrength, 0.1f..1f) { brushStrength = it }
+                            TextButton(onClick = { portraitMask = null }) { Text("Сбросить маску защиты") }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = redoStack + listOf(manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
                             OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = undoStack + listOf((manualEdits ?: original!!).copy(Bitmap.Config.ARGB_8888, true)); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
@@ -756,37 +797,7 @@ private fun FaceStudioApp() {
                                 Text("Это классическое улучшение деталей, не генеративная нейросеть. Оно не меняет черты лица.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
                                 Text("Портретная сегментация работает локально: модель отделяет человека от фона прямо на телефоне.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                 Button(
-                                    onClick = {
-                                        val photo = original
-                                        if (photo != null && !segmentationBusy) {
-                                            segmentationBusy = true
-                                            scope.launch {
-                                                try {
-                                                    val mask = withContext(Dispatchers.Default) {
-                                                        suspendCancellableCoroutine<PortraitMask> { continuation ->
-                                                            segmenter.process(InputImage.fromBitmap(photo, 0))
-                                                                .addOnSuccessListener { result ->
-                                                                    if (continuation.isActive) {
-                                                                        val values = FloatArray(result.width * result.height)
-                                                                        result.buffer.asFloatBuffer().get(values)
-                                                                        continuation.resume(PortraitMask(values, result.width, result.height))
-                                                                    }
-                                                                }
-                                                                .addOnFailureListener { error ->
-                                                                    if (continuation.isActive) continuation.resumeWithException(error)
-                                                                }
-                                                        }
-                                                    }
-                                                    portraitMask = mask
-                                                    Toast.makeText(context, "Человек отделён от фона", Toast.LENGTH_SHORT).show()
-                                                } catch (error: Exception) {
-                                                    Toast.makeText(context, "Ошибка сегментации: ${error.localizedMessage ?: "неизвестно"}", Toast.LENGTH_LONG).show()
-                                                } finally {
-                                                    segmentationBusy = false
-                                                }
-                                            }
-                                        }
-                                    },
+                                    onClick = { original?.let { startPortraitSegmentation(it) } },
                                     enabled = original != null && !segmentationBusy,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
