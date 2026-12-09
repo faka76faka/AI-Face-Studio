@@ -37,7 +37,8 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - Brush/liquify now has a reduced-resolution live preview (longest side capped at 840 px) during pointer movement; the final full-resolution operation runs asynchronously after release.
 - Full-resolution brush commits are protected against overlapping strokes; save/open/reset controls are disabled while image or segmentation processing is active.
 - Portrait and hair segmentation results are ignored if they belong to a photo that is no longer active.
-- Changing the source photo resets its prior edits, face detections, masks, and adjustment values. The global reset action returns the editor to the Looks tab and clears edits.
+- Changing the source photo resets its prior edits, face detections, masks, adjustment values, and applied-effect history. The global reset action returns the editor to the Looks tab and clears edits.
+- Added per-tool Apply/Cancel transaction snapshots and a separate 20-step undo/redo history for committed effect transactions; existing brush stroke undo/redo remains.
 - Hair segmentation is shared between Hair Styles and Hair Colors rather than duplicated.
 - Android version is being advanced to 0.9.1 (versionCode 13); the most recent confirmed successful APK is run #91, built before the 0.9.1 bump.
 
@@ -45,7 +46,7 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 
 ### P0 — Editor interaction and stability
 1. Preserve the existing photo picker, face detection, segmentation, brush tools, undo/redo, save, and press-and-hold original comparison.
-2. Add a proper per-effect edit session model so Cancel discards pending changes and Apply commits them. The current global “Отменить всё” action resets the complete photo edit, but does not yet provide per-effect transactions.
+2. Add a proper per-effect edit session model so Cancel discards pending changes and Apply commits them. (Initial transaction snapshot, Apply/Cancel controls, and 20-step applied-effect undo/redo history are now implemented; device validation and edge-case testing remain.)
 3. Keep a low-resolution interactive preview separate from the full-resolution export bitmap. (Partially implemented for brush/liquify; needs performance validation and broader effect coverage.)
 4. Ensure all expensive image processing runs off the UI thread. (Brush commit and export run off the UI thread; audit remaining image operations.)
 
