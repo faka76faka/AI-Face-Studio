@@ -589,15 +589,19 @@ private fun FaceStudioApp() {
                                         if (photo != null && base != null) {
                                             val points = path.mapNotNull { mapPreviewPoint(it, previewSize, photo) }
                                                 .map { Offset(it.x * previewFactor, it.y * previewFactor) }
-                                            if (points.isNotEmpty()) {
+                                            val previewPoints = if (points.size > 48) {
+                                                val stride = kotlin.math.ceil(points.size / 48f).toInt()
+                                                points.filterIndexed { index, _ -> index % stride == 0 || index == points.lastIndex }
+                                            } else points
+                                            if (previewPoints.isNotEmpty()) {
                                                 val displayScale = minOf((previewSize.width - 14f) / photo.width, (previewSize.height - 14f) / photo.height).coerceAtLeast(0.001f)
                                                 val radius = (brushSize / displayScale * previewFactor).coerceIn(3f, base.width * 0.22f)
                                                 livePreview = when {
                                                     tab == EditorTab.RETOUCH || (tab == EditorTab.HAIR && selectedHairTool == HairTool.FLYAWAYS) ->
-                                                        healStroke(base, points, radius.coerceAtMost(24f / displayScale * previewFactor))
+                                                        healStroke(base, previewPoints, radius.coerceAtMost(24f / displayScale * previewFactor))
                                                     else -> {
-                                                        val p0 = points.first()
-                                                        val p1 = points.last()
+                                                        val p0 = previewPoints.first()
+                                                        val p1 = previewPoints.last()
                                                         val delta = Offset((p1.x - p0.x) * brushStrength, (p1.y - p0.y) * brushStrength)
                                                         if (tab == EditorTab.HAIR) liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, hairProtectionMask, hairMask?.width ?: 0, hairMask?.height ?: 0)
                                                         else liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, faceShapeMask, 256, 256)
