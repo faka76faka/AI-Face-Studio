@@ -3,6 +3,8 @@ name: Android Build
 on:
   push:
     branches: [main, faceapp-parity-phase1]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
