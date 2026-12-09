@@ -36,6 +36,7 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - Press-and-hold original comparison is already present in the top app bar.
 - Brush/liquify now has a reduced-resolution live preview (longest side capped at 840 px) during pointer movement; the final full-resolution operation runs asynchronously after release.
 - Full-resolution brush commits are protected against overlapping strokes; save/open/reset controls are disabled while image or segmentation processing is active.
+- Liquify now samples only the local source patch around the brush instead of allocating two full-photo pixel arrays, and caps extreme drag displacement to keep memory use predictable.
 - Portrait and hair segmentation results are ignored if they belong to a photo that is no longer active.
 - Changing the source photo resets its prior edits, face detections, masks, adjustment values, and applied-effect history. The global reset action returns the editor to the Looks tab and clears edits.
 - Added per-tool Apply/Cancel transaction snapshots and a separate three-step undo/redo history for committed effect transactions; existing brush stroke undo/redo remains.
