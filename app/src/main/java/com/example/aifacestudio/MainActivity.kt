@@ -131,7 +131,7 @@ private val hairColors = listOf(
     "Фиолетовый" to android.graphics.Color.rgb(120, 70, 165)
 )
 
-private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f)
+private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f, val smile: Float = 0f)
 
 private data class EditorSnapshot(
     val preset: Preset,
@@ -243,7 +243,7 @@ private fun mapPreviewPoint(point: Offset, size: IntSize, bitmap: Bitmap): Offse
 private enum class EditorTab(val title: String, val icon: String) {
     LOOKS("Впечатление", "✨"), FILTERS("Фильтры", "🎨"), HAIR("Причёски", "💇"),
     HAIR_COLOR("Цвет волос", "🎨"), RETOUCH("Ретушь", "🩹"), LIGHT("Свет", "☀️"), COLOR("Цвет", "🌈"),
-    SKIN("Кожа", "🫧"), MAKEUP("Макияж", "💄"), FACE("Лицо", "🙂"), AI("Фон и AI", "✦"),
+    SKIN("Кожа", "🫧"), MAKEUP("Макияж", "💄"), SMILES("Улыбка", "😊"), FACE("Лицо", "🙂"), AI("Фон и AI", "✦"),
     SHAPE("Размеры", "〰️")
 }
 
@@ -885,6 +885,17 @@ private fun FaceStudioApp() {
                         }
                         Text(if (selectedFaceIndex == -1) "Макияж применяется ко всем лицам." else "Макияж применяется только к лицу ${selectedFaceIndex + 1}.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
+                    EditorTab.SMILES -> {
+                        FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
+                        if (detectedFaces.isEmpty()) {
+                            Text("Для коррекции улыбки нужно распознанное лицо с видимым ртом.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            AdjustmentSlider("Выразительность улыбки", activeSettings.smile, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(smile = value.coerceIn(0f, 1f)) }
+                            }
+                            Text("Мягко приподнимает уголки рта и немного расширяет область улыбки. Результат зависит от качества распознавания губ.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     EditorTab.FACE -> {
                         if (original != null) FaceDetectionPanel(original!!)
                         else Text("Сначала выбери фотографию", color = Color.LightGray)
@@ -1093,7 +1104,7 @@ private fun applyFaceEffects(
     faces: List<Face>,
     settings: List<FaceEffectSettings>
 ): Bitmap {
-    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f }) return source
+    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f }) return source
     val width = source.width
     val height = source.height
     val pixels = IntArray(width * height)
@@ -1154,6 +1165,44 @@ private fun applyFaceEffects(
 
     val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     output.setPixels(result, 0, width, 0, 0, width, height)
+    if (settings.any { it.smile > 0f }) {
+        val smilePixels = IntArray(width * height)
+        output.getPixels(smilePixels, 0, width, 0, 0, width, height)
+        faces.forEachIndexed { index, face ->
+            val amount = (settings.getOrNull(index)?.smile ?: 0f).coerceIn(0f, 1f)
+            if (amount <= 0f) return@forEachIndexed
+            val upper = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty()
+            val lower = face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
+            val mouthPoints = upper + lower
+            if (mouthPoints.size < 4) return@forEachIndexed
+            val leftLandmark = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_LEFT)?.position
+            val rightLandmark = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_RIGHT)?.position
+            val leftX = (leftLandmark?.x ?: mouthPoints.minOf { it.x }).coerceIn(1f, (width - 2).toFloat())
+            val rightX = (rightLandmark?.x ?: mouthPoints.maxOf { it.x }).coerceIn(1f, (width - 2).toFloat())
+            if (rightX - leftX < 4f) return@forEachIndexed
+            val centerX = (leftX + rightX) / 2f
+            val centerY = mouthPoints.map { it.y }.average().toFloat()
+            val bounds = face.boundingBox
+            val radiusX = ((rightX - leftX) * 0.78f).coerceAtLeast(6f)
+            val radiusY = (bounds.height() * 0.105f).coerceAtLeast(5f)
+            val lift = bounds.height() * 0.025f * amount
+            val x0 = (centerX - radiusX).toInt().coerceIn(1, width - 2)
+            val x1 = (centerX + radiusX).toInt().coerceIn(1, width - 2)
+            val y0 = (centerY - radiusY).toInt().coerceIn(1, height - 2)
+            val y1 = (centerY + radiusY).toInt().coerceIn(1, height - 2)
+            for (y in y0..y1) for (x in x0..x1) {
+                val nx = (x - centerX) / radiusX
+                val ny = (y - centerY) / radiusY
+                val distance = nx * nx + ny * ny
+                if (distance >= 1f) continue
+                val weight = (1f - distance) * (1f - distance)
+                val sourceX = (centerX + (x - centerX) / (1f + 0.12f * amount * weight)).toInt().coerceIn(0, width - 1)
+                val sourceY = (y + nx * nx * lift * weight * 2f).toInt().coerceIn(0, height - 1)
+                result[y * width + x] = smilePixels[sourceY * width + sourceX]
+            }
+        }
+        output.setPixels(result, 0, width, 0, 0, width, height)
+    }
     if (settings.none { it.blush > 0f || it.lipstick > 0f }) return output
     val canvas = AndroidCanvas(output)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
