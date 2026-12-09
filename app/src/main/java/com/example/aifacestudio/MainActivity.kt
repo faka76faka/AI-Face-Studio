@@ -467,7 +467,7 @@ private fun FaceStudioApp() {
         portraitDetail != saved.portraitDetail ||
         manualEdits !== saved.manualEdits
     } ?: false
-    LaunchedEffect(tab, original, snapshotRefreshToken) {
+    LaunchedEffect(original, snapshotRefreshToken) {
         effectSnapshot = captureEditorSnapshot()
     }
     val effectsDetector = remember {
