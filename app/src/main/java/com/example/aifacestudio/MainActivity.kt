@@ -288,6 +288,7 @@ private fun FaceStudioApp() {
     var hairSmoothness by remember { mutableFloatStateOf(0f) }
     var hairShine by remember { mutableFloatStateOf(0f) }
     val hairProtectionMask = remember(hairMask) { hairMask?.categories?.map { if (it.toInt() == 0) 0f else 1f }?.toFloatArray() }
+    val faceShapeMask = remember(original, detectedFaces) { createFaceShapeMask(original, detectedFaces) }
     var portraitDetail by remember { mutableFloatStateOf(0f) }
     var manualEdits by remember { mutableStateOf<Bitmap?>(null) }
     var livePreview by remember { mutableStateOf<Bitmap?>(null) }
@@ -560,8 +561,8 @@ private fun FaceStudioApp() {
                     Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp, bottom = 10.dp)
                         .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
                         .onSizeChanged { previewSize = it }
-                        .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, hairMask, hairProtectionMask, portraitMask, brushBusy) {
-                            if (!brushBusy && (tab == EditorTab.RETOUCH || (tab == EditorTab.SHAPE && portraitMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS)))) {
+                        .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, hairMask, hairProtectionMask, portraitMask, faceShapeMask, brushBusy) {
+                            if (!brushBusy && (tab == EditorTab.RETOUCH || (tab == EditorTab.SHAPE && portraitMask != null && faceShapeMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS)))) {
                                 val path = mutableListOf<Offset>()
                                 var strokeBase: Bitmap? = null
                                 var previewBase: Bitmap? = null
@@ -599,7 +600,7 @@ private fun FaceStudioApp() {
                                                         val p1 = points.last()
                                                         val delta = Offset((p1.x - p0.x) * brushStrength, (p1.y - p0.y) * brushStrength)
                                                         if (tab == EditorTab.HAIR) liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, hairProtectionMask, hairMask?.width ?: 0, hairMask?.height ?: 0)
-                                                        else liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, portraitMask?.confidence, portraitMask?.width ?: 0, portraitMask?.height ?: 0)
+                                                        else liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, faceShapeMask, 256, 256)
                                                     }
                                                 }
                                             }
@@ -618,6 +619,7 @@ private fun FaceStudioApp() {
                                             val activeHairProtection = hairProtectionMask
                                             val activeHairMask = hairMask
                                             val activePortraitMask = portraitMask
+                                            val activeFaceShapeMask = faceShapeMask
                                             val displayScale = minOf((previewSize.width - 14f) / photo.width, (previewSize.height - 14f) / photo.height).coerceAtLeast(0.001f)
                                             val radius = (activeBrushSize / displayScale).coerceIn(5f, photo.width * 0.22f)
                                             scope.launch {
@@ -636,7 +638,7 @@ private fun FaceStudioApp() {
                                                                 val p0 = points.first()
                                                                 val p1 = points.last()
                                                                 val delta = Offset((p1.x - p0.x) * activeBrushStrength, (p1.y - p0.y) * activeBrushStrength)
-                                                                liquifyAt(base, p0, delta, radius * 2.4f, activeBrushStrength, activePortraitMask?.confidence, activePortraitMask?.width ?: 0, activePortraitMask?.height ?: 0)
+                                                                liquifyAt(base, p0, delta, radius * 2.4f, activeBrushStrength, activeFaceShapeMask, 256, 256)
                                                             }
                                                         }
                                                     }
@@ -899,16 +901,17 @@ private fun FaceStudioApp() {
                     EditorTab.SHAPE -> {
                         Text("КОРРЕКЦИЯ ФОРМЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Text("Деформация включается после отделения человека от фона. Это защищает окружающую сцену от случайного растягивания.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                        if (portraitMask == null) {
+                        if (portraitMask == null || faceShapeMask == null) {
+                            if (detectedFaces.isEmpty()) Text("Сначала дождись распознавания лица на фотографии.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Button(
                                 onClick = { original?.let { startPortraitSegmentation(it) } },
-                                enabled = original != null && !segmentationBusy
+                                enabled = original != null && !segmentationBusy && portraitMask == null
                             ) {
                                 if (segmentationBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                else Text("Распознать человека для защиты фона")
+                                else Text(if (portraitMask == null) "Защитить фон и включить форму" else "Ожидаем распознавание лица")
                             }
                         } else {
-                            Text("Маска человека активна. Фон защищён.", color = Color(0xFF39835C), style = MaterialTheme.typography.bodySmall)
+                            Text("Маска лица активна. Деформация ограничена лицом, фон защищён.", color = Color(0xFF39835C), style = MaterialTheme.typography.bodySmall)
                             AdjustmentSlider("Размер области", brushSize, 18f..110f) { brushSize = it }
                             AdjustmentSlider("Сила деформации", brushStrength, 0.1f..1f) { brushStrength = it }
                             TextButton(onClick = { portraitMask = null }) { Text("Сбросить маску защиты") }
@@ -1094,6 +1097,31 @@ private fun AdjustmentSlider(label: String, value: Float, range: ClosedFloatingP
     }
 }
 
+
+private fun createFaceShapeMask(bitmap: Bitmap?, faces: List<Face>, maskSize: Int = 256): FloatArray? {
+    if (bitmap == null || faces.isEmpty()) return null
+    val mask = FloatArray(maskSize * maskSize)
+    val faceBounds = faces.map { face ->
+        val bounds = face.boundingBox
+        val cx = (bounds.left + bounds.right) / 2f
+        val cy = (bounds.top + bounds.bottom) / 2f
+        val rx = (bounds.width() * 0.54f).coerceAtLeast(1f)
+        val ry = (bounds.height() * 0.54f).coerceAtLeast(1f)
+        floatArrayOf(cx, cy, rx, ry)
+    }
+    for (y in 0 until maskSize) {
+        val sourceY = (y + 0.5f) / maskSize * bitmap.height
+        for (x in 0 until maskSize) {
+            val sourceX = (x + 0.5f) / maskSize * bitmap.width
+            if (faceBounds.any { bounds ->
+                val nx = (sourceX - bounds[0]) / bounds[2]
+                val ny = (sourceY - bounds[1]) / bounds[3]
+                nx * nx + ny * ny <= 1f
+            }) mask[y * maskSize + x] = 1f
+        }
+    }
+    return mask
+}
 
 private fun sampleBilinearPixel(pixels: IntArray, width: Int, height: Int, x: Float, y: Float): Int {
     val fx = x.coerceIn(0f, (width - 1).toFloat())
