@@ -348,6 +348,7 @@ private fun FaceStudioApp() {
         }
     }
     LaunchedEffect(original) {
+        detectedFaces = emptyList()
         faceSettings = emptyList()
         selectedFaceIndex = -1
         selected = Preset.ORIGINAL
