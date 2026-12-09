@@ -38,10 +38,10 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - Full-resolution brush commits are protected against overlapping strokes; save/open/reset controls are disabled while image or segmentation processing is active.
 - Portrait and hair segmentation results are ignored if they belong to a photo that is no longer active.
 - Changing the source photo resets its prior edits, face detections, masks, adjustment values, and applied-effect history. The global reset action returns the editor to the Looks tab and clears edits.
-- Added per-tool Apply/Cancel transaction snapshots and a separate five-step undo/redo history for committed effect transactions; existing brush stroke undo/redo remains.
+- Added per-tool Apply/Cancel transaction snapshots and a separate three-step undo/redo history for committed effect transactions; existing brush stroke undo/redo remains.
 - Hair segmentation is shared between Hair Styles and Hair Colors rather than duplicated.
 - Added a local contour-based smile adjustment with per-face intensity control; it subtly lifts mouth corners and widens the mouth region. It does not synthesize teeth or a fully generated open-mouth smile.
-- Android version is being advanced to 0.9.1 (versionCode 13); the most recent confirmed successful APK is run #91, built before the 0.9.1 bump.
+- Android app version is 0.9.1 (versionCode 13); later commits are rebuilding the same version with additional editor changes. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
 
 ## Implementation priorities
 
