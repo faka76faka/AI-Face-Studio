@@ -271,6 +271,7 @@ private fun FaceStudioApp() {
     var portraitDetail by remember { mutableFloatStateOf(0f) }
     var manualEdits by remember { mutableStateOf<Bitmap?>(null) }
     var livePreview by remember { mutableStateOf<Bitmap?>(null) }
+    var brushBusy by remember { mutableStateOf(false) }
     var undoStack by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var redoStack by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var brushSize by remember { mutableFloatStateOf(28f) }
@@ -467,31 +468,55 @@ private fun FaceStudioApp() {
                                     onDragEnd = {
                                         val photo = original
                                         val base = strokeBase
-                                        if (photo != null && base != null) {
-                                            val points = path.mapNotNull { mapPreviewPoint(it, previewSize, photo) }
-                                            if (points.isNotEmpty()) {
-                                                undoStack = (undoStack + listOf(base.copy(Bitmap.Config.ARGB_8888, true))).takeLast(12)
-                                                redoStack = emptyList()
-                                                val displayScale = minOf((previewSize.width - 14f) / photo.width, (previewSize.height - 14f) / photo.height).coerceAtLeast(0.001f)
-                                                val radius = (brushSize / displayScale).coerceIn(5f, photo.width * 0.22f)
-                                                manualEdits = when {
-                                                    tab == EditorTab.RETOUCH || (tab == EditorTab.HAIR && selectedHairTool == HairTool.FLYAWAYS) -> healStroke(base, points, radius.coerceAtMost(24f / displayScale))
-                                                    tab == EditorTab.HAIR -> {
-                                                        val p0 = points.first(); val p1 = points.last()
-                                                        val delta = Offset((p1.x - p0.x) * brushStrength, (p1.y - p0.y) * brushStrength)
-                                                        liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, hairProtectionMask, hairMask?.width ?: 0, hairMask?.height ?: 0)
+                                        val points = if (photo != null) path.mapNotNull { mapPreviewPoint(it, previewSize, photo) } else emptyList()
+                                        if (photo != null && base != null && points.isNotEmpty()) {
+                                            brushBusy = true
+                                            val activeTab = tab
+                                            val activeHairTool = selectedHairTool
+                                            val activeBrushSize = brushSize
+                                            val activeBrushStrength = brushStrength
+                                            val activeHairProtection = hairProtectionMask
+                                            val activeHairMask = hairMask
+                                            val activePortraitMask = portraitMask
+                                            val displayScale = minOf((previewSize.width - 14f) / photo.width, (previewSize.height - 14f) / photo.height).coerceAtLeast(0.001f)
+                                            val radius = (activeBrushSize / displayScale).coerceIn(5f, photo.width * 0.22f)
+                                            scope.launch {
+                                                try {
+                                                    val result = withContext(Dispatchers.Default) {
+                                                        when {
+                                                            activeTab == EditorTab.RETOUCH || (activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS) ->
+                                                                healStroke(base, points, radius.coerceAtMost(24f / displayScale))
+                                                            activeTab == EditorTab.HAIR -> {
+                                                                val p0 = points.first()
+                                                                val p1 = points.last()
+                                                                val delta = Offset((p1.x - p0.x) * activeBrushStrength, (p1.y - p0.y) * activeBrushStrength)
+                                                                liquifyAt(base, p0, delta, radius * 2.4f, activeBrushStrength, activeHairProtection, activeHairMask?.width ?: 0, activeHairMask?.height ?: 0)
+                                                            }
+                                                            else -> {
+                                                                val p0 = points.first()
+                                                                val p1 = points.last()
+                                                                val delta = Offset((p1.x - p0.x) * activeBrushStrength, (p1.y - p0.y) * activeBrushStrength)
+                                                                liquifyAt(base, p0, delta, radius * 2.4f, activeBrushStrength, activePortraitMask?.confidence, activePortraitMask?.width ?: 0, activePortraitMask?.height ?: 0)
+                                                            }
+                                                        }
                                                     }
-                                                    else -> {
-                                                        val p0 = points.first(); val p1 = points.last()
-                                                        val delta = Offset((p1.x - p0.x) * brushStrength, (p1.y - p0.y) * brushStrength)
-                                                        liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, portraitMask?.confidence, portraitMask?.width ?: 0, portraitMask?.height ?: 0)
-                                                    }
+                                                    undoStack = (undoStack + listOf(base.copy(Bitmap.Config.ARGB_8888, true))).takeLast(12)
+                                                    redoStack = emptyList()
+                                                    manualEdits = result
+                                                } catch (error: Exception) {
+                                                    Toast.makeText(context, "Ошибка обработки кисти: ${error.localizedMessage ?: "неизвестно"}", Toast.LENGTH_LONG).show()
+                                                } finally {
+                                                    livePreview = null
+                                                    previewBase = null
+                                                    strokeBase = null
+                                                    brushBusy = false
                                                 }
                                             }
+                                        } else {
+                                            livePreview = null
+                                            previewBase = null
+                                            strokeBase = null
                                         }
-                                        livePreview = null
-                                        previewBase = null
-                                        strokeBase = null
                                     },
                                     onDragCancel = {
                                         livePreview = null
@@ -542,7 +567,7 @@ private fun FaceStudioApp() {
                             ) { Text("ОРИГИНАЛ", Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = Color(0xFF202536), style = MaterialTheme.typography.labelSmall) }
                         }
                     }
-                    if (busy) CircularProgressIndicator(color = Color(0xFFFFC46B))
+                    if (busy || brushBusy) CircularProgressIndicator(color = Color(0xFFFFC46B))
                 }
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -816,8 +841,32 @@ private fun FaceStudioApp() {
                 }
 
                 Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = { picker.launch("image/*") }, Modifier.weight(1f)) { Text("Открыть фото") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            selected = Preset.ORIGINAL
+                            brightness = 0f
+                            saturation = 1f
+                            warmth = 0f
+                            faceSettings = List(detectedFaces.size) { FaceEffectSettings() }
+                            selectedFaceIndex = -1
+                            portraitMask = null
+                            backgroundBlur = 0.65f
+                            hairMask = null
+                            selectedHairColor = null
+                            hairSmoothness = 0f
+                            hairShine = 0f
+                            portraitDetail = 0f
+                            manualEdits = null
+                            livePreview = null
+                            undoStack = emptyList()
+                            redoStack = emptyList()
+                            showOriginal = false
+                        },
+                        Modifier.weight(1f),
+                        enabled = original != null && !busy && !brushBusy
+                    ) { Text("Отменить всё") }
+                    OutlinedButton(onClick = { picker.launch("image/*") }, Modifier.weight(1f), enabled = !busy && !brushBusy) { Text("Открыть фото") }
                     Button(
                         onClick = {
                             val photo = original
@@ -849,7 +898,7 @@ private fun FaceStudioApp() {
                             }
                         },
                         Modifier.weight(1f),
-                        enabled = original != null && !busy
+                        enabled = original != null && !busy && !brushBusy
                     ) { Text("Сохранить") }
                 }
                 Spacer(Modifier.height(12.dp))
