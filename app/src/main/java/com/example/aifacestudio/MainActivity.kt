@@ -295,6 +295,7 @@ private fun FaceStudioApp() {
     var undoStack by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var redoStack by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var effectSnapshot by remember { mutableStateOf<EditorSnapshot?>(null) }
+    var snapshotRefreshToken by remember { mutableIntStateOf(0) }
     var appliedUndo by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
     var appliedRedo by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
     var brushSize by remember { mutableFloatStateOf(28f) }
@@ -444,7 +445,7 @@ private fun FaceStudioApp() {
         undoStack = snapshot.undoStack
         redoStack = snapshot.redoStack
     }
-    LaunchedEffect(tab, original) {
+    LaunchedEffect(tab, original, snapshotRefreshToken) {
         effectSnapshot = captureEditorSnapshot()
     }
     val effectsDetector = remember {
@@ -984,7 +985,7 @@ private fun FaceStudioApp() {
                             redoStack = emptyList()
                             appliedUndo = emptyList()
                             appliedRedo = emptyList()
-                            effectSnapshot = captureEditorSnapshot()
+                            snapshotRefreshToken++
                             showOriginal = false
                         },
                         Modifier.weight(1f),
