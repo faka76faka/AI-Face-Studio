@@ -138,6 +138,8 @@ private data class EditorSnapshot(
     val brightness: Float,
     val saturation: Float,
     val warmth: Float,
+    val brushSize: Float,
+    val brushStrength: Float,
     val faceSettings: List<FaceEffectSettings>,
     val selectedFaceIndex: Int,
     val portraitMask: PortraitMask?,
@@ -411,6 +413,8 @@ private fun FaceStudioApp() {
         brightness = brightness,
         saturation = saturation,
         warmth = warmth,
+        brushSize = brushSize,
+        brushStrength = brushStrength,
         faceSettings = faceSettings.toList(),
         selectedFaceIndex = selectedFaceIndex,
         portraitMask = portraitMask,
@@ -430,6 +434,8 @@ private fun FaceStudioApp() {
         brightness = snapshot.brightness
         saturation = snapshot.saturation
         warmth = snapshot.warmth
+        brushSize = snapshot.brushSize
+        brushStrength = snapshot.brushStrength
         faceSettings = snapshot.faceSettings
         selectedFaceIndex = snapshot.selectedFaceIndex
         portraitMask = snapshot.portraitMask
@@ -445,6 +451,25 @@ private fun FaceStudioApp() {
         undoStack = snapshot.undoStack
         redoStack = snapshot.redoStack
     }
+    val hasUnappliedChanges = effectSnapshot?.let { saved ->
+        selected != saved.preset ||
+        brightness != saved.brightness ||
+        saturation != saved.saturation ||
+        warmth != saved.warmth ||
+        brushSize != saved.brushSize ||
+        brushStrength != saved.brushStrength ||
+        faceSettings != saved.faceSettings ||
+        selectedFaceIndex != saved.selectedFaceIndex ||
+        portraitMask !== saved.portraitMask ||
+        backgroundBlur != saved.backgroundBlur ||
+        hairMask !== saved.hairMask ||
+        selectedHairColor != saved.selectedHairColor ||
+        selectedHairTool != saved.selectedHairTool ||
+        hairSmoothness != saved.hairSmoothness ||
+        hairShine != saved.hairShine ||
+        portraitDetail != saved.portraitDetail ||
+        manualEdits !== saved.manualEdits
+    } ?: false
     LaunchedEffect(tab, original, snapshotRefreshToken) {
         effectSnapshot = captureEditorSnapshot()
     }
@@ -929,35 +954,39 @@ private fun FaceStudioApp() {
                             effectSnapshot = captureEditorSnapshot()
                         },
                         modifier = Modifier.weight(1f),
-                        enabled = original != null && !busy && !brushBusy && !segmentationBusy && !hairBusy
+                        enabled = original != null && hasUnappliedChanges && !busy && !brushBusy && !segmentationBusy && !hairBusy
                     ) { Text("Применить") }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = {
-                            val target = appliedUndo.lastOrNull()
-                            if (target != null) {
-                                appliedRedo = (appliedRedo + captureEditorSnapshot()).takeLast(20)
-                                appliedUndo = appliedUndo.dropLast(1)
-                                restoreEditorSnapshot(target)
-                                effectSnapshot = target
+                            if (hasUnappliedChanges) {
+                                effectSnapshot?.let { restoreEditorSnapshot(it) }
+                            } else {
+                                val target = appliedUndo.lastOrNull()
+                                if (target != null) {
+                                    appliedRedo = (appliedRedo + captureEditorSnapshot()).takeLast(5)
+                                    appliedUndo = appliedUndo.dropLast(1)
+                                    restoreEditorSnapshot(target)
+                                    effectSnapshot = target
+                                }
                             }
                         },
                         modifier = Modifier.weight(1f),
-                        enabled = appliedUndo.isNotEmpty() && !busy && !brushBusy && !segmentationBusy && !hairBusy
-                    ) { Text("↶ История") }
+                        enabled = (hasUnappliedChanges || appliedUndo.isNotEmpty()) && !busy && !brushBusy && !segmentationBusy && !hairBusy
+                    ) { Text(if (hasUnappliedChanges) "↶ Отменить правки" else "↶ История") }
                     OutlinedButton(
                         onClick = {
                             val target = appliedRedo.lastOrNull()
                             if (target != null) {
-                                appliedUndo = (appliedUndo + captureEditorSnapshot()).takeLast(20)
+                                appliedUndo = (appliedUndo + captureEditorSnapshot()).takeLast(5)
                                 appliedRedo = appliedRedo.dropLast(1)
                                 restoreEditorSnapshot(target)
                                 effectSnapshot = target
                             }
                         },
                         modifier = Modifier.weight(1f),
-                        enabled = appliedRedo.isNotEmpty() && !busy && !brushBusy && !segmentationBusy && !hairBusy
+                        enabled = !hasUnappliedChanges && appliedRedo.isNotEmpty() && !busy && !brushBusy && !segmentationBusy && !hairBusy
                     ) { Text("↷ Повторить") }
                 }
                 Spacer(Modifier.height(10.dp))
