@@ -870,9 +870,9 @@ private fun FaceStudioApp() {
                             showOriginal = false
                         },
                         Modifier.weight(1f),
-                        enabled = original != null && !busy && !brushBusy
+                        enabled = original != null && !busy && !brushBusy && !segmentationBusy && !hairBusy
                     ) { Text("Отменить всё") }
-                    OutlinedButton(onClick = { picker.launch("image/*") }, Modifier.weight(1f), enabled = !busy && !brushBusy) { Text("Открыть фото") }
+                    OutlinedButton(onClick = { picker.launch("image/*") }, Modifier.weight(1f), enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy) { Text("Открыть фото") }
                     Button(
                         onClick = {
                             val photo = original
@@ -919,7 +919,7 @@ private fun FaceStudioApp() {
                             }
                         },
                         Modifier.weight(1f),
-                        enabled = original != null && !busy && !brushBusy
+                        enabled = original != null && !busy && !brushBusy && !segmentationBusy && !hairBusy
                     ) { Text("Сохранить") }
                 }
                 Spacer(Modifier.height(12.dp))
