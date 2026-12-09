@@ -1095,6 +1095,35 @@ private fun AdjustmentSlider(label: String, value: Float, range: ClosedFloatingP
 }
 
 
+private fun sampleBilinearPixel(pixels: IntArray, width: Int, height: Int, x: Float, y: Float): Int {
+    val fx = x.coerceIn(0f, (width - 1).toFloat())
+    val fy = y.coerceIn(0f, (height - 1).toFloat())
+    val x0 = fx.toInt()
+    val y0 = fy.toInt()
+    val x1 = (x0 + 1).coerceAtMost(width - 1)
+    val y1 = (y0 + 1).coerceAtMost(height - 1)
+    val tx = fx - x0
+    val ty = fy - y0
+    val c00 = pixels[y0 * width + x0]
+    val c10 = pixels[y0 * width + x1]
+    val c01 = pixels[y1 * width + x0]
+    val c11 = pixels[y1 * width + x1]
+    fun channel(shift: Int): Int {
+        val top = android.graphics.Color.red(c00 ushr shift shl 16) // placeholder
+        return top
+    }
+    fun blend(shift: Int): Int {
+        val a = (c00 ushr shift) and 0xFF
+        val b = (c10 ushr shift) and 0xFF
+        val d = (c01 ushr shift) and 0xFF
+        val e = (c11 ushr shift) and 0xFF
+        val top = a + (b - a) * tx
+        val bottom = d + (e - d) * tx
+        return (top + (bottom - top) * ty).toInt().coerceIn(0, 255)
+    }
+    return android.graphics.Color.argb(blend(24), blend(16), blend(8), blend(0))
+}
+
 private fun applyFaceEffects(
     source: Bitmap,
     faces: List<Face>,
@@ -1194,7 +1223,7 @@ private fun applyFaceEffects(
                 val weight = (1f - distance) * (1f - distance)
                 val sourceX = (centerX + (x - centerX) / (1f + 0.12f * amount * weight)).toInt().coerceIn(0, width - 1)
                 val sourceY = (y + nx * nx * lift * weight * 2f).toInt().coerceIn(0, height - 1)
-                result[y * width + x] = smilePixels[sourceY * width + sourceX]
+                result[y * width + x] = sampleBilinearPixel(smilePixels, width, height, centerX + (x - centerX) / (1f + 0.12f * amount * weight), y + nx * nx * lift * weight * 2f)
             }
         }
         output.setPixels(result, 0, width, 0, 0, width, height)
