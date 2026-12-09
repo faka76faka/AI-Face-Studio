@@ -62,36 +62,67 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
     val right = min(w - 1, (cx + r).toInt())
     val top = max(0, (cy - r).toInt())
     val bottom = min(h - 1, (cy + r).toInt())
-    val input = IntArray(w * h)
-    source.getPixels(input, 0, w, 0, 0, w, h)
-    val output = input.copyOf()
-    for (py in top..bottom) for (px in left..right) {
-        val dx = px - cx
-        val dy = py - cy
-        val dist = sqrt(dx * dx + dy * dy)
-        if (dist >= r) continue
-        if (protectionMask != null && maskWidth > 0 && maskHeight > 0) {
-            val mx = (px.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
-            val my = (py.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
-            if (protectionMask[my * maskWidth + mx] < 0.30f) continue
+
+    // A long finger movement should not pull pixels across the entire photo.
+    // Clamp displacement and read only the source patch needed for this brush stroke.
+    val dragLength = sqrt(drag.x * drag.x + drag.y * drag.y)
+    val maxShift = r * 0.65f
+    val shiftScale = if (dragLength > maxShift && dragLength > 0f) maxShift / dragLength else 1f
+    val shiftX = drag.x * shiftScale
+    val shiftY = drag.y * shiftScale
+    val padX = kotlin.math.ceil(kotlin.math.abs(shiftX).toDouble()).toInt() + 2
+    val padY = kotlin.math.ceil(kotlin.math.abs(shiftY).toDouble()).toInt() + 2
+    val patchLeft = max(0, left - padX)
+    val patchTop = max(0, top - padY)
+    val patchRight = min(w - 1, right + padX)
+    val patchBottom = min(h - 1, bottom + padY)
+    val patchWidth = patchRight - patchLeft + 1
+    val patchHeight = patchBottom - patchTop + 1
+    val sourcePatch = IntArray(patchWidth * patchHeight)
+    source.getPixels(sourcePatch, 0, patchWidth, patchLeft, patchTop, patchWidth, patchHeight)
+
+    val output = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IllegalStateException("Unable to allocate liquify output bitmap")
+    val rowWidth = right - left + 1
+    val outputRow = IntArray(rowWidth)
+    for (py in top..bottom) {
+        source.getPixels(outputRow, 0, rowWidth, left, py, rowWidth, 1)
+        for (px in left..right) {
+            val dx = px - cx
+            val dy = py - cy
+            val dist = sqrt(dx * dx + dy * dy)
+            if (dist >= r) continue
+            if (protectionMask != null && maskWidth > 0 && maskHeight > 0) {
+                val mx = (px.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
+                val my = (py.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
+                if (protectionMask[my * maskWidth + mx] < 0.30f) continue
+            }
+            val weight = 1f - dist / r
+            val influence = weight * weight * amount
+            val sampleX = (px - shiftX * influence).coerceIn(0f, (w - 1).toFloat())
+            val sampleY = (py - shiftY * influence).coerceIn(0f, (h - 1).toFloat())
+            val localX = (sampleX - patchLeft).coerceIn(0f, (patchWidth - 1).toFloat())
+            val localY = (sampleY - patchTop).coerceIn(0f, (patchHeight - 1).toFloat())
+            val x0 = localX.toInt()
+            val y0 = localY.toInt()
+            val x1 = min(patchWidth - 1, x0 + 1)
+            val y1 = min(patchHeight - 1, y0 + 1)
+            val fx = localX - x0
+            val fy = localY - y0
+            val c00 = sourcePatch[y0 * patchWidth + x0]
+            val c10 = sourcePatch[y0 * patchWidth + x1]
+            val c01 = sourcePatch[y1 * patchWidth + x0]
+            val c11 = sourcePatch[y1 * patchWidth + x1]
+            fun channel(extract: (Int) -> Int): Int {
+                val a = extract(c00) * (1f - fx) + extract(c10) * fx
+                val b = extract(c01) * (1f - fx) + extract(c11) * fx
+                return (a * (1f - fy) + b * fy).toInt().coerceIn(0, 255)
+            }
+            outputRow[px - left] = Color.argb(255, channel { Color.red(it) }, channel { Color.green(it) }, channel { Color.blue(it) })
         }
-        val weight = (1f - dist / r)
-        val influence = weight * weight * amount
-        val sampleX = (px - drag.x * influence).coerceIn(0f, (w - 1).toFloat())
-        val sampleY = (py - drag.y * influence).coerceIn(0f, (h - 1).toFloat())
-        val x0 = sampleX.toInt(); val y0 = sampleY.toInt()
-        val x1 = min(w - 1, x0 + 1); val y1 = min(h - 1, y0 + 1)
-        val fx = sampleX - x0; val fy = sampleY - y0
-        val c00 = input[y0 * w + x0]; val c10 = input[y0 * w + x1]
-        val c01 = input[y1 * w + x0]; val c11 = input[y1 * w + x1]
-        fun channel(extract: (Int) -> Int): Int {
-            val a = extract(c00) * (1f - fx) + extract(c10) * fx
-            val b = extract(c01) * (1f - fx) + extract(c11) * fx
-            return (a * (1f - fy) + b * fy).toInt().coerceIn(0, 255)
-        }
-        output[py * w + px] = Color.argb(255, channel { Color.red(it) }, channel { Color.green(it) }, channel { Color.blue(it) })
+        output.setPixels(outputRow, 0, rowWidth, left, py, rowWidth, 1)
     }
-    return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(output, 0, w, 0, 0, w, h) }
+    return output
 }
 
 internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bitmap {
