@@ -309,8 +309,10 @@ private fun FaceStudioApp() {
                             }
                     }
                 }
-                portraitMask = mask
-                Toast.makeText(context, "Человек отделён от фона", Toast.LENGTH_SHORT).show()
+                if (original === photo) {
+                    portraitMask = mask
+                    Toast.makeText(context, "Человек отделён от фона", Toast.LENGTH_SHORT).show()
+                }
             } catch (error: Exception) {
                 Toast.makeText(context, "Ошибка сегментации: ${error.localizedMessage ?: "неизвестно"}", Toast.LENGTH_LONG).show()
             } finally {
@@ -334,8 +336,10 @@ private fun FaceStudioApp() {
                     buffer.get(categories)
                     HairMask(categories, maskImage.width, maskImage.height)
                 }
-                hairMask = result
-                if (selectedHairColor == null) selectedHairColor = hairColors.first().second
+                if (original === photo) {
+                    hairMask = result
+                    if (selectedHairColor == null) selectedHairColor = hairColors.first().second
+                }
             } catch (error: Exception) {
                 Toast.makeText(context, "Не удалось распознать волосы: ${error.localizedMessage ?: "ошибка модели"}", Toast.LENGTH_LONG).show()
             } finally {
@@ -343,7 +347,27 @@ private fun FaceStudioApp() {
             }
         }
     }
-    LaunchedEffect(original) { faceSettings = emptyList(); selectedFaceIndex = -1; portraitMask = null; hairMask = null; selectedHairColor = null; selectedHairTool = HairTool.VOLUME; hairSmoothness = 0f; hairShine = 0f; manualEdits = null; livePreview = null; undoStack = emptyList(); redoStack = emptyList() }
+    LaunchedEffect(original) {
+        faceSettings = emptyList()
+        selectedFaceIndex = -1
+        selected = Preset.ORIGINAL
+        brightness = 0f
+        saturation = 1f
+        warmth = 0f
+        portraitMask = null
+        backgroundBlur = 0.65f
+        hairMask = null
+        selectedHairColor = null
+        selectedHairTool = HairTool.VOLUME
+        hairSmoothness = 0f
+        hairShine = 0f
+        portraitDetail = 0f
+        manualEdits = null
+        livePreview = null
+        undoStack = emptyList()
+        redoStack = emptyList()
+        showOriginal = false
+    }
     LaunchedEffect(detectedFaces) {
         faceSettings = List(detectedFaces.size) { index -> faceSettings.getOrNull(index) ?: FaceEffectSettings() }
         if (selectedFaceIndex >= detectedFaces.size) selectedFaceIndex = -1
@@ -828,6 +852,7 @@ private fun FaceStudioApp() {
                             brightness = 0f
                             saturation = 1f
                             warmth = 0f
+                            tab = EditorTab.LOOKS
                             faceSettings = List(detectedFaces.size) { FaceEffectSettings() }
                             selectedFaceIndex = -1
                             portraitMask = null
@@ -836,6 +861,7 @@ private fun FaceStudioApp() {
                             selectedHairColor = null
                             hairSmoothness = 0f
                             hairShine = 0f
+                            selectedHairTool = HairTool.VOLUME
                             portraitDetail = 0f
                             manualEdits = null
                             livePreview = null
