@@ -34,20 +34,25 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - Local portrait segmentation for background protection/blur.
 - Retouch brush, liquify brush, undo/redo history, and save to gallery.
 - Press-and-hold original comparison is already present in the top app bar.
-- Current brush/liquify processing is committed on drag end; it does not yet provide a continuously warped image during the drag. This is a key interaction gap.
+- Brush/liquify now has a reduced-resolution live preview (longest side capped at 840 px) during pointer movement; the final full-resolution operation runs asynchronously after release.
+- Full-resolution brush commits are protected against overlapping strokes; save/open/reset controls are disabled while image or segmentation processing is active.
+- Portrait and hair segmentation results are ignored if they belong to a photo that is no longer active.
+- Changing the source photo resets its prior edits, face detections, masks, and adjustment values. The global reset action returns the editor to the Looks tab and clears edits.
+- Hair segmentation is shared between Hair Styles and Hair Colors rather than duplicated.
+- Android version is being advanced to 0.9.1 (versionCode 13); the most recent confirmed successful APK is run #91, built before the 0.9.1 bump.
 
 ## Implementation priorities
 
 ### P0 — Editor interaction and stability
 1. Preserve the existing photo picker, face detection, segmentation, brush tools, undo/redo, save, and press-and-hold original comparison.
-2. Add a proper edit session model so Cancel discards pending changes and Apply commits them.
-3. Keep a low-resolution interactive preview separate from the full-resolution export bitmap.
-4. Ensure all expensive image processing runs off the UI thread.
+2. Add a proper per-effect edit session model so Cancel discards pending changes and Apply commits them. The current global “Отменить всё” action resets the complete photo edit, but does not yet provide per-effect transactions.
+3. Keep a low-resolution interactive preview separate from the full-resolution export bitmap. (Partially implemented for brush/liquify; needs performance validation and broader effect coverage.)
+4. Ensure all expensive image processing runs off the UI thread. (Brush commit and export run off the UI thread; audit remaining image operations.)
 
 ### P1 — Live geometry
 1. Cache face landmarks and masks once per source photo.
-2. Render a live warp preview while the pointer moves, without rerunning face detection or segmentation per pointer event.
-3. Use GPU-backed rendering (OpenGL ES or an equivalent supported Android rendering path) for the interactive preview.
+2. Render a live warp preview while the pointer moves, without rerunning face detection or segmentation per pointer event. (A CPU bitmap preview exists; GPU-backed rendering is still outstanding.)
+3. Use GPU-backed rendering (OpenGL ES or an equivalent supported Android rendering path) for the interactive preview. (Not implemented; do not claim 60 FPS.)
 4. Bake the final full-resolution warp asynchronously on release.
 5. Preserve the background using the existing portrait/person mask where available.
 6. Keep each face's edit region isolated when a face is selected.
