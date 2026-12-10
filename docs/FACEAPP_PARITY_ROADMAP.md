@@ -59,7 +59,7 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 1. Preserve the existing photo picker, face detection, segmentation, brush tools, undo/redo, save, and press-and-hold original comparison.
 2. Add a proper per-effect edit session model so Cancel discards pending changes and Apply commits them. (Initial transaction snapshot, Apply/Cancel controls, and compact applied-effect undo/redo history are implemented; device validation and edge-case testing remain.)
 3. Keep a low-resolution interactive preview separate from the full-resolution export bitmap. (Partially implemented for brush/liquify; needs performance validation and broader effect coverage.)
-4. Ensure all expensive image processing runs off the UI thread. (Brush commit and export run off the UI thread; audit remaining image operations.)
+4. Ensure all expensive image processing runs off the UI thread. (Brush commits, full-photo preview rendering, and export run off the UI thread; live brush previews remain reduced-resolution and CPU-rendered.)
 
 ### P1 — Live geometry
 1. Cache face landmarks and masks once per source photo.
