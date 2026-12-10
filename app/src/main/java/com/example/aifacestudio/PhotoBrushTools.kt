@@ -145,25 +145,33 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
         }
     }
 
-    // Keep only two scanlines in memory instead of two full-photo IntArrays.
-    // The source bitmap remains untouched, so undo/history and clone sampling stay correct.
+    // Restrict pixel reads/writes to the stroke bounds. A tiny retouch must not scan
+    // every row and column of a multi-megapixel photo.
     val out = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate healing output bitmap")
-    val sourceRow = IntArray(w)
-    val outputRow = IntArray(w)
     val offset = (r * 1.8f).toInt().coerceAtLeast(4)
+    val outputLeft = max(0, centers.minOf { it.x.toInt() } - r.toInt())
+    val outputRight = min(w - 1, centers.maxOf { it.x.toInt() } + r.toInt())
+    val firstY = max(0, centers.minOf { it.y.toInt() } - r.toInt())
+    val lastY = min(h - 1, centers.maxOf { it.y.toInt() } + r.toInt())
+    val sampleLeft = max(0, outputLeft - offset)
+    val sampleRight = min(w - 1, outputRight + offset)
+    val sampleWidth = sampleRight - sampleLeft + 1
+    val outputWidth = outputRight - outputLeft + 1
+    val sourceRow = IntArray(sampleWidth)
+    val outputRow = IntArray(outputWidth)
 
-    for (py in 0 until h) {
-        source.getPixels(sourceRow, 0, w, 0, py, w, 1)
-        out.getPixels(outputRow, 0, w, 0, py, w, 1)
+    for (py in firstY..lastY) {
+        source.getPixels(sourceRow, 0, sampleWidth, sampleLeft, py, sampleWidth, 1)
+        out.getPixels(outputRow, 0, outputWidth, outputLeft, py, outputWidth, 1)
         for (center in centers) {
             val cx = center.x.toInt().coerceIn(0, w - 1)
             val cy = center.y.toInt().coerceIn(0, h - 1)
             val dy = py - cy
             if (kotlin.math.abs(dy) >= r) continue
             val sx = if (cx + offset + r < w) cx + offset else (cx - offset).coerceAtLeast(0)
-            val left = max(0, cx - r.toInt())
-            val right = min(w - 1, cx + r.toInt())
+            val left = max(outputLeft, cx - r.toInt())
+            val right = min(outputRight, cx + r.toInt())
             for (px in left..right) {
                 val dx = px - cx
                 val d = sqrt((dx * dx + dy * dy).toFloat())
@@ -171,11 +179,11 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
                 val feather = ((r - d) / (r * 0.28f)).coerceIn(0f, 1f)
                 val blend = feather * feather * (3f - 2f * feather)
                 val tx = (sx + dx).coerceIn(0, w - 1)
-                val target = outputRow[px]
-                val sample = sourceRow[tx]
+                val target = outputRow[px - outputLeft]
+                val sample = sourceRow[tx - sampleLeft]
                 val tr = Color.red(target); val tg = Color.green(target); val tb = Color.blue(target)
                 val sr = Color.red(sample); val sg = Color.green(sample); val sb = Color.blue(sample)
-                outputRow[px] = Color.argb(
+                outputRow[px - outputLeft] = Color.argb(
                     255,
                     (tr + (sr - tr) * blend).toInt().coerceIn(0, 255),
                     (tg + (sg - tg) * blend).toInt().coerceIn(0, 255),
@@ -183,11 +191,10 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
                 )
             }
         }
-        out.setPixels(outputRow, 0, w, 0, py, w, 1)
+        out.setPixels(outputRow, 0, outputWidth, outputLeft, py, outputWidth, 1)
     }
     return out
 }
-
 
 /** Hair-mask-limited bilateral polish. Neighbour samples outside the hair mask are excluded,
  * preventing background/skin colours from bleeding across the hair silhouette. */
