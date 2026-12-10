@@ -228,3 +228,12 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Photo-scoped controls (background blur, hair tool/finish, detail, and original-preview mode) are reset in the same transition, avoiding a frame where controls or masks from the previous image can affect the new image.
 - The empty-state photo picker now respects the same busy locks as the main picker, preventing overlapping gallery imports during segmentation, age processing, brush edits, or export.
 - The existing LaunchedEffect reset remains as a second defensive initialization path. ML callbacks still verify the source bitmap identity before publishing asynchronous masks.
+
+
+## Live preview bitmap lifetime
+
+- The live preview now uses the same staged bitmap pipeline as export, releasing each generated intermediate as soon as the next distinct stage is available.
+- When a new preview replaces an older generated preview, the old bitmap is recycled from the disposed Compose effect rather than retained after it is no longer displayed.
+- If a preview coroutine is cancelled after rendering has produced a bitmap but before it can publish the result, the unpublished bitmap is released in a finally block.
+- The source bitmap (original photo, manual edit baseline, or active brush preview) is never recycled by preview cleanup.
+- Visual and lifecycle validation on real Android hardware remains required, especially while rapidly changing sliders and switching photos.
