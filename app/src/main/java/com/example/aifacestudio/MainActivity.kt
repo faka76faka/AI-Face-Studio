@@ -1330,20 +1330,17 @@ private fun FaceStudioApp() {
                                 scope.launch {
                                     try {
                                         val result = withContext(Dispatchers.Default) {
-                                            val edited = applyFaceEffects(
-                                                applyAdjustments(applyPreset(sourcePhoto, exportPreset), exportBrightness, exportSaturation, exportWarmth),
-                                                exportFaces, exportFaceSettings
+                                            renderExportBitmap(
+                                                sourcePhoto, exportPreset, exportBrightness, exportSaturation, exportWarmth,
+                                                exportFaces, exportFaceSettings, exportMask, exportBlur, exportHairMask,
+                                                exportHairColor, exportHairSmoothness, exportHairShine, exportDetail
                                             )
-                                            val withBackground = if (exportMask != null && exportBlur > 0f) applyPortraitBlur(edited, exportMask, exportBlur) else edited
-                                            val finishedHair = if (exportHairMask != null) {
-                                                applyHairFinish(
-                                                    if (exportHairColor != null) applyHairColor(withBackground, exportHairMask, exportHairColor) else withBackground,
-                                                    exportHairMask.categories, exportHairMask.width, exportHairMask.height, exportHairSmoothness, exportHairShine
-                                                )
-                                            } else withBackground
-                                            applyDetailEnhancement(finishedHair, exportDetail)
                                         }
-                                        val saved = withContext(Dispatchers.IO) { saveBitmap(context, result) }
+                                        val saved = try {
+                                            withContext(Dispatchers.IO) { saveBitmap(context, result) }
+                                        } finally {
+                                            if (result !== sourcePhoto && !result.isRecycled) result.recycle()
+                                        }
                                         Toast.makeText(context, if (saved) "Фото сохранено в галерею" else "Не удалось сохранить фото", Toast.LENGTH_LONG).show()
                                     } catch (error: Exception) {
                                         Toast.makeText(context, "Не удалось обработать фото: ${error.localizedMessage ?: "ошибка"}", Toast.LENGTH_LONG).show()
@@ -1924,6 +1921,49 @@ private fun applyPreset(source: Bitmap, preset: Preset): Bitmap {
     }
     AndroidCanvas(output).drawBitmap(source, 0f, 0f, paint)
     return output
+}
+
+/** Render export stages while retaining only the current working bitmap. */
+private fun renderExportBitmap(
+    source: Bitmap,
+    preset: Preset,
+    brightness: Float,
+    saturation: Float,
+    warmth: Float,
+    faces: List<Face>,
+    faceSettings: List<FaceEffectSettings>,
+    portraitMask: PortraitMask?,
+    backgroundBlur: Float,
+    hairMask: HairMask?,
+    hairColor: Int?,
+    hairSmoothness: Float,
+    hairShine: Float,
+    detail: Float
+): Bitmap {
+    var current = source
+    fun advance(next: Bitmap) {
+        if (next !== current) {
+            if (current !== source && !current.isRecycled) current.recycle()
+            current = next
+        }
+    }
+    try {
+        advance(applyPreset(current, preset))
+        advance(applyAdjustments(current, brightness, saturation, warmth))
+        advance(applyFaceEffects(current, faces, faceSettings))
+        if (portraitMask != null && backgroundBlur > 0f) {
+            advance(applyPortraitBlur(current, portraitMask, backgroundBlur))
+        }
+        if (hairMask != null) {
+            if (hairColor != null) advance(applyHairColor(current, hairMask, hairColor))
+            advance(applyHairFinish(current, hairMask.categories, hairMask.width, hairMask.height, hairSmoothness, hairShine))
+        }
+        advance(applyDetailEnhancement(current, detail))
+        return current
+    } catch (error: Throwable) {
+        if (current !== source && !current.isRecycled) current.recycle()
+        throw error
+    }
 }
 
 private fun saveBitmap(context: android.content.Context, bitmap: Bitmap): Boolean {
