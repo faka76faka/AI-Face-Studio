@@ -12,12 +12,12 @@ android {
         applicationId = "com.example.aifacestudio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 30
-        versionName = "0.9.18"
+        ndk { abiFilters += "arm64-v8a" }
+        versionCode = 31
+        versionName = "0.9.19"
     }
 
     buildFeatures { compose = true }
-    androidResources { noCompress += "onnx" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
