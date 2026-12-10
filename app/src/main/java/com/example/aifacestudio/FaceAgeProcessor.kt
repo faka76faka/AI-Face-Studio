@@ -27,6 +27,7 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
     private val inputName: String
 
     init {
+        var createdSession: OrtSession? = null
         try {
             val modelFile = File(context.filesDir, "face_reaging.onnx")
             if (!modelFile.exists() || modelFile.length() != MODEL_BYTES) {
@@ -39,10 +40,13 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
             sessionOptions.setIntraOpNumThreads(max(1, min(4, Runtime.getRuntime().availableProcessors())))
             sessionOptions.setInterOpNumThreads(1)
             sessionOptions.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-            session = environment.createSession(modelFile.absolutePath, sessionOptions)
-            inputName = session.inputNames.first()
+            val newSession = environment.createSession(modelFile.absolutePath, sessionOptions)
+            createdSession = newSession
+            session = newSession
+            inputName = newSession.inputNames.first()
         } catch (error: Throwable) {
-            // Constructor failures must not leave the native ONNX session options allocated.
+            // A failure while reading session metadata must release both native objects.
+            createdSession?.close()
             sessionOptions.close()
             throw error
         }
@@ -205,8 +209,11 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
     }
 
     override fun close() {
-        session.close()
-        sessionOptions.close()
+        try {
+            session.close()
+        } finally {
+            sessionOptions.close()
+        }
     }
 
     private companion object {
