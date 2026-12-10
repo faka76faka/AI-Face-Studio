@@ -27,19 +27,25 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
     private val inputName: String
 
     init {
-        val modelFile = File(context.filesDir, "face_reaging.onnx")
-        if (!modelFile.exists() || modelFile.length() != MODEL_BYTES) {
-            context.assets.open("face_reaging.onnx").use { input ->
-                modelFile.outputStream().use { output -> input.copyTo(output) }
+        try {
+            val modelFile = File(context.filesDir, "face_reaging.onnx")
+            if (!modelFile.exists() || modelFile.length() != MODEL_BYTES) {
+                context.assets.open("face_reaging.onnx").use { input ->
+                    modelFile.outputStream().use { output -> input.copyTo(output) }
+                }
+                check(modelFile.length() == MODEL_BYTES) { "Файл модели возраста повреждён" }
             }
-            check(modelFile.length() == MODEL_BYTES) { "Файл модели возраста повреждён" }
-        }
 
-        sessionOptions.setIntraOpNumThreads(max(1, min(4, Runtime.getRuntime().availableProcessors())))
-        sessionOptions.setInterOpNumThreads(1)
-        sessionOptions.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-        session = environment.createSession(modelFile.absolutePath, sessionOptions)
-        inputName = session.inputNames.first()
+            sessionOptions.setIntraOpNumThreads(max(1, min(4, Runtime.getRuntime().availableProcessors())))
+            sessionOptions.setInterOpNumThreads(1)
+            sessionOptions.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+            session = environment.createSession(modelFile.absolutePath, sessionOptions)
+            inputName = session.inputNames.first()
+        } catch (error: Throwable) {
+            // Constructor failures must not leave the native ONNX session options allocated.
+            sessionOptions.close()
+            throw error
+        }
     }
 
     fun apply(
@@ -182,8 +188,14 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
             agedCrop = Bitmap.createScaledBitmap(agedSmall, side, side, true)
             val output = source.copy(Bitmap.Config.ARGB_8888, true)
                 ?: error("Не удалось создать копию фотографии")
-            Canvas(output).drawBitmap(agedCrop, left.toFloat(), top.toFloat(), null)
-            return output
+            try {
+                Canvas(output).drawBitmap(agedCrop, left.toFloat(), top.toFloat(), null)
+                return output
+            } catch (error: Throwable) {
+                // If compositing fails, release the newly allocated full-resolution bitmap.
+                if (!output.isRecycled) output.recycle()
+                throw error
+            }
         } finally {
             agedCrop?.takeIf { it !== agedSmall && !it.isRecycled }?.recycle()
             agedSmall?.takeIf { !it.isRecycled }?.recycle()
