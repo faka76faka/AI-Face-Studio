@@ -71,7 +71,7 @@ private fun pushBitmapHistory(history: List<Bitmap>, bitmap: Bitmap): List<Bitma
     var bytes = 0L
     for (item in (history + bitmap).asReversed()) {
         val itemBytes = item.allocationByteCount.toLong()
-        if (retained.isNotEmpty() && bytes + itemBytes > BITMAP_HISTORY_BUDGET_BYTES) continue
+        if (retained.isNotEmpty() && bytes + itemBytes > BITMAP_HISTORY_BUDGET_BYTES) break
         retained.addFirst(item)
         bytes += itemBytes
         if (bytes >= BITMAP_HISTORY_BUDGET_BYTES) break
@@ -183,6 +183,27 @@ private data class EditorSnapshot(
     val portraitDetail: Float,
     val manualEdits: Bitmap?
 )
+
+private const val SNAPSHOT_HISTORY_BUDGET_BYTES = 96L * 1024L * 1024L
+
+private fun EditorSnapshot.estimatedHistoryBytes(): Long =
+    (manualEdits?.allocationByteCount?.toLong() ?: 0L) +
+        (portraitMask?.confidence?.size?.toLong()?.times(4L) ?: 0L) +
+        (hairMask?.categories?.size?.toLong() ?: 0L)
+
+/** Preserve a contiguous tail of the snapshot timeline within a conservative memory budget. */
+private fun pushSnapshotHistory(history: List<EditorSnapshot>, snapshot: EditorSnapshot): List<EditorSnapshot> {
+    val retained = ArrayDeque<EditorSnapshot>()
+    var bytes = 0L
+    for (item in (history + snapshot).asReversed()) {
+        val itemBytes = item.estimatedHistoryBytes()
+        if (retained.isNotEmpty() && bytes + itemBytes > SNAPSHOT_HISTORY_BUDGET_BYTES) break
+        retained.addFirst(item)
+        bytes += itemBytes
+        if (bytes >= SNAPSHOT_HISTORY_BUDGET_BYTES) break
+    }
+    return retained.toList()
+}
 
 private data class BeautyPreset(
     val title: String,
@@ -1213,7 +1234,7 @@ private fun FaceStudioApp() {
                     Button(
                         onClick = {
                             effectSnapshot?.let { previous ->
-                                appliedUndo = (appliedUndo + previous).takeLast(3)
+                                appliedUndo = pushSnapshotHistory(appliedUndo, previous)
                                 appliedRedo = emptyList()
                             }
                             effectSnapshot = captureEditorSnapshot()
@@ -1230,7 +1251,7 @@ private fun FaceStudioApp() {
                             } else {
                                 val target = appliedUndo.lastOrNull()
                                 if (target != null) {
-                                    appliedRedo = (appliedRedo + captureEditorSnapshot()).takeLast(5)
+                                    appliedRedo = pushSnapshotHistory(appliedRedo, captureEditorSnapshot())
                                     appliedUndo = appliedUndo.dropLast(1)
                                     restoreEditorSnapshot(target)
                                     effectSnapshot = target
@@ -1244,7 +1265,7 @@ private fun FaceStudioApp() {
                         onClick = {
                             val target = appliedRedo.lastOrNull()
                             if (target != null) {
-                                appliedUndo = (appliedUndo + captureEditorSnapshot()).takeLast(5)
+                                appliedUndo = pushSnapshotHistory(appliedUndo, captureEditorSnapshot())
                                 appliedRedo = appliedRedo.dropLast(1)
                                 restoreEditorSnapshot(target)
                                 effectSnapshot = target
