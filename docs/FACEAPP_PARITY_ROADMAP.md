@@ -237,3 +237,12 @@ Performance and peak memory still need measurement on the target Android tablet;
 - If a preview coroutine is cancelled after rendering has produced a bitmap but before it can publish the result, the unpublished bitmap is released in a finally block.
 - The source bitmap (original photo, manual edit baseline, or active brush preview) is never recycled by preview cleanup.
 - Visual and lifecycle validation on real Android hardware remains required, especially while rapidly changing sliders and switching photos.
+
+
+## Brush preview and face-selector allocation cleanup
+
+- Brush preview work now keeps a reference to its generated bitmap until the UI coroutine has either published it as the latest valid preview or rejected it as stale.
+- If a newer pointer update supersedes an in-flight render, the obsolete generated preview is recycled instead of being silently abandoned.
+- If the preview coroutine is cancelled after CPU rendering has allocated its bitmap, a finally block releases the unpublished result.
+- Face-selector thumbnails are now disposed and recycled when their face/photo composition leaves the UI, preventing one crop bitmap per detected face from accumulating across photo changes.
+- The active source bitmap is protected from preview cleanup. Real-device stress testing during rapid drags and face/photo changes remains necessary.
