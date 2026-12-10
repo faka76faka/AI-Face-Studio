@@ -181,3 +181,12 @@ Performance and peak memory still need measurement on the target Android tablet;
 - History transitions reuse already immutable bitmap instances rather than making another full-resolution copy at every undo/redo click.
 - This makes the number of available undo steps depend on the source photo dimensions instead of silently retaining up to twelve full-resolution images. The UI should remain functional, but very large photos may expose fewer undo steps.
 - Device memory profiling is still required; the 96 MiB cap applies to each local brush history list, not the original photo, active working bitmap, ML models, or applied-effect snapshots.
+
+
+## Applied-effect snapshot history memory budget
+
+- Applied-effect undo and redo now use a conservative 96 MiB budget per history instead of fixed entry counts.
+- Snapshot size estimates include retained manual-edit bitmap allocation, portrait confidence-mask storage, and hair category-mask storage.
+- Histories preserve only a contiguous newest tail: when the next older state would exceed the budget, pruning stops rather than skipping a state and creating a misleading undo timeline.
+- The bitmap brush history uses the same contiguous-tail rule after this audit.
+- Estimates are intentionally conservative and may count shared masks/bitmaps more than once; they do not account for all Compose references, original/current images, or ML model memory. Real device profiling remains required.
