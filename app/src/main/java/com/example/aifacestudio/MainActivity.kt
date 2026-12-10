@@ -887,7 +887,7 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Осветление глаз", activeSettings.eyeBrightening, 0f..1f) { value ->
                             updateFaceSetting { settings -> settings.copy(eyeBrightening = value.coerceIn(0f, 1f)) }
                         }
-                        Text(if (selectedFaceIndex == -1) "Макияж применяется ко всем лицам." else "Макияж применяется только к лицу ${selectedFaceIndex + 1}.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        Text(if (selectedFaceIndex == -1) "Макияж применяется ко всем лицам." else "Макияж применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                     }
                     EditorTab.SMILES -> {
                         FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
@@ -1109,7 +1109,7 @@ private fun AdjustmentSlider(label: String, value: Float, range: ClosedFloatingP
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.bodySmall)
-            Text(String.format(java.util.Locale.US, "%.2f", value), style = MaterialTheme.typography.bodySmall, color = Color.LightGray)
+            Text(String.format(java.util.Locale.US, "%.2f", value), style = MaterialTheme.typography.bodySmall, color = Color(0xFF687386))
         }
         Slider(value = value, onValueChange = onChange, valueRange = range)
     }
