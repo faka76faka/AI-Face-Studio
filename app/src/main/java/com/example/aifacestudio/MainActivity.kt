@@ -619,6 +619,7 @@ private fun FaceStudioApp() {
                                 val path = mutableListOf<Offset>()
                                 var strokeBase: Bitmap? = null
                                 var previewBase: Bitmap? = null
+                                var previewOriginal: Bitmap? = null
                                 var previewFactor = 1f
                                 var previewJob: kotlinx.coroutines.Job? = null
                                 var pendingPreview: BrushPreviewWork? = null
@@ -635,6 +636,12 @@ private fun FaceStudioApp() {
                                             previewBase = if (previewFactor < 1f) Bitmap.createScaledBitmap(base,
                                                 (base.width * previewFactor).toInt().coerceAtLeast(1),
                                                 (base.height * previewFactor).toInt().coerceAtLeast(1), true) else base
+                                            val untouched = original
+                                            previewOriginal = if (untouched != null && previewFactor < 1f) Bitmap.createScaledBitmap(
+                                                untouched,
+                                                (base.width * previewFactor).toInt().coerceAtLeast(1),
+                                                (base.height * previewFactor).toInt().coerceAtLeast(1), true
+                                            ) else untouched
                                         }
                                     },
                                     onDrag = { change, _ ->
@@ -659,7 +666,7 @@ private fun FaceStudioApp() {
                                                 val activeHairProtection = hairProtectionMask
                                                 val activeFaceMask = faceShapeMask
                                                 val activeRetouchMode = retouchMode
-                                                val activeOriginal = original
+                                                val activeOriginal = previewOriginal
                                                 val request = ++previewSequence
                                                 // Coalesce pointer events: one CPU render runs while only the newest
                                                 // pending finger position is retained for the next render.
@@ -742,6 +749,7 @@ private fun FaceStudioApp() {
                                                 } finally {
                                                     livePreview = null
                                                     previewBase = null
+                                                    previewOriginal = null
                                                     strokeBase = null
                                                     brushBusy = false
                                                 }
@@ -749,6 +757,7 @@ private fun FaceStudioApp() {
                                         } else {
                                             livePreview = null
                                             previewBase = null
+                                            previewOriginal = null
                                             strokeBase = null
                                         }
                                     },
@@ -758,6 +767,7 @@ private fun FaceStudioApp() {
                                         previewSequence++
                                         livePreview = null
                                         previewBase = null
+                                        previewOriginal = null
                                         strokeBase = null
                                     }
                                 )
