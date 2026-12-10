@@ -143,7 +143,7 @@ private val hairColors = listOf(
     "Фиолетовый" to android.graphics.Color.rgb(120, 70, 165)
 )
 
-private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f)
+private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val glassesStyle: Int = -1)
 
 private data class EditorSnapshot(
     val preset: Preset,
@@ -253,7 +253,7 @@ private enum class EditorTab(val title: String, val icon: String) {
     LOOKS("Впечатление", "✨"), FILTERS("Фильтры", "🎨"), HAIR("Причёски", "💇"),
     HAIR_COLOR("Цвет волос", "🎨"), RETOUCH("Ретушь", "🩹"), LIGHT("Свет", "☀️"), COLOR("Цвет", "🌈"),
     SKIN("Кожа", "🫧"), MAKEUP("Макияж", "💄"), SMILES("Улыбка", "😊"), FACE("Лицо", "🙂"), AI("Фон и AI", "✦"),
-    SHAPE("Размеры", "〰️")
+    SHAPE("Размеры", "〰️"), GLASSES("Очки", "👓")
 }
 
 @Composable
@@ -986,6 +986,26 @@ private fun FaceStudioApp() {
                         if (original != null) FaceDetectionPanel(original!!)
                         else Text("Сначала выбери фотографию", color = Color(0xFF687386))
                     }
+                    EditorTab.GLASSES -> {
+                        FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
+                        if (detectedFaces.isEmpty()) {
+                            Text("Сначала выбери фото с хорошо видимыми глазами. После распознавания можно примерить оправу.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            Text("Вариант оправы", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
+                            val styles = listOf("Классические", "Солнцезащитные", "Тонкая оправа", "Овальные")
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                styles.forEachIndexed { index, label ->
+                                    FilterChip(
+                                        selected = activeSettings.glassesStyle == index,
+                                        onClick = { updateFaceSetting { it.copy(glassesStyle = index) } },
+                                        label = { Text(label) }
+                                    )
+                                }
+                            }
+                            Text(if (selectedFaceIndex == -1) "Очки применяются ко всем найденным лицам." else "Очки применяются только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { updateFaceSetting { it.copy(glassesStyle = -1) } }) { Text("Снять очки") }
+                        }
+                    }
                     EditorTab.SHAPE -> {
                         Text("КОРРЕКЦИЯ ФОРМЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
@@ -1321,7 +1341,7 @@ private fun applyFaceEffects(
     faces: List<Face>,
     settings: List<FaceEffectSettings>
 ): Bitmap {
-    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f }) return source
+    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.glassesStyle >= 0 }) return source
     val width = source.width
     val height = source.height
     val pixels = IntArray(width * height)
@@ -1572,7 +1592,88 @@ private fun applyFaceEffects(
         }
         output.setPixels(result, 0, width, 0, 0, width, height)
     }
+    drawGlassesOverlay(output, faces, settings)
     return output
+}
+
+private fun drawGlassesOverlay(output: Bitmap, faces: List<Face>, settings: List<FaceEffectSettings>) {
+    val canvas = android.graphics.Canvas(output)
+    faces.forEachIndexed { index, face ->
+        val style = settings.getOrNull(index)?.glassesStyle ?: -1
+        if (style !in 0..3) return@forEachIndexed
+        val leftEye = face.getContour(FaceContour.LEFT_EYE)?.points.orEmpty()
+        val rightEye = face.getContour(FaceContour.RIGHT_EYE)?.points.orEmpty()
+        if (leftEye.size < 5 || rightEye.size < 5) return@forEachIndexed
+
+        val bounds = face.boundingBox
+        val scale = bounds.width().coerceAtLeast(1).toFloat()
+        val strokeWidth = when (style) {
+            0 -> scale * 0.026f
+            1 -> scale * 0.030f
+            2 -> scale * 0.010f
+            else -> scale * 0.023f
+        }.coerceAtLeast(1.5f)
+        val frameColor = when (style) {
+            2 -> android.graphics.Color.rgb(170, 135, 75)
+            else -> android.graphics.Color.rgb(28, 31, 39)
+        }
+        val frame = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = frameColor
+            this.style = android.graphics.Paint.Style.STROKE
+            strokeWidth = strokeWidth
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            strokeJoin = android.graphics.Paint.Join.ROUND
+        }
+        val lensFill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(118, 35, 48, 68)
+            this.style = android.graphics.Paint.Style.FILL
+        }
+
+        fun eyeCenter(points: List<android.graphics.PointF>) =
+            android.graphics.PointF(points.map { it.x }.average().toFloat(), points.map { it.y }.average().toFloat())
+
+        fun lensPath(points: List<android.graphics.PointF>): android.graphics.Path {
+            val center = eyeCenter(points)
+            val path = android.graphics.Path()
+            points.forEachIndexed { pointIndex, point ->
+                val x = center.x + (point.x - center.x) * 1.13f
+                val y = center.y + (point.y - center.y) * 1.20f
+                if (pointIndex == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+            return path
+        }
+
+        val leftPath = lensPath(leftEye)
+        val rightPath = lensPath(rightEye)
+        if (style == 1) {
+            canvas.drawPath(leftPath, lensFill)
+            canvas.drawPath(rightPath, lensFill)
+        }
+        canvas.drawPath(leftPath, frame)
+        canvas.drawPath(rightPath, frame)
+
+        val leftCenter = eyeCenter(leftEye)
+        val rightCenter = eyeCenter(rightEye)
+        val dx = rightCenter.x - leftCenter.x
+        val dy = rightCenter.y - leftCenter.y
+        val bridge = android.graphics.Path().apply {
+            moveTo(leftCenter.x + dx * 0.40f, leftCenter.y + dy * 0.40f)
+            quadTo(
+                (leftCenter.x + rightCenter.x) * 0.5f,
+                (leftCenter.y + rightCenter.y) * 0.5f - scale * 0.025f,
+                leftCenter.x + dx * 0.60f,
+                leftCenter.y + dy * 0.60f
+            )
+        }
+        canvas.drawPath(bridge, frame)
+
+        val leftOuter = leftEye.maxByOrNull { kotlin.math.abs(it.x - leftCenter.x) }
+        val rightOuter = rightEye.maxByOrNull { kotlin.math.abs(it.x - rightCenter.x) }
+        val templePaint = android.graphics.Paint(frame).apply { strokeWidth = strokeWidth * 0.78f }
+        leftOuter?.let { canvas.drawLine(it.x, it.y, bounds.left.toFloat(), it.y - scale * 0.025f, templePaint) }
+        rightOuter?.let { canvas.drawLine(it.x, it.y, bounds.right.toFloat(), it.y - scale * 0.025f, templePaint) }
+    }
 }
 
 @Composable
