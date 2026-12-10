@@ -732,7 +732,7 @@ private fun FaceStudioApp() {
 
                 when (tab) {
                     EditorTab.LOOKS -> {
-                        Text("ГОТОВЫЕ ОБРАЗЫ", Modifier.fillMaxWidth(), color = Color.LightGray, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text("ГОТОВЫЕ ОБРАЗЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(7.dp))
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             beautyPresets.forEach { look ->
@@ -766,7 +766,7 @@ private fun FaceStudioApp() {
                     EditorTab.HAIR -> {
                         Text("ИНСТРУМЕНТЫ ДЛЯ ВОЛОС", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         if (hairMask == null) {
-                            Text("Сначала распознаём волосы, затем выбираем цвет. Фото остаётся сверху.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                            Text("Сначала распознаём волосы, затем выбираем цвет. Фото остаётся сверху.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Button(
                                 onClick = { startHairSegmentation() },
                                 enabled = original != null && !hairBusy
@@ -867,14 +867,14 @@ private fun FaceStudioApp() {
                     }
                     EditorTab.SKIN -> {
                         FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
-                        if (detectedFaces.isEmpty()) Text("Лицо пока не найдено. Выбери фотографию, где лица хорошо видны.", color = Color.LightGray)
+                        if (detectedFaces.isEmpty()) Text("Лицо пока не найдено. Выбери фотографию, где лица хорошо видны.", color = Color(0xFF687386))
                         AdjustmentSlider("Сглаживание кожи", activeSettings.smoothing, 0f..1f) { value ->
                             updateFaceSetting { settings -> settings.copy(smoothing = value.coerceIn(0f, 1f)) }
                         }
                         AdjustmentSlider("Осветлить область под глазами", activeSettings.underEyeBrightening, 0f..1f) { value ->
                             updateFaceSetting { settings -> settings.copy(underEyeBrightening = value.coerceIn(0f, 1f)) }
                         }
-                        Text(if (selectedFaceIndex == -1) "Настройка применяется ко всем найденным лицам." else "Настройка применяется только к лицу ${selectedFaceIndex + 1}.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        Text(if (selectedFaceIndex == -1) "Настройка применяется ко всем найденным лицам." else "Настройка применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                     }
                     EditorTab.MAKEUP -> {
                         FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
@@ -902,7 +902,7 @@ private fun FaceStudioApp() {
                     }
                     EditorTab.FACE -> {
                         if (original != null) FaceDetectionPanel(original!!)
-                        else Text("Сначала выбери фотографию", color = Color.LightGray)
+                        else Text("Сначала выбери фотографию", color = Color(0xFF687386))
                     }
                     EditorTab.SHAPE -> {
                         Text("КОРРЕКЦИЯ ФОРМЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
@@ -944,10 +944,10 @@ private fun FaceStudioApp() {
                         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("AI-ИНСТРУМЕНТЫ", color = Color(0xFFFFC46B), fontWeight = FontWeight.Bold)
-                                Text("Детализация портрета", color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
+                                Text("Детализация портрета", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
                                 AdjustmentSlider("Локальная резкость", portraitDetail, 0f..1f) { portraitDetail = it }
                                 Text("Это классическое улучшение деталей, не генеративная нейросеть. Оно не меняет черты лица.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
-                                Text("Портретная сегментация работает локально: модель отделяет человека от фона прямо на телефоне.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                Text("Портретная сегментация работает локально: модель отделяет человека от фона прямо на телефоне.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                                 Button(
                                     onClick = { original?.let { startPortraitSegmentation(it) } },
                                     enabled = original != null && !segmentationBusy,
