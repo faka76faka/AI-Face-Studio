@@ -117,6 +117,18 @@ class MainActivity : ComponentActivity() {
 
 private data class PortraitMask(val confidence: FloatArray, val width: Int, val height: Int)
 private data class HairMask(val categories: ByteArray, val width: Int, val height: Int)
+private data class BrushPreviewWork(
+    val sequence: Long,
+    val bitmap: Bitmap,
+    val points: List<Offset>,
+    val radius: Float,
+    val tab: EditorTab,
+    val hairTool: HairTool,
+    val strength: Float,
+    val hairProtection: FloatArray?,
+    val hairMask: HairMask?,
+    val faceMask: FloatArray?
+)
 private enum class HairTool(val title: String, val icon: String) {
     VOLUME("Объём у корней", "↗"), FLYAWAYS("Убрать волоски", "✂"), POLISH("Пригладить", "〰"), SHINE("Блеск", "✦")
 }
@@ -583,6 +595,7 @@ private fun FaceStudioApp() {
                                 var previewBase: Bitmap? = null
                                 var previewFactor = 1f
                                 var previewJob: kotlinx.coroutines.Job? = null
+                                var pendingPreview: BrushPreviewWork? = null
                                 var previewSequence = 0L
                                 detectDragGestures(
                                     onDragStart = { point ->
@@ -620,28 +633,41 @@ private fun FaceStudioApp() {
                                                 val activeHairProtection = hairProtectionMask
                                                 val activeFaceMask = faceShapeMask
                                                 val request = ++previewSequence
-                                                // Keep at most one CPU preview running. A cancelled coroutine cannot
-                                                // interrupt a synchronous bitmap loop, so launching on every pointer
-                                                // event would create a backlog of obsolete work on slower devices.
+                                                // Coalesce pointer events: one CPU render runs while only the newest
+                                                // pending finger position is retained for the next render.
+                                                pendingPreview = BrushPreviewWork(
+                                                    request, base, previewPoints,
+                                                    if (activeTab == EditorTab.RETOUCH || (activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS))
+                                                        radius.coerceAtMost(24f / displayScale * previewFactor)
+                                                    else radius * 2.4f,
+                                                    activeTab, activeHairTool, activeStrength,
+                                                    activeHairProtection, activeHairMask, activeFaceMask
+                                                )
                                                 if (previewJob?.isActive != true) {
                                                     previewJob = scope.launch {
-                                                        val result = withContext(Dispatchers.Default) {
-                                                            when {
-                                                                activeTab == EditorTab.RETOUCH || (activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS) ->
-                                                                    healStroke(base, previewPoints, radius.coerceAtMost(24f / displayScale * previewFactor))
-                                                                activeTab == EditorTab.HAIR ->
-                                                                    liquifyStroke(base, previewPoints, radius * 2.4f, activeStrength, activeHairProtection, activeHairMask?.width ?: 0, activeHairMask?.height ?: 0)
-                                                                else ->
-                                                                    liquifyStroke(base, previewPoints, radius * 2.4f, activeStrength, activeFaceMask, 256, 256)
+                                                        while (true) {
+                                                            val work = pendingPreview ?: break
+                                                            pendingPreview = null
+                                                            val result = withContext(Dispatchers.Default) {
+                                                                when {
+                                                                    work.tab == EditorTab.RETOUCH || (work.tab == EditorTab.HAIR && work.hairTool == HairTool.FLYAWAYS) ->
+                                                                        healStroke(work.bitmap, work.points, work.radius)
+                                                                    work.tab == EditorTab.HAIR ->
+                                                                        liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.hairProtection, work.hairMask?.width ?: 0, work.hairMask?.height ?: 0)
+                                                                    else ->
+                                                                        liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.faceMask, 256, 256)
+                                                                }
                                                             }
+                                                            if (work.sequence == previewSequence) livePreview = result
                                                         }
-                                                        if (request == previewSequence) livePreview = result
                                                     }
                                                 }
                                             }
                                         }
                                     },
                                     onDragEnd = {
+                                        val previewToJoin = previewJob
+                                        pendingPreview = null
                                         previewJob?.cancel()
                                         previewSequence++
                                         val photo = original
@@ -661,6 +687,7 @@ private fun FaceStudioApp() {
                                             val radius = (activeBrushSize / displayScale).coerceIn(5f, photo.width * 0.22f)
                                             scope.launch {
                                                 try {
+                                                    previewToJoin?.join()
                                                     val result = withContext(Dispatchers.Default) {
                                                         when {
                                                             activeTab == EditorTab.RETOUCH || (activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS) ->
@@ -692,6 +719,7 @@ private fun FaceStudioApp() {
                                         }
                                     },
                                     onDragCancel = {
+                                        pendingPreview = null
                                         previewJob?.cancel()
                                         previewSequence++
                                         livePreview = null
