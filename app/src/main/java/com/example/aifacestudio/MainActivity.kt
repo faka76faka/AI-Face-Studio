@@ -620,19 +620,23 @@ private fun FaceStudioApp() {
                                                 val activeHairProtection = hairProtectionMask
                                                 val activeFaceMask = faceShapeMask
                                                 val request = ++previewSequence
-                                                previewJob?.cancel()
-                                                previewJob = scope.launch {
-                                                    val result = withContext(Dispatchers.Default) {
-                                                        when {
-                                                            activeTab == EditorTab.RETOUCH || (activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS) ->
-                                                                healStroke(base, previewPoints, radius.coerceAtMost(24f / displayScale * previewFactor))
-                                                            activeTab == EditorTab.HAIR ->
-                                                                liquifyStroke(base, previewPoints, radius * 2.4f, activeStrength, activeHairProtection, activeHairMask?.width ?: 0, activeHairMask?.height ?: 0)
-                                                            else ->
-                                                                liquifyStroke(base, previewPoints, radius * 2.4f, activeStrength, activeFaceMask, 256, 256)
+                                                // Keep at most one CPU preview running. A cancelled coroutine cannot
+                                                // interrupt a synchronous bitmap loop, so launching on every pointer
+                                                // event would create a backlog of obsolete work on slower devices.
+                                                if (previewJob?.isActive != true) {
+                                                    previewJob = scope.launch {
+                                                        val result = withContext(Dispatchers.Default) {
+                                                            when {
+                                                                activeTab == EditorTab.RETOUCH || (activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS) ->
+                                                                    healStroke(base, previewPoints, radius.coerceAtMost(24f / displayScale * previewFactor))
+                                                                activeTab == EditorTab.HAIR ->
+                                                                    liquifyStroke(base, previewPoints, radius * 2.4f, activeStrength, activeHairProtection, activeHairMask?.width ?: 0, activeHairMask?.height ?: 0)
+                                                                else ->
+                                                                    liquifyStroke(base, previewPoints, radius * 2.4f, activeStrength, activeFaceMask, 256, 256)
+                                                            }
                                                         }
+                                                        if (request == previewSequence) livePreview = result
                                                     }
-                                                    if (request == previewSequence) livePreview = result
                                                 }
                                             }
                                         }
