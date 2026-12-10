@@ -9,6 +9,8 @@ import kotlin.math.sqrt
 
 private const val MAX_LIQUIFY_CENTERS = 2048
 private const val MAX_LIQUIFY_REGION_PIXELS = 2_500_000L
+private const val MAX_BRUSH_CENTERS = 4096
+private const val MAX_BRUSH_REGION_PIXELS = 2_500_000L
 
 /** Feathered local clone/heal brush for small skin imperfections. */
 internal fun healAt(source: Bitmap, x: Float, y: Float, radius: Float): Bitmap {
@@ -290,6 +292,9 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
             for (step in 1..steps) {
                 val t = step.toFloat() / steps
                 centers.add(Offset(previous.x + (p.x - previous.x) * t, previous.y + (p.y - previous.y) * t))
+                if (centers.size > MAX_BRUSH_CENTERS) {
+                    throw IllegalArgumentException("Слишком длинный мазок. Разделите ретушь на несколько коротких движений.")
+                }
             }
         }
     }
@@ -395,6 +400,9 @@ internal fun restoreStroke(
             for (step in 1..steps) {
                 val t = step.toFloat() / steps
                 centers.add(Offset(previous.x + (point.x - previous.x) * t, previous.y + (point.y - previous.y) * t))
+                if (centers.size > MAX_BRUSH_CENTERS) {
+                    throw IllegalArgumentException("Слишком длинный мазок. Разделите восстановление на несколько коротких движений.")
+                }
             }
         }
     }
@@ -408,7 +416,11 @@ internal fun restoreStroke(
 
     val regionWidth = right - left + 1
     val regionHeight = bottom - top + 1
-    val regionSize = regionWidth * regionHeight
+    val regionArea = regionWidth.toLong() * regionHeight.toLong()
+    if (regionArea > MAX_BRUSH_REGION_PIXELS) {
+        throw IllegalArgumentException("Область восстановления слишком большая. Разделите движение на несколько коротких мазков.")
+    }
+    val regionSize = regionArea.toInt()
     val mask = FloatArray(regionSize)
     val radiusInt = kotlin.math.ceil(r.toDouble()).toInt()
     for (center in centers) {
