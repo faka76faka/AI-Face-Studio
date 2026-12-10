@@ -2,6 +2,23 @@
 
 This roadmap is based on the user-provided FaceApp demonstration video and the current AI Face Studio source.
 
+## Hairstyle generation feasibility review (December 2026)
+
+The hairstyle-transfer feature remains a required product goal, but no model is approved for bundling into the Android APK yet.
+
+### Candidates reviewed
+
+- **AIRI-Institute/HairFastGAN**: the source repository is MIT-licensed and provides high-quality reference-image hairstyle transfer. Its documented inference stack requires Linux, an NVIDIA GPU with CUDA/cuDNN, and Python 3.10. The published Hugging Face checkpoint collection is approximately 7.73 GB. This is not a viable direct one-APK/on-device deployment for the target 8 GB Android tablet. Keep it as a possible separately hosted/local-PC inference backend only; do not silently add a cloud dependency.
+- **DreamLite**: the project reports a 0.39B-parameter image editing model and an iPhone 17 Pro on-device demo. However, the published model weights are CC BY-NC 4.0, the official on-device deployment reference is iOS-focused, and the published mobile pipeline includes a 4-bit vision-language model. It is not approved for redistribution inside this Android APK or assumed compatible with the target tablet. A separate Android/weight-license validation would be required before any experiment.
+
+### Acceptance gates before implementation
+
+1. Confirm code and checkpoint licenses independently; a permissive source-code license does not automatically clear every bundled model or dependency.
+2. Confirm a reproducible Android/ARM64 inference path with no mandatory network, account, SMS, or paid API.
+3. Measure peak RAM, model storage, cold-start time, and inference latency on an 8 GB Android device.
+4. Test identity preservation, hairline blending, ears/neck protection, occlusion, and multiple face angles against a fixed photo set.
+5. Keep the existing hair segmentation, recoloring, volume, smoothing, and flyaway tools available if generation is unavailable. Never label those adjustments as hairstyle generation.
+
 ## Confirmed from the supplied video
 
 Visible categories in the reference video (product scope may differ):
