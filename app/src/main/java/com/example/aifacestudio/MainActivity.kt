@@ -589,6 +589,20 @@ private fun FaceStudioApp() {
                 if (decodedPhoto == null) {
                     Toast.makeText(context, "Не удалось открыть фото", Toast.LENGTH_SHORT).show()
                 } else {
+                    // Invalidate every result derived from the previous photo before publishing the new one.
+                    detectedFaces = emptyList()
+                    faceSettings = emptyList()
+                    selectedFaceIndex = -1
+                    portraitMask = null
+                    hairMask = null
+                    selectedHairColor = null
+                    manualEdits = null
+                    livePreview = null
+                    undoStack = emptyList()
+                    redoStack = emptyList()
+                    appliedUndo = emptyList()
+                    appliedRedo = emptyList()
+                    effectSnapshot = null
                     original = decodedPhoto
                     selected = Preset.ORIGINAL
                     brightness = 0f
@@ -829,7 +843,7 @@ private fun FaceStudioApp() {
                             Spacer(Modifier.height(6.dp))
                             Text("Выбери снимок, чтобы начать редактирование", color = Color(0xFF687386), textAlign = TextAlign.Center)
                             Spacer(Modifier.height(18.dp))
-                            Button(onClick = { picker.launch("image/*") }) { Text("Выбрать фото") }
+                            Button(onClick = { picker.launch("image/*") }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { Text("Выбрать фото") }
                         }
                     } else {
                         val renderSource = livePreview ?: manualEdits ?: photo
