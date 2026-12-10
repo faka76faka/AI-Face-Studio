@@ -141,3 +141,10 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Increased contrast of the face selector heading on the light editor surface; the previous light-gray label was difficult to read.
 - The Save action now remains disabled while age-model processing is active, matching the other processing locks and preventing overlapping export work.
 - These are code-level fixes; the Android workflow must still compile the updated branch before they are considered build-verified.
+
+
+## Age-processing coordination
+
+- Age-model processing now shares the editor's busy-state guard with brush, segmentation, hair processing, and export actions. The age action is disabled during other heavy operations and rechecks the guards at launch.
+- The image preview now shows its processing indicator while the age model is running.
+- This prevents overlapping heavyweight image/model operations from competing for bitmap memory and CPU. Runtime behavior still needs device validation.
