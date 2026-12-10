@@ -594,8 +594,13 @@ private fun FaceStudioApp() {
                     faceSettings = emptyList()
                     selectedFaceIndex = -1
                     portraitMask = null
+                    backgroundBlur = 0.65f
                     hairMask = null
                     selectedHairColor = null
+                    selectedHairTool = HairTool.VOLUME
+                    hairSmoothness = 0f
+                    hairShine = 0f
+                    portraitDetail = 0f
                     manualEdits = null
                     livePreview = null
                     undoStack = emptyList()
@@ -603,6 +608,7 @@ private fun FaceStudioApp() {
                     appliedUndo = emptyList()
                     appliedRedo = emptyList()
                     effectSnapshot = null
+                    showOriginal = false
                     original = decodedPhoto
                     selected = Preset.ORIGINAL
                     brightness = 0f
