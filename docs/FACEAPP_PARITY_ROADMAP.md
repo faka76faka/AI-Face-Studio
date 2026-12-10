@@ -117,5 +117,5 @@ Implement each category as a real image operation with preview, selection state,
 
 The Android age processor now follows the reference ONNX inference geometry more closely: resize the face crop to 1024×1024, evaluate nine 512×512 windows at stride 256, and blend overlapping residual predictions with cosine weights before compositing. The reference implementation documents this 1024px sliding-window path; a single 512px pass is a lower-detail shortcut and can introduce visible seams when generalized to larger crops.
 
-The Android implementation still requires device-level visual validation. CI verifies compilation and model file hashes only; it does not execute ONNX inference or assess identity preservation, speed, or visual quality. The current feathered oval is a lightweight face-region guard, not a learned skin segmentation mask.
+The Android implementation keeps the feathered face-region mask in the alpha channel during compositing, preserving source pixels outside the edited region instead of resampling the entire square crop. It still requires device-level visual validation. CI verifies compilation and model file hashes only; it does not execute ONNX inference or assess identity preservation, speed, or visual quality. The current feathered oval is a lightweight face-region guard, not a learned skin segmentation mask.
 
