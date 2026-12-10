@@ -831,7 +831,7 @@ private fun FaceStudioApp() {
                             ) { Text("ОРИГИНАЛ", Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = Color(0xFF202536), style = MaterialTheme.typography.labelSmall) }
                         }
                     }
-                    if (busy || brushBusy) CircularProgressIndicator(color = Color(0xFFFFC46B))
+                    if (busy || brushBusy || ageBusy) CircularProgressIndicator(color = Color(0xFFFFC46B))
                 }
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1085,7 +1085,7 @@ private fun FaceStudioApp() {
                                         val inputSourceAge = sourceAge.toInt()
                                         val inputTargetAge = targetAge.toInt()
                                         val inputStrength = ageStrength
-                                        if (processor != null && photo != null && faces.isNotEmpty() && !ageBusy) {
+                                        if (processor != null && photo != null && faces.isNotEmpty() && !ageBusy && !busy && !brushBusy && !segmentationBusy && !hairBusy) {
                                             ageBusy = true
                                             scope.launch {
                                                 try {
@@ -1115,7 +1115,7 @@ private fun FaceStudioApp() {
                                             }
                                         }
                                     },
-                                    enabled = ageProcessor != null && !ageBusy && !busy && sourceAge.toInt() != targetAge.toInt(),
+                                    enabled = ageProcessor != null && !ageBusy && !busy && !brushBusy && !segmentationBusy && !hairBusy && sourceAge.toInt() != targetAge.toInt(),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     if (ageBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
