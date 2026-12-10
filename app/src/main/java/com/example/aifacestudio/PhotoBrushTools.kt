@@ -445,9 +445,13 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
     if (categories.isEmpty() || maskWidth <= 0 || maskHeight <= 0 || (smoothness <= 0f && shine <= 0f)) return source
     val w = source.width
     val h = source.height
-    val input = IntArray(w * h)
-    source.getPixels(input, 0, w, 0, 0, w, h)
-    val output = input.copyOf()
+    if (w < 3 || h < 3) return source
+    val output = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IllegalStateException("Unable to allocate hair finish output bitmap")
+    val above = IntArray(w)
+    val current = IntArray(w)
+    val below = IntArray(w)
+    val outputRow = IntArray(w)
     val smooth = smoothness.coerceIn(0f, 1f) * 0.38f
     val gloss = shine.coerceIn(0f, 1f) * 0.12f
 
@@ -457,51 +461,55 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
         return (categories[my * maskWidth + mx].toInt() and 0xFF) == 1
     }
 
-    for (y in 1 until h - 1) for (x in 1 until w - 1) {
-        if (!isHair(x, y)) continue
-        val index = y * w + x
-        val center = input[index]
-        val r = Color.red(center).toFloat()
-        val g = Color.green(center).toFloat()
-        val b = Color.blue(center).toFloat()
-
-        var sumR = 0f; var sumG = 0f; var sumB = 0f; var totalWeight = 0f
-        var hairNeighbours = 0
-        for (oy in -1..1) for (ox in -1..1) {
-            val nx = x + ox
-            val ny = y + oy
-            if (!isHair(nx, ny)) continue
-            hairNeighbours++
-            val color = input[ny * w + nx]
-            val nr = Color.red(color).toFloat()
-            val ng = Color.green(color).toFloat()
-            val nb = Color.blue(color).toFloat()
-            val dr = nr - r
-            val dg = ng - g
-            val db = nb - b
-            val colorDistance = dr * dr + dg * dg + db * db
-            val spatial = if (ox == 0 && oy == 0) 4f else if (ox == 0 || oy == 0) 2f else 1f
-            val weight = spatial / (1f + colorDistance / 1500f)
-            sumR += nr * weight
-            sumG += ng * weight
-            sumB += nb * weight
-            totalWeight += weight
+    for (y in 1 until h - 1) {
+        source.getPixels(above, 0, w, 0, y - 1, w, 1)
+        source.getPixels(current, 0, w, 0, y, w, 1)
+        source.getPixels(below, 0, w, 0, y + 1, w, 1)
+        current.copyInto(outputRow)
+        for (x in 1 until w - 1) {
+            if (!isHair(x, y)) continue
+            val center = current[x]
+            val red = Color.red(center).toFloat()
+            val green = Color.green(center).toFloat()
+            val blue = Color.blue(center).toFloat()
+            var sumR = 0f; var sumG = 0f; var sumB = 0f; var totalWeight = 0f
+            var hairNeighbours = 0
+            for (oy in -1..1) for (ox in -1..1) {
+                val nx = x + ox
+                val ny = y + oy
+                if (!isHair(nx, ny)) continue
+                hairNeighbours++
+                val row = when (oy) { -1 -> above; 0 -> current; else -> below }
+                val color = row[nx]
+                val nr = Color.red(color).toFloat()
+                val ng = Color.green(color).toFloat()
+                val nb = Color.blue(color).toFloat()
+                val dr = nr - red
+                val dg = ng - green
+                val db = nb - blue
+                val colorDistance = dr * dr + dg * dg + db * db
+                val spatial = if (ox == 0 && oy == 0) 4f else if (ox == 0 || oy == 0) 2f else 1f
+                val weight = spatial / (1f + colorDistance / 1500f)
+                sumR += nr * weight
+                sumG += ng * weight
+                sumB += nb * weight
+                totalWeight += weight
+            }
+            val edgeConfidence = (hairNeighbours / 9f).coerceIn(0f, 1f)
+            val soften = if (totalWeight > 0f) smooth * edgeConfidence else 0f
+            val softR = if (totalWeight > 0f) red + (sumR / totalWeight - red) * soften else red
+            val softG = if (totalWeight > 0f) green + (sumG / totalWeight - green) * soften else green
+            val softB = if (totalWeight > 0f) blue + (sumB / totalWeight - blue) * soften else blue
+            val luminance = 0.299f * red + 0.587f * green + 0.114f * blue
+            val highlight = ((luminance - 90f) / 165f).coerceIn(0f, 1f) * gloss * edgeConfidence * 255f
+            outputRow[x] = Color.argb(
+                255,
+                (softR + highlight).toInt().coerceIn(0, 255),
+                (softG + highlight).toInt().coerceIn(0, 255),
+                (softB + highlight).toInt().coerceIn(0, 255)
+            )
         }
-        val edgeConfidence = (hairNeighbours / 9f).coerceIn(0f, 1f)
-        val soften = if (totalWeight > 0f) smooth * edgeConfidence else 0f
-        val softR = if (totalWeight > 0f) r + (sumR / totalWeight - r) * soften else r
-        val softG = if (totalWeight > 0f) g + (sumG / totalWeight - g) * soften else g
-        val softB = if (totalWeight > 0f) b + (sumB / totalWeight - b) * soften else b
-
-        // Add shine mostly to existing bright strands, not to dark roots or the silhouette.
-        val luminance = 0.299f * r + 0.587f * g + 0.114f * b
-        val highlight = ((luminance - 90f) / 165f).coerceIn(0f, 1f) * gloss * edgeConfidence * 255f
-        output[index] = Color.argb(
-            255,
-            (softR + highlight).toInt().coerceIn(0, 255),
-            (softG + highlight).toInt().coerceIn(0, 255),
-            (softB + highlight).toInt().coerceIn(0, 255)
-        )
+        output.setPixels(outputRow, 0, w, 0, y, w, 1)
     }
-    return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(output, 0, w, 0, 0, w, h) }
+    return output
 }
