@@ -253,3 +253,8 @@ Performance and peak memory still need measurement on the target Android tablet;
 - The final per-card preview bitmap is recycled when that card's composition is disposed or its source/preset changes.
 - This prevents repeated photo changes and preset recompositions from retaining a set of small generated bitmaps for every card. The source photo is never recycled by thumbnail cleanup.
 - This is a lifecycle cleanup; visual output is unchanged and target-device memory profiling remains required.
+
+## Android CI dependency retry
+
+- The Android build job retries the Gradle assemble step up to three times with increasing short delays. This specifically handles transient dependency-repository throttling such as HTTP 429 from Maven Central; persistent compiler or dependency errors still fail the job.
+- The retry does not mask a successful-build requirement: the APK artifact is uploaded only after Gradle exits successfully.
