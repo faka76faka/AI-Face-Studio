@@ -2158,15 +2158,15 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float)
             val c10 = tinyPixels[y0 * smallWidth + x1]
             val c01 = tinyPixels[y1 * smallWidth + x0]
             val c11 = tinyPixels[y1 * smallWidth + x1]
-            fun channel(get: (Int) -> Int): Int {
-                val top = get(c00) * (1f - fx) + get(c10) * fx
-                val bottom = get(c01) * (1f - fx) + get(c11) * fx
+            fun blendChannel(a0: Int, a1: Int, b0: Int, b1: Int): Int {
+                val top = a0 * (1f - fx) + a1 * fx
+                val bottom = b0 * (1f - fx) + b1 * fx
                 return (top * (1f - fy) + bottom * fy).toInt().coerceIn(0, 255)
             }
             return android.graphics.Color.rgb(
-                channel { android.graphics.Color.red(it) },
-                channel { android.graphics.Color.green(it) },
-                channel { android.graphics.Color.blue(it) }
+                blendChannel(android.graphics.Color.red(c00), android.graphics.Color.red(c10), android.graphics.Color.red(c01), android.graphics.Color.red(c11)),
+                blendChannel(android.graphics.Color.green(c00), android.graphics.Color.green(c10), android.graphics.Color.green(c01), android.graphics.Color.green(c11)),
+                blendChannel(android.graphics.Color.blue(c00), android.graphics.Color.blue(c10), android.graphics.Color.blue(c01), android.graphics.Color.blue(c11))
             )
         }
 
