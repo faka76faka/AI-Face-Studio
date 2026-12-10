@@ -1646,15 +1646,35 @@ private fun drawGlassesOverlay(output: Bitmap, faces: List<Face>, settings: List
 
         val leftPath = lensPath(leftEye)
         val rightPath = lensPath(rightEye)
-        if (style == 1) {
-            canvas.drawPath(leftPath, lensFill)
-            canvas.drawPath(rightPath, lensFill)
-        }
-        canvas.drawPath(leftPath, frame)
-        canvas.drawPath(rightPath, frame)
-
         val leftCenter = eyeCenter(leftEye)
         val rightCenter = eyeCenter(rightEye)
+        val eyeAngle = Math.toDegrees(kotlin.math.atan2(
+            (rightCenter.y - leftCenter.y).toDouble(),
+            (rightCenter.x - leftCenter.x).toDouble()
+        )).toFloat()
+
+        fun drawLens(points: List<android.graphics.PointF>, center: android.graphics.PointF, path: android.graphics.Path) {
+            if (style == 3) {
+                val marginX = scale * 0.018f
+                val marginY = scale * 0.012f
+                val rect = android.graphics.RectF(
+                    points.minOf { it.x } - marginX,
+                    points.minOf { it.y } - marginY,
+                    points.maxOf { it.x } + marginX,
+                    points.maxOf { it.y } + marginY
+                )
+                canvas.save()
+                canvas.rotate(eyeAngle, center.x, center.y)
+                canvas.drawOval(rect, frame)
+                canvas.restore()
+            } else {
+                if (style == 1) canvas.drawPath(path, lensFill)
+                canvas.drawPath(path, frame)
+            }
+        }
+        drawLens(leftEye, leftCenter, leftPath)
+        drawLens(rightEye, rightCenter, rightPath)
+
         val dx = rightCenter.x - leftCenter.x
         val dy = rightCenter.y - leftCenter.y
         val bridge = android.graphics.Path().apply {
@@ -1668,11 +1688,16 @@ private fun drawGlassesOverlay(output: Bitmap, faces: List<Face>, settings: List
         }
         canvas.drawPath(bridge, frame)
 
-        val leftOuter = leftEye.maxByOrNull { kotlin.math.abs(it.x - leftCenter.x) }
-        val rightOuter = rightEye.maxByOrNull { kotlin.math.abs(it.x - rightCenter.x) }
+        val faceCenterX = (bounds.left + bounds.right) * 0.5f
         val templePaint = android.graphics.Paint(frame).apply { this.strokeWidth = strokeWidth * 0.78f }
-        leftOuter?.let { canvas.drawLine(it.x, it.y, bounds.left.toFloat(), it.y - scale * 0.025f, templePaint) }
-        rightOuter?.let { canvas.drawLine(it.x, it.y, bounds.right.toFloat(), it.y - scale * 0.025f, templePaint) }
+        listOf(leftEye to leftCenter, rightEye to rightCenter).forEach { (eyePoints, center) ->
+            val towardImageLeft = center.x < faceCenterX
+            val outerPoint = if (towardImageLeft) eyePoints.minByOrNull { it.x } else eyePoints.maxByOrNull { it.x }
+            outerPoint?.let {
+                val templeX = if (towardImageLeft) bounds.left.toFloat() else bounds.right.toFloat()
+                canvas.drawLine(it.x, it.y, templeX, it.y - scale * 0.025f, templePaint)
+            }
+        }
     }
 }
 
