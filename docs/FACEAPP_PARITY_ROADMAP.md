@@ -77,7 +77,7 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 Organize the editor around the demonstrated categories: Impression, Hair Styles, Sizes, Makeup, Skin, Smiles, Hair Colors, Age, Gender, Glasses. Keep the large photo preview and horizontally scrolling effect tiles.
 
 ### P3 — Real effect implementations
-Implement each category as a real image operation with preview, selection state, cancel/apply, and undo/redo. Basic smile, nose slimming, lip-volume, and cheekbone-lift warps are implemented; generated hairstyle transfer and age/gender transformation still require suitable bundled models. Glasses currently use face-landmark geometric overlays; higher-fidelity 3D/perspective try-on remains outstanding. Do not expose decorative tiles that do not perform an edit. Where a feature needs a model or asset that is not bundled, mark it unavailable rather than silently faking it.
+Implement each category as a real image operation with preview, selection state, cancel/apply, and undo/redo. Basic smile, nose slimming, lip-volume, and cheekbone-lift warps are implemented; generated hairstyle transfer and gender transformation still require suitable bundled models. Age transformation is now being integrated using the local FRAN ONNX model (MIT; 124 MB source model), and glasses currently use face-landmark geometric overlays; higher-fidelity 3D/perspective try-on remains outstanding. Do not expose decorative tiles that do not perform an edit. Where a feature needs a model or asset that is not bundled, mark it unavailable rather than silently faking it.
 
 ## Acceptance checks
 - Selecting a category does not reset the source photo or unrelated edits.
