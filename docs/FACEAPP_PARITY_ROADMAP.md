@@ -172,3 +172,12 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Added a checked 64-bit area cap before allocating the restore mask and pixel buffers.
 - Excessively long or broad strokes now return a localized error through the existing brush error handler rather than allocating unbounded path/region buffers.
 - The limits are safeguards, not a substitute for measuring actual memory use on the target tablet.
+
+
+## Bitmap undo/redo memory budget
+
+- Replaced the fixed 12-entry bitmap undo history with a 96 MiB allocation-byte budget.
+- Undo and redo histories retain the newest immutable bitmap states that fit the budget; older states are dropped when necessary.
+- History transitions reuse already immutable bitmap instances rather than making another full-resolution copy at every undo/redo click.
+- This makes the number of available undo steps depend on the source photo dimensions instead of silently retaining up to twelve full-resolution images. The UI should remain functional, but very large photos may expose fewer undo steps.
+- Device memory profiling is still required; the 96 MiB cap applies to each local brush history list, not the original photo, active working bitmap, ML models, or applied-effect snapshots.
