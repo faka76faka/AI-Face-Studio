@@ -1956,6 +1956,15 @@ private const val MAX_EDIT_DIMENSION = 8192
 /** Decode large gallery images with a bounded working resolution before allocating ARGB pixels. */
 private fun decodePhotoForEditing(context: android.content.Context, uri: android.net.Uri): Bitmap? {
     val resolver = context.contentResolver
+    val orientation = runCatching {
+        resolver.openInputStream(uri)?.use { stream ->
+            android.media.ExifInterface(stream).getAttributeInt(
+                android.media.ExifInterface.TAG_ORIENTATION,
+                android.media.ExifInterface.ORIENTATION_NORMAL
+            )
+        } ?: android.media.ExifInterface.ORIENTATION_NORMAL
+    }.getOrDefault(android.media.ExifInterface.ORIENTATION_NORMAL)
+
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -1971,7 +1980,31 @@ private fun decodePhotoForEditing(context: android.content.Context, uri: android
         inSampleSize = sample
         inPreferredConfig = Bitmap.Config.ARGB_8888
     }
-    return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+    val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+    val transform = android.graphics.Matrix()
+    when (orientation) {
+        android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> transform.setScale(-1f, 1f)
+        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> transform.setRotate(180f)
+        android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> transform.setScale(1f, -1f)
+        android.media.ExifInterface.ORIENTATION_TRANSPOSE -> {
+            transform.setRotate(90f)
+            transform.postScale(-1f, 1f)
+        }
+        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> transform.setRotate(90f)
+        android.media.ExifInterface.ORIENTATION_TRANSVERSE -> {
+            transform.setRotate(-90f)
+            transform.postScale(-1f, 1f)
+        }
+        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> transform.setRotate(-90f)
+        else -> return decoded
+    }
+    return try {
+        Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, transform, true).also {
+            if (it !== decoded && !decoded.isRecycled) decoded.recycle()
+        }
+    } catch (_: Exception) {
+        decoded
+    }
 }
 
 
