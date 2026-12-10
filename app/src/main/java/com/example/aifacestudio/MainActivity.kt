@@ -686,21 +686,33 @@ private fun FaceStudioApp() {
                     } else {
                         val renderSource = livePreview ?: manualEdits ?: photo
                         val renderFaces = if (livePreview == null) detectedFaces else emptyList()
-                        val rendered = remember(photo, renderSource, selected, brightness, saturation, warmth, showOriginal, faceSettings, renderFaces, portraitMask, backgroundBlur, hairMask, selectedHairColor, portraitDetail, hairSmoothness, hairShine) {
-                            if (showOriginal) photo else {
-                                val edited = applyFaceEffects(
-                                    applyAdjustments(applyPreset(renderSource, selected), brightness, saturation, warmth),
-                                    renderFaces, faceSettings
-                                )
-                                val mask = portraitMask
-                                val withBackground = if (mask != null && backgroundBlur > 0f) applyPortraitBlur(edited, mask, backgroundBlur) else edited
-                                val hMask = hairMask
-                                val hColor = selectedHairColor
-                                applyDetailEnhancement(if (hMask != null) applyHairFinish(if (hColor != null) applyHairColor(withBackground, hMask, hColor) else withBackground, hMask.categories, hMask.width, hMask.height, hairSmoothness, hairShine) else withBackground, portraitDetail)
+                        var rendered by remember { mutableStateOf<Bitmap?>(null) }
+                        LaunchedEffect(photo, renderSource, selected, brightness, saturation, warmth, showOriginal, faceSettings, renderFaces, portraitMask, backgroundBlur, hairMask, selectedHairColor, portraitDetail, hairSmoothness, hairShine) {
+                            if (showOriginal) {
+                                rendered = photo
+                            } else {
+                                rendered = withContext(Dispatchers.Default) {
+                                    val edited = applyFaceEffects(
+                                        applyAdjustments(applyPreset(renderSource, selected), brightness, saturation, warmth),
+                                        renderFaces, faceSettings
+                                    )
+                                    val mask = portraitMask
+                                    val withBackground = if (mask != null && backgroundBlur > 0f) applyPortraitBlur(edited, mask, backgroundBlur) else edited
+                                    val hMask = hairMask
+                                    val hColor = selectedHairColor
+                                    applyDetailEnhancement(
+                                        if (hMask != null) applyHairFinish(
+                                            if (hColor != null) applyHairColor(withBackground, hMask, hColor) else withBackground,
+                                            hMask.categories, hMask.width, hMask.height, hairSmoothness, hairShine
+                                        ) else withBackground,
+                                        portraitDetail
+                                    )
+                                }
                             }
                         }
-                        Image(
-                            bitmap = rendered.asImageBitmap(),
+                        val previewBitmap = rendered ?: photo
+                        if (previewBitmap != null) Image(
+                            bitmap = previewBitmap.asImageBitmap(),
                             contentDescription = "Предпросмотр фотографии",
                             modifier = Modifier.fillMaxSize().padding(7.dp),
                             contentScale = ContentScale.Fit
