@@ -43,6 +43,7 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - Changing the source photo resets its prior edits, face detections, masks, adjustment values, and applied-effect history. The global reset action returns the editor to the Looks tab and clears edits.
 - Added per-category Apply/Cancel transaction snapshots and a compact three-step undo / five-step redo history for committed effect transactions; switching categories no longer silently resets the pending transaction baseline. Existing brush stroke undo/redo remains.
 - Hair segmentation is shared between Hair Styles and Hair Colors rather than duplicated.
+- The hair-segmentation model is loaded asynchronously off the UI thread, so opening the editor does not synchronously initialize the model during composition.
 - Added local contour-based smile, nose-slimming, lip-volume, and cheekbone-lift adjustments with per-face intensity controls.
 - Implemented makeup overlays: blush is feathered around cheek landmarks and lipstick is clipped to the detected lip contour polygon; both are rendered once per effect pass to avoid accidental double-strength overlays. Skin smoothing now uses edge-aware neighborhood weights and skips eye/brow detail zones to reduce waxy faces.
 - Added per-face under-eye brightening guided by detected eye landmarks. This softens dark under-eye appearance with a subtle local lightening overlay; it is not a 3D eye-bag removal model. These are restrained geometric warps, not generative facial reconstruction; smile does not synthesize teeth or a fully generated open-mouth smile.
@@ -52,7 +53,7 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - The retouch/healing brush reads and writes only the stroke bounding region instead of scanning every row across the full photo. Clone samples come from the immutable source image, and overlapping brush dabs are accumulated before blending, reducing order-dependent smearing and repeated blending along continuous strokes. The full-resolution output bitmap is still copied for safe undo/history.
 
 - Hair polish now uses edge-aware, hair-mask-only neighbourhood sampling: background/skin pixels are excluded from smoothing, and shine is feathered near the segmentation boundary to reduce colour bleed around flyaways.
-- Android app version is 0.9.10 (versionCode 22); the integrated build includes editor transactions, contour-based makeup and face-shape adjustments, memory optimizations, and selected-face shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
+- Android app version is 0.9.11 (versionCode 23); the integrated build includes editor transactions, contour-based makeup and face-shape adjustments, memory optimizations, and selected-face shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
 
 ## Implementation priorities
 
