@@ -282,6 +282,8 @@ private fun FaceStudioApp() {
     var backgroundBlur by remember { mutableFloatStateOf(0.65f) }
     var hairMask by remember { mutableStateOf<HairMask?>(null) }
     var hairBusy by remember { mutableStateOf(false) }
+    var hairModelLoading by remember { mutableStateOf(true) }
+    var hairSegmenter by remember { mutableStateOf<ImageSegmenter?>(null) }
     var selectedHairColor by remember { mutableStateOf<Int?>(null) }
     var selectedHairTool by remember { mutableStateOf(HairTool.VOLUME) }
     var hairSmoothness by remember { mutableFloatStateOf(0f) }
@@ -301,16 +303,25 @@ private fun FaceStudioApp() {
     var brushSize by remember { mutableFloatStateOf(28f) }
     var brushStrength by remember { mutableFloatStateOf(0.55f) }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
-    val hairSegmenter = remember(context) {
-        val options = ImageSegmenter.ImageSegmenterOptions.builder()
-            .setBaseOptions(BaseOptions.builder().setModelAssetPath("hair_segmenter.tflite").build())
-            .setRunningMode(RunningMode.IMAGE)
-            .setOutputCategoryMask(true)
-            .setOutputConfidenceMasks(false)
-            .build()
-        ImageSegmenter.createFromOptions(context, options)
+    LaunchedEffect(context) {
+        try {
+            val loaded = withContext(Dispatchers.IO) {
+                val options = ImageSegmenter.ImageSegmenterOptions.builder()
+                    .setBaseOptions(BaseOptions.builder().setModelAssetPath("hair_segmenter.tflite").build())
+                    .setRunningMode(RunningMode.IMAGE)
+                    .setOutputCategoryMask(true)
+                    .setOutputConfidenceMasks(false)
+                    .build()
+                ImageSegmenter.createFromOptions(context, options)
+            }
+            hairSegmenter = loaded
+        } catch (error: Exception) {
+            Toast.makeText(context, "Не удалось загрузить модель волос: ${error.localizedMessage ?: "ошибка"}", Toast.LENGTH_LONG).show()
+        } finally {
+            hairModelLoading = false
+        }
     }
-    DisposableEffect(hairSegmenter) { onDispose { hairSegmenter.close() } }
+    DisposableEffect(hairSegmenter) { onDispose { hairSegmenter?.close() } }
     val segmenter = remember { Segmentation.getClient(SelfieSegmenterOptions.Builder().setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE).build()) }
     DisposableEffect(segmenter) { onDispose { segmenter.close() } }
     fun startPortraitSegmentation(photo: Bitmap) {
@@ -346,13 +357,18 @@ private fun FaceStudioApp() {
     }
     fun startHairSegmentation() {
         val photo = original ?: return
+        val activeSegmenter = hairSegmenter
+        if (activeSegmenter == null) {
+            Toast.makeText(context, if (hairModelLoading) "Модель волос ещё загружается" else "Модель волос недоступна", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (hairBusy) return
         hairBusy = true
         scope.launch {
             try {
                 val result = withContext(Dispatchers.Default) {
                     val mpImage = BitmapImageBuilder(photo).build()
-                    val segmentation = hairSegmenter.segment(mpImage)
+                    val segmentation = activeSegmenter.segment(mpImage)
                     val maskImage = segmentation.categoryMask().get()
                     val buffer = ByteBufferExtractor.extract(maskImage)
                     buffer.rewind()
@@ -777,9 +793,9 @@ private fun FaceStudioApp() {
                             Text("Сначала распознаём волосы, затем выбираем цвет. Фото остаётся сверху.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Button(
                                 onClick = { startHairSegmentation() },
-                                enabled = original != null && !hairBusy
+                                enabled = original != null && !hairBusy && hairSegmenter != null
                             ) {
-                                if (hairBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                if (hairBusy || hairModelLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                 else Text("Распознать волосы")
                             }
                         } else {
