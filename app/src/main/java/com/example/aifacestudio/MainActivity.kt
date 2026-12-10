@@ -48,6 +48,8 @@ import com.google.mediapipe.framework.image.ByteBufferExtractor
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.imagesegmenter.ImageSegmenter
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -864,26 +866,33 @@ private fun FaceStudioApp() {
                             if (showOriginal) {
                                 rendered = photo
                             } else {
-                                rendered = withContext(Dispatchers.Default) {
-                                    val edited = applyFaceEffects(
-                                        applyAdjustments(applyPreset(renderSource, selected), brightness, saturation, warmth),
-                                        renderFaces, faceSettings
-                                    )
-                                    val mask = portraitMask
-                                    val withBackground = if (mask != null && backgroundBlur > 0f) applyPortraitBlur(edited, mask, backgroundBlur) else edited
-                                    val hMask = hairMask
-                                    val hColor = selectedHairColor
-                                    applyDetailEnhancement(
-                                        if (hMask != null) applyHairFinish(
-                                            if (hColor != null) applyHairColor(withBackground, hMask, hColor) else withBackground,
-                                            hMask.categories, hMask.width, hMask.height, hairSmoothness, hairShine
-                                        ) else withBackground,
-                                        portraitDetail
-                                    )
+                                var pendingBitmap: Bitmap? = null
+                                try {
+                                    val result = withContext(Dispatchers.Default) {
+                                        renderExportBitmap(
+                                            renderSource, selected, brightness, saturation, warmth,
+                                            renderFaces, faceSettings, portraitMask, backgroundBlur, hairMask,
+                                            selectedHairColor, hairSmoothness, hairShine, portraitDetail
+                                        ).also { pendingBitmap = it }
+                                    }
+                                    currentCoroutineContext().ensureActive()
+                                    rendered = result
+                                    pendingBitmap = null
+                                } finally {
+                                    pendingBitmap?.let {
+                                        if (it !== photo && it !== renderSource && !it.isRecycled) it.recycle()
+                                    }
                                 }
                             }
                         }
                         val previewBitmap = rendered ?: photo
+                        DisposableEffect(previewBitmap, photo, renderSource) {
+                            onDispose {
+                                if (previewBitmap !== photo && previewBitmap !== renderSource && !previewBitmap.isRecycled) {
+                                    previewBitmap.recycle()
+                                }
+                            }
+                        }
                         if (previewBitmap != null) Image(
                             bitmap = previewBitmap.asImageBitmap(),
                             contentDescription = "Предпросмотр фотографии",
