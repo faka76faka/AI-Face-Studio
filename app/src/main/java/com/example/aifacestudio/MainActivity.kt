@@ -117,6 +117,7 @@ class MainActivity : ComponentActivity() {
 
 private data class PortraitMask(val confidence: FloatArray, val width: Int, val height: Int)
 private data class HairMask(val categories: ByteArray, val width: Int, val height: Int)
+private enum class RetouchMode { HEAL, ERASE }
 private data class BrushPreviewWork(
     val sequence: Long,
     val bitmap: Bitmap,
@@ -127,7 +128,9 @@ private data class BrushPreviewWork(
     val strength: Float,
     val hairProtection: FloatArray?,
     val hairMask: HairMask?,
-    val faceMask: FloatArray?
+    val faceMask: FloatArray?,
+    val retouchMode: RetouchMode,
+    val originalBitmap: Bitmap?
 )
 private enum class HairTool(val title: String, val icon: String) {
     VOLUME("Объём у корней", "↗"), FLYAWAYS("Убрать волоски", "✂"), POLISH("Пригладить", "〰"), SHINE("Блеск", "✦")
@@ -309,6 +312,7 @@ private fun FaceStudioApp() {
     var sourceAge by remember { mutableFloatStateOf(30f) }
     var targetAge by remember { mutableFloatStateOf(65f) }
     var ageStrength by remember { mutableFloatStateOf(1f) }
+    var retouchMode by remember { mutableStateOf(RetouchMode.HEAL) }
     var manualEdits by remember { mutableStateOf<Bitmap?>(null) }
     var livePreview by remember { mutableStateOf<Bitmap?>(null) }
     var brushBusy by remember { mutableStateOf(false) }
@@ -610,7 +614,7 @@ private fun FaceStudioApp() {
                     Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp, bottom = 10.dp)
                         .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
                         .onSizeChanged { previewSize = it }
-                        .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, hairMask, hairProtectionMask, portraitMask, faceShapeMask, brushBusy, ageBusy) {
+                        .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, hairMask, hairProtectionMask, portraitMask, faceShapeMask, brushBusy, ageBusy, retouchMode) {
                             if (!brushBusy && !ageBusy && (tab == EditorTab.RETOUCH || (tab == EditorTab.SHAPE && portraitMask != null && faceShapeMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS)))) {
                                 val path = mutableListOf<Offset>()
                                 var strokeBase: Bitmap? = null
@@ -654,6 +658,8 @@ private fun FaceStudioApp() {
                                                 val activeHairMask = hairMask
                                                 val activeHairProtection = hairProtectionMask
                                                 val activeFaceMask = faceShapeMask
+                                                val activeRetouchMode = retouchMode
+                                                val activeOriginal = original
                                                 val request = ++previewSequence
                                                 // Coalesce pointer events: one CPU render runs while only the newest
                                                 // pending finger position is retained for the next render.
@@ -663,7 +669,8 @@ private fun FaceStudioApp() {
                                                         radius.coerceAtMost(24f / displayScale * previewFactor)
                                                     else radius * 2.4f,
                                                     activeTab, activeHairTool, activeStrength,
-                                                    activeHairProtection, activeHairMask, activeFaceMask
+                                                    activeHairProtection, activeHairMask, activeFaceMask,
+                                                    activeRetouchMode, activeOriginal
                                                 )
                                                 if (previewJob?.isActive != true) {
                                                     previewJob = scope.launch {
@@ -672,6 +679,8 @@ private fun FaceStudioApp() {
                                                             pendingPreview = null
                                                             val result = withContext(Dispatchers.Default) {
                                                                 when {
+                                                                    work.tab == EditorTab.RETOUCH && work.retouchMode == RetouchMode.ERASE ->
+                                                                        restoreStroke(work.bitmap, work.originalBitmap ?: work.bitmap, work.points, work.radius, work.strength)
                                                                     work.tab == EditorTab.RETOUCH || (work.tab == EditorTab.HAIR && work.hairTool == HairTool.FLYAWAYS) ->
                                                                         healStroke(work.bitmap, work.points, work.radius)
                                                                     work.tab == EditorTab.HAIR ->
@@ -699,6 +708,7 @@ private fun FaceStudioApp() {
                                             brushBusy = true
                                             val activeTab = tab
                                             val activeHairTool = selectedHairTool
+                                            val activeRetouchMode = retouchMode
                                             val activeBrushSize = brushSize
                                             val activeBrushStrength = brushStrength
                                             val activeHairProtection = hairProtectionMask
@@ -712,6 +722,8 @@ private fun FaceStudioApp() {
                                                     previewToJoin?.join()
                                                     val result = withContext(Dispatchers.Default) {
                                                         when {
+                                                            activeTab == EditorTab.RETOUCH && activeRetouchMode == RetouchMode.ERASE ->
+                                                                restoreStroke(base, photo, points, radius.coerceAtMost(24f / displayScale), activeBrushStrength)
                                                             activeTab == EditorTab.RETOUCH || (activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS) ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale))
                                                             activeTab == EditorTab.HAIR -> {
@@ -946,9 +958,20 @@ private fun FaceStudioApp() {
                         }
                     }
                     EditorTab.RETOUCH -> {
-                        Text("УДАЛЕНИЕ МЕЛКИХ ДЕФЕКТОВ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Text("Проводи пальцем по прыщикам и небольшим пятнам на фото. Кисть берёт текстуру рядом и мягко перекрывает дефект.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        Text("РЕТУШЬ И ВОССТАНОВЛЕНИЕ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = retouchMode == RetouchMode.HEAL, onClick = { retouchMode = RetouchMode.HEAL }, label = { Text("Лечение дефектов") })
+                            FilterChip(selected = retouchMode == RetouchMode.ERASE, onClick = { retouchMode = RetouchMode.ERASE }, label = { Text("Стереть правки") })
+                        }
+                        Text(
+                            if (retouchMode == RetouchMode.HEAL) "Проводи по прыщикам и небольшим пятнам. Кисть берёт текстуру рядом и мягко перекрывает дефект."
+                            else "Возвращает исходные пиксели под кистью, отменяя локальную ретушь и деформацию. Общие фильтры и макияж остаются.",
+                            color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall
+                        )
                         AdjustmentSlider("Размер кисти", brushSize, 8f..64f) { brushSize = it }
+                        if (retouchMode == RetouchMode.ERASE) {
+                            AdjustmentSlider("Сила восстановления", brushStrength, 0.1f..1f) { brushStrength = it }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = redoStack + listOf(manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
                             OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = undoStack + listOf((manualEdits ?: original!!).copy(Bitmap.Config.ARGB_8888, true)); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
