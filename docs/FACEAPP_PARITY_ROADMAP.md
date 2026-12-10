@@ -246,3 +246,10 @@ Performance and peak memory still need measurement on the target Android tablet;
 - If the preview coroutine is cancelled after CPU rendering has allocated its bitmap, a finally block releases the unpublished result.
 - Face-selector thumbnails are now disposed and recycled when their face/photo composition leaves the UI, preventing one crop bitmap per detected face from accumulating across photo changes.
 - The active source bitmap is protected from preview cleanup. Real-device stress testing during rapid drags and face/photo changes remains necessary.
+
+## Beauty preset thumbnail bitmap lifecycle
+
+- Preset-card previews now release temporary downscaled thumbnails and intermediate preset bitmaps after the final preview is rendered.
+- The final per-card preview bitmap is recycled when that card's composition is disposed or its source/preset changes.
+- This prevents repeated photo changes and preset recompositions from retaining a set of small generated bitmaps for every card. The source photo is never recycled by thumbnail cleanup.
+- This is a lifecycle cleanup; visual output is unchanged and target-device memory profiling remains required.
