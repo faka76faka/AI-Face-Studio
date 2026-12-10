@@ -45,7 +45,9 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - Added local contour-based smile, nose-slimming, lip-volume, and cheekbone-lift adjustments with per-face intensity controls.
 - Implemented makeup overlays: blush is feathered around cheek landmarks and lipstick is clipped to the detected lip contour polygon; both are rendered once per effect pass to avoid accidental double-strength overlays. Skin smoothing now uses edge-aware neighborhood weights and skips eye/brow detail zones to reduce waxy faces.
 - Added per-face under-eye brightening guided by detected eye landmarks. This softens dark under-eye appearance with a subtle local lightening overlay; it is not a 3D eye-bag removal model. These are restrained geometric warps, not generative facial reconstruction; smile does not synthesize teeth or a fully generated open-mouth smile.
-- Android app version is 0.9.5 (versionCode 17); the integrated build includes editor transactions, contour-based makeup and face-shape adjustments, memory optimizations, and selected-face shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
+
+- Hair polish now uses edge-aware, hair-mask-only neighbourhood sampling: background/skin pixels are excluded from smoothing, and shine is feathered near the segmentation boundary to reduce colour bleed around flyaways.
+- Android app version is 0.9.6 (versionCode 18); the integrated build includes editor transactions, contour-based makeup and face-shape adjustments, memory optimizations, and selected-face shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
 
 ## Implementation priorities
 
