@@ -198,4 +198,4 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Editing input is capped at approximately 16 megapixels and an 8192-pixel maximum edge to limit the initial ARGB bitmap allocation on memory-constrained Android devices.
 - The editor preserves the best sampled resolution within those limits; this is a memory-safety tradeoff and may reduce resolution for very large originals.
 - JPEG export now checks the Boolean result from Bitmap.compress. If insertion or writing fails, the partially created MediaStore item is deleted rather than leaving a broken image behind.
-- EXIF orientation normalization and device-side memory/performance profiling remain to be validated separately.
+- Gallery import now reads EXIF orientation and applies the standard rotate/flip transforms, including mirrored orientations, before editing. Device-side memory/performance profiling remains to be validated separately.
