@@ -177,8 +177,7 @@ private val beautyPresets = listOf(
     BeautyPreset("Сочный цвет", Preset.VIVID, 0.02f, 1.18f, 0f, 0.16f, 0.12f, 0.10f, 0.16f),
     BeautyPreset("Матовый портрет", Preset.MATTE, 0.03f, 0.96f, 0.02f, 0.32f, 0.14f, 0.12f, 0.18f),
     BeautyPreset("Драматичный", Preset.DRAMA, -0.01f, 1.08f, -0.02f, 0.22f, 0.08f, 0.08f, 0.14f),
-    BeautyPreset("Бирюзовый кино", Preset.TEAL, 0.01f, 1.10f, -0.04f, 0.18f, 0.08f, 0.06f, 0.12f),
-    BeautyPreset("Ч/Б кино", Preset.MONO, 0f, 1f, 0f, 0f, 0f, 0f, 0f)
+    BeautyPreset("Бирюзовый кино", Preset.TEAL, 0.01f, 1.10f, -0.04f, 0.18f, 0.08f, 0.06f, 0.12f)
 )
 
 @Composable
