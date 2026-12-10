@@ -63,6 +63,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val BITMAP_HISTORY_BUDGET_BYTES = 96L * 1024L * 1024L
+
+/** Keep newest immutable bitmap states within a bounded memory budget. */
+private fun pushBitmapHistory(history: List<Bitmap>, bitmap: Bitmap): List<Bitmap> {
+    val retained = ArrayDeque<Bitmap>()
+    var bytes = 0L
+    for (item in (history + bitmap).asReversed()) {
+        val itemBytes = item.allocationByteCount.toLong()
+        if (retained.isNotEmpty() && bytes + itemBytes > BITMAP_HISTORY_BUDGET_BYTES) continue
+        retained.addFirst(item)
+        bytes += itemBytes
+        if (bytes >= BITMAP_HISTORY_BUDGET_BYTES) break
+    }
+    return retained.toList()
+}
+
 private enum class Preset(val title: String, val matrix: FloatArray?) {
     ORIGINAL("Оригинал", null),
     WARM("Тёплый", floatArrayOf(
@@ -741,7 +757,7 @@ private fun FaceStudioApp() {
                                                             }
                                                         }
                                                     }
-                                                    undoStack = (undoStack + listOf(base.copy(Bitmap.Config.ARGB_8888, true))).takeLast(12)
+                                                    undoStack = pushBitmapHistory(undoStack, base)
                                                     redoStack = emptyList()
                                                     manualEdits = result
                                                 } catch (error: Exception) {
@@ -931,8 +947,8 @@ private fun FaceStudioApp() {
                             Text("Окрашивание вынесено в отдельный раздел, чтобы инструменты формы и цвета не смешивались.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             OutlinedButton(onClick = { tab = EditorTab.HAIR_COLOR }) { Text("Перейти к цвету волос") }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = redoStack + listOf(manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
-                                OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = undoStack + listOf((manualEdits ?: original!!).copy(Bitmap.Config.ARGB_8888, true)); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
+                                OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
+                                OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
                                 TextButton(onClick = { hairSmoothness = 0f; hairShine = 0f; manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }) { Text("Сбросить все локальные правки") }
                             }
                             Text("Объём, приглаживание и ретушь отдельных волосков работают по распознанной области или кисти. Окрашивание находится в отдельном разделе. Новая форма причёски не подменяется фальшивым эффектом.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
@@ -983,8 +999,8 @@ private fun FaceStudioApp() {
                             AdjustmentSlider("Сила восстановления", brushStrength, 0.1f..1f) { brushStrength = it }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = redoStack + listOf(manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
-                            OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = undoStack + listOf((manualEdits ?: original!!).copy(Bitmap.Config.ARGB_8888, true)); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
+                            OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
+                            OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
                             TextButton(onClick = { manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }) { Text("Сбросить все локальные правки") }
                         }
                     }
@@ -1104,7 +1120,7 @@ private fun FaceStudioApp() {
                                                             throw error
                                                         }
                                                     }
-                                                    undoStack = (undoStack + listOf(base.copy(Bitmap.Config.ARGB_8888, true))).takeLast(12)
+                                                    undoStack = pushBitmapHistory(undoStack, base)
                                                     redoStack = emptyList()
                                                     manualEdits = result
                                                 } catch (error: Exception) {
@@ -1156,8 +1172,8 @@ private fun FaceStudioApp() {
                             TextButton(onClick = { portraitMask = null }) { Text("Сбросить маску защиты") }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = redoStack + listOf(manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
-                            OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = undoStack + listOf((manualEdits ?: original!!).copy(Bitmap.Config.ARGB_8888, true)); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
+                            OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
+                            OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
                             TextButton(onClick = { manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }) { Text("Сброс") }
                         }
                     }
