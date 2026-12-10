@@ -354,6 +354,91 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
     return out
 }
 
+
+/** Restore pixels from the untouched source photo along a feathered brush path. */
+internal fun restoreStroke(
+    source: Bitmap,
+    original: Bitmap,
+    points: List<Offset>,
+    radius: Float,
+    strength: Float = 1f
+): Bitmap {
+    if (points.isEmpty() || source.width != original.width || source.height != original.height) return source
+    val w = source.width
+    val h = source.height
+    val r = radius.coerceIn(3f, 120f)
+    val amount = strength.coerceIn(0f, 1f)
+    val spacing = (r * 0.25f).coerceAtLeast(2f)
+    val centers = ArrayList<Offset>()
+    for (i in points.indices) {
+        val point = points[i]
+        val previous = points.getOrNull(i - 1)
+        if (previous == null) centers.add(point)
+        else {
+            val distance = kotlin.math.hypot(point.x - previous.x, point.y - previous.y)
+            val steps = max(1, kotlin.math.ceil(distance / spacing).toInt())
+            for (step in 1..steps) {
+                val t = step.toFloat() / steps
+                centers.add(Offset(previous.x + (point.x - previous.x) * t, previous.y + (point.y - previous.y) * t))
+            }
+        }
+    }
+    if (centers.isEmpty()) return source
+
+    val left = max(0, centers.minOf { it.x.toInt() } - r.toInt())
+    val right = min(w - 1, centers.maxOf { it.x.toInt() } + r.toInt())
+    val top = max(0, centers.minOf { it.y.toInt() } - r.toInt())
+    val bottom = min(h - 1, centers.maxOf { it.y.toInt() } + r.toInt())
+    if (left > right || top > bottom) return source
+
+    val regionWidth = right - left + 1
+    val regionHeight = bottom - top + 1
+    val regionSize = regionWidth * regionHeight
+    val mask = FloatArray(regionSize)
+    val radiusInt = kotlin.math.ceil(r.toDouble()).toInt()
+    for (center in centers) {
+        val cx = center.x.toInt().coerceIn(0, w - 1)
+        val cy = center.y.toInt().coerceIn(0, h - 1)
+        val brushLeft = max(left, cx - radiusInt)
+        val brushRight = min(right, cx + radiusInt)
+        val brushTop = max(top, cy - radiusInt)
+        val brushBottom = min(bottom, cy + radiusInt)
+        for (py in brushTop..brushBottom) {
+            val dy = py - center.y
+            for (px in brushLeft..brushRight) {
+                val dx = px - center.x
+                val distance = sqrt(dx * dx + dy * dy)
+                if (distance >= r) continue
+                val feather = ((r - distance) / (r * 0.28f)).coerceIn(0f, 1f)
+                val blend = feather * feather * (3f - 2f * feather) * amount
+                val index = (py - top) * regionWidth + (px - left)
+                mask[index] = 1f - (1f - mask[index]) * (1f - blend)
+            }
+        }
+    }
+
+    val currentPixels = IntArray(regionSize)
+    val originalPixels = IntArray(regionSize)
+    source.getPixels(currentPixels, 0, regionWidth, left, top, regionWidth, regionHeight)
+    original.getPixels(originalPixels, 0, regionWidth, left, top, regionWidth, regionHeight)
+    for (i in 0 until regionSize) {
+        val alpha = mask[i]
+        if (alpha <= 0f) continue
+        val current = currentPixels[i]
+        val base = originalPixels[i]
+        currentPixels[i] = Color.argb(
+            255,
+            (Color.red(current) + (Color.red(base) - Color.red(current)) * alpha).toInt().coerceIn(0, 255),
+            (Color.green(current) + (Color.green(base) - Color.green(current)) * alpha).toInt().coerceIn(0, 255),
+            (Color.blue(current) + (Color.blue(base) - Color.blue(current)) * alpha).toInt().coerceIn(0, 255)
+        )
+    }
+    val output = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IllegalStateException("Unable to allocate eraser output bitmap")
+    output.setPixels(currentPixels, 0, regionWidth, left, top, regionWidth, regionHeight)
+    return output
+}
+
 /** Hair-mask-limited bilateral polish. Neighbour samples outside the hair mask are excluded,
  * preventing background/skin colours from bleeding across the hair silhouette. */
 internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: Int, maskHeight: Int, smoothness: Float, shine: Float): Bitmap {
