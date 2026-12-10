@@ -2138,8 +2138,47 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float)
     val smallHeight = (height / 12).coerceAtLeast(1)
     val tiny = Bitmap.createScaledBitmap(source, smallWidth, smallHeight, true)
     try {
-        val tinyPixels = IntArray(smallWidth * smallHeight)
-        tiny.getPixels(tinyPixels, 0, smallWidth, 0, 0, smallWidth, smallHeight)
+        val scaledPixels = IntArray(smallWidth * smallHeight)
+        tiny.getPixels(scaledPixels, 0, smallWidth, 0, 0, smallWidth, smallHeight)
+
+        // Downsampling alone creates a soft but visibly pixelated background.
+        // Apply a separable 5-tap Gaussian approximation on the small image,
+        // keeping the extra memory bounded to the reduced-resolution buffers.
+        val horizontalPixels = IntArray(scaledPixels.size)
+        val tinyPixels = IntArray(scaledPixels.size)
+        val kernel = intArrayOf(1, 4, 6, 4, 1)
+        for (y in 0 until smallHeight) {
+            val rowOffset = y * smallWidth
+            for (x in 0 until smallWidth) {
+                var red = 0
+                var green = 0
+                var blue = 0
+                for (k in -2..2) {
+                    val pixel = scaledPixels[rowOffset + (x + k).coerceIn(0, smallWidth - 1)]
+                    val weight = kernel[k + 2]
+                    red += android.graphics.Color.red(pixel) * weight
+                    green += android.graphics.Color.green(pixel) * weight
+                    blue += android.graphics.Color.blue(pixel) * weight
+                }
+                horizontalPixels[rowOffset + x] = android.graphics.Color.rgb(red / 16, green / 16, blue / 16)
+            }
+        }
+        for (y in 0 until smallHeight) {
+            for (x in 0 until smallWidth) {
+                var red = 0
+                var green = 0
+                var blue = 0
+                for (k in -2..2) {
+                    val sampleY = (y + k).coerceIn(0, smallHeight - 1)
+                    val pixel = horizontalPixels[sampleY * smallWidth + x]
+                    val weight = kernel[k + 2]
+                    red += android.graphics.Color.red(pixel) * weight
+                    green += android.graphics.Color.green(pixel) * weight
+                    blue += android.graphics.Color.blue(pixel) * weight
+                }
+                tinyPixels[y * smallWidth + x] = android.graphics.Color.rgb(red / 16, green / 16, blue / 16)
+            }
+        }
         val output = source.copy(Bitmap.Config.ARGB_8888, true)
             ?: throw IllegalStateException("Unable to allocate background blur output bitmap")
         val originalRow = IntArray(width)
