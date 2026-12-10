@@ -1620,7 +1620,7 @@ private fun drawGlassesOverlay(output: Bitmap, faces: List<Face>, settings: List
         val frame = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = frameColor
             this.style = android.graphics.Paint.Style.STROKE
-            strokeWidth = strokeWidth
+            this.strokeWidth = strokeWidth
             strokeCap = android.graphics.Paint.Cap.ROUND
             strokeJoin = android.graphics.Paint.Join.ROUND
         }
@@ -1670,7 +1670,7 @@ private fun drawGlassesOverlay(output: Bitmap, faces: List<Face>, settings: List
 
         val leftOuter = leftEye.maxByOrNull { kotlin.math.abs(it.x - leftCenter.x) }
         val rightOuter = rightEye.maxByOrNull { kotlin.math.abs(it.x - rightCenter.x) }
-        val templePaint = android.graphics.Paint(frame).apply { strokeWidth = strokeWidth * 0.78f }
+        val templePaint = android.graphics.Paint(frame).apply { this.strokeWidth = strokeWidth * 0.78f }
         leftOuter?.let { canvas.drawLine(it.x, it.y, bounds.left.toFloat(), it.y - scale * 0.025f, templePaint) }
         rightOuter?.let { canvas.drawLine(it.x, it.y, bounds.right.toFloat(), it.y - scale * 0.025f, templePaint) }
     }
