@@ -13,8 +13,8 @@ android {
         minSdk = 26
         targetSdk = 35
         ndk { abiFilters += "arm64-v8a" }
-        versionCode = 33
-        versionName = "0.9.21"
+        versionCode = 34
+        versionName = "0.9.22"
     }
 
     buildFeatures { compose = true }
