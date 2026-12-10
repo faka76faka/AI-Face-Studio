@@ -582,6 +582,8 @@ private fun FaceStudioApp() {
                                 var strokeBase: Bitmap? = null
                                 var previewBase: Bitmap? = null
                                 var previewFactor = 1f
+                                var previewJob: kotlinx.coroutines.Job? = null
+                                var previewSequence = 0L
                                 detectDragGestures(
                                     onDragStart = { point ->
                                         path.clear()
@@ -611,18 +613,34 @@ private fun FaceStudioApp() {
                                             if (previewPoints.isNotEmpty()) {
                                                 val displayScale = minOf((previewSize.width - 14f) / photo.width, (previewSize.height - 14f) / photo.height).coerceAtLeast(0.001f)
                                                 val radius = (brushSize / displayScale * previewFactor).coerceIn(3f, base.width * 0.22f)
-                                                livePreview = when {
-                                                    tab == EditorTab.RETOUCH || (tab == EditorTab.HAIR && selectedHairTool == HairTool.FLYAWAYS) ->
-                                                        healStroke(base, previewPoints, radius.coerceAtMost(24f / displayScale * previewFactor))
-                                                    else -> {
-                                                        if (tab == EditorTab.HAIR) liquifyStroke(base, previewPoints, radius * 2.4f, brushStrength, hairProtectionMask, hairMask?.width ?: 0, hairMask?.height ?: 0)
-                                                        else liquifyStroke(base, previewPoints, radius * 2.4f, brushStrength, faceShapeMask, 256, 256)
+                                                val activeTab = tab
+                                                val activeHairTool = selectedHairTool
+                                                val activeStrength = brushStrength
+                                                val activeHairMask = hairMask
+                                                val activeHairProtection = hairProtectionMask
+                                                val activeFaceMask = faceShapeMask
+                                                val request = ++previewSequence
+                                                previewJob?.cancel()
+                                                previewJob = scope.launch {
+                                                    val result = withContext(Dispatchers.Default) {
+                                                        when {
+                                                            activeTab == EditorTab.RETOUCH || (activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS) ->
+                                                                healStroke(base, previewPoints, radius.coerceAtMost(24f / displayScale * previewFactor))
+                                                            activeTab == EditorTab.HAIR ->
+                                                                liquifyStroke(base, previewPoints, radius * 2.4f, activeStrength, activeHairProtection, activeHairMask?.width ?: 0, activeHairMask?.height ?: 0)
+                                                            else ->
+                                                                liquifyStroke(base, previewPoints, radius * 2.4f, activeStrength, activeFaceMask, 256, 256)
+                                                        }
                                                     }
+                                                    if (request == previewSequence) livePreview = result
                                                 }
+                                            }
                                             }
                                         }
                                     },
                                     onDragEnd = {
+                                        previewJob?.cancel()
+                                        previewSequence++
                                         val photo = original
                                         val base = strokeBase
                                         val points = if (photo != null) path.mapNotNull { mapPreviewPoint(it, previewSize, photo) } else emptyList()
@@ -671,6 +689,8 @@ private fun FaceStudioApp() {
                                         }
                                     },
                                     onDragCancel = {
+                                        previewJob?.cancel()
+                                        previewSequence++
                                         livePreview = null
                                         previewBase = null
                                         strokeBase = null
