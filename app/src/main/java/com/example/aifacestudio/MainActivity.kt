@@ -610,7 +610,7 @@ private fun FaceStudioApp() {
                     Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp, bottom = 10.dp)
                         .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
                         .onSizeChanged { previewSize = it }
-                        .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, hairMask, hairProtectionMask, portraitMask, faceShapeMask, brushBusy) {
+                        .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, hairMask, hairProtectionMask, portraitMask, faceShapeMask, brushBusy, ageBusy) {
                             if (!brushBusy && !ageBusy && (tab == EditorTab.RETOUCH || (tab == EditorTab.SHAPE && portraitMask != null && faceShapeMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS)))) {
                                 val path = mutableListOf<Offset>()
                                 var strokeBase: Bitmap? = null
@@ -1224,7 +1224,7 @@ private fun FaceStudioApp() {
                             showOriginal = false
                         },
                         Modifier.weight(1f),
-                        enabled = original != null && !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy && !ageBusy
+                        enabled = original != null && !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy
                     ) { Text("Отменить всё") }
                     OutlinedButton(onClick = { picker.launch("image/*") }, Modifier.weight(1f), enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { Text("Открыть фото") }
                     Button(
