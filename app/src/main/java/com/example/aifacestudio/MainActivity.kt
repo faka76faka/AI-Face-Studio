@@ -1092,10 +1092,17 @@ private fun FaceStudioApp() {
                                                     val base: Bitmap = photo!!
                                                     val result = withContext(Dispatchers.Default) {
                                                         var edited = base
-                                                        faces.forEach { face ->
-                                                            edited = processor.apply(edited, face, inputSourceAge, inputTargetAge, inputStrength)
+                                                        try {
+                                                            faces.forEach { face ->
+                                                                val next = processor.apply(edited, face, inputSourceAge, inputTargetAge, inputStrength)
+                                                                if (edited !== base && edited !== next) edited.recycle()
+                                                                edited = next
+                                                            }
+                                                            edited
+                                                        } catch (error: Exception) {
+                                                            if (edited !== base && !edited.isRecycled) edited.recycle()
+                                                            throw error
                                                         }
-                                                        edited
                                                     }
                                                     undoStack = (undoStack + listOf(base.copy(Bitmap.Config.ARGB_8888, true))).takeLast(12)
                                                     redoStack = emptyList()
