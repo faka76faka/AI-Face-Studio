@@ -1049,6 +1049,9 @@ private fun FaceStudioApp() {
                                         val processor = ageProcessor
                                         val photo = manualEdits ?: original
                                         val faces = if (selectedFaceIndex in detectedFaces.indices) listOf(detectedFaces[selectedFaceIndex]) else detectedFaces
+                                        val inputSourceAge = sourceAge.toInt()
+                                        val inputTargetAge = targetAge.toInt()
+                                        val inputStrength = ageStrength
                                         if (processor != null && photo != null && faces.isNotEmpty() && !ageBusy) {
                                             ageBusy = true
                                             scope.launch {
@@ -1057,7 +1060,7 @@ private fun FaceStudioApp() {
                                                     val result = withContext(Dispatchers.Default) {
                                                         var edited = base
                                                         faces.forEach { face ->
-                                                            edited = processor.apply(edited, face, sourceAge.toInt(), targetAge.toInt(), ageStrength)
+                                                            edited = processor.apply(edited, face, inputSourceAge, inputTargetAge, inputStrength)
                                                         }
                                                         edited
                                                     }
