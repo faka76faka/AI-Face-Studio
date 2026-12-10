@@ -7,6 +7,9 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
+private const val MAX_LIQUIFY_CENTERS = 2048
+private const val MAX_LIQUIFY_REGION_PIXELS = 2_500_000L
+
 /** Feathered local clone/heal brush for small skin imperfections. */
 internal fun healAt(source: Bitmap, x: Float, y: Float, radius: Float): Bitmap {
     val w = source.width
@@ -156,8 +159,13 @@ internal fun liquifyStroke(
         val shiftScale = if (shiftLength > maxShift && shiftLength > 0f) maxShift / shiftLength else 1f
         val shift = Offset(dx * amount * shiftScale, dy * amount * shiftScale)
         for (step in 0..steps) {
+            // Adjacent segments share an endpoint; keep it only once.
+            if (i > 1 && step == 0) continue
             val t = step.toFloat() / steps
             centers.add(Offset(from.x + dx * t, from.y + dy * t) to shift)
+            if (centers.size > MAX_LIQUIFY_CENTERS) {
+                throw IllegalArgumentException("Слишком длинный мазок. Разделите деформацию на несколько коротких движений.")
+            }
         }
     }
     if (centers.isEmpty()) return source
@@ -170,7 +178,14 @@ internal fun liquifyStroke(
 
     val regionWidth = right - left + 1
     val regionHeight = bottom - top + 1
-    val regionSize = regionWidth * regionHeight
+    // Three FloatArrays are used for the accumulated displacement field.
+    // Bound their combined footprint so a long diagonal stroke on a large
+    // photo cannot request hundreds of megabytes and kill the editor process.
+    val regionArea = regionWidth.toLong() * regionHeight.toLong()
+    if (regionArea > MAX_LIQUIFY_REGION_PIXELS) {
+        throw IllegalArgumentException("Область мазка слишком большая. Уменьшите кисть или разделите движение на несколько коротких мазков.")
+    }
+    val regionSize = regionArea.toInt()
     val sumShiftX = FloatArray(regionSize)
     val sumShiftY = FloatArray(regionSize)
     val sumWeight = FloatArray(regionSize)
