@@ -164,3 +164,11 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Added a checked 64-bit bounding-region calculation and a 2.5-million-pixel cap before allocating the three displacement-field arrays.
 - Oversized strokes now fail with a readable Russian message instead of risking an integer overflow or a large avoidable allocation/OOM crash. The user can split a long deformation into shorter strokes.
 - This is a defensive memory bound, not a GPU optimization; preview responsiveness and full-resolution quality still need target-device testing.
+
+
+## Retouch and restore stroke bounds
+
+- Added a 4,096-sample ceiling to healing and erase/restore paths, matching the same defensive approach as liquify.
+- Added a checked 64-bit area cap before allocating the restore mask and pixel buffers.
+- Excessively long or broad strokes now return a localized error through the existing brush error handler rather than allocating unbounded path/region buffers.
+- The limits are safeguards, not a substitute for measuring actual memory use on the target tablet.
