@@ -1316,7 +1316,7 @@ private fun FaceStudioApp() {
                             }
                         },
                         Modifier.weight(1f),
-                        enabled = original != null && !busy && !brushBusy && !segmentationBusy && !hairBusy
+                        enabled = original != null && !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy
                     ) { Text("Сохранить") }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -1824,7 +1824,7 @@ private fun drawGlassesOverlay(output: Bitmap, faces: List<Face>, settings: List
 private fun FaceSelector(bitmap: Bitmap?, faces: List<Face>, selectedIndex: Int, onSelect: (Int) -> Unit) {
     if (faces.isEmpty()) return
     Column(Modifier.fillMaxWidth()) {
-        Text("КОГО РЕДАКТИРУЕМ", color = Color.LightGray, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        Text("КОГО РЕДАКТИРУЕМ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = selectedIndex == -1, onClick = { onSelect(-1) }, label = { Text("Все лица") })
