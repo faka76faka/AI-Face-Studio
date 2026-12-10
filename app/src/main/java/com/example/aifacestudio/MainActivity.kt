@@ -582,17 +582,25 @@ private fun FaceStudioApp() {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
             busy = true
-            val decodedPhoto = withContext(Dispatchers.IO) {
-                decodePhotoForEditing(context, uri)
+            try {
+                val decodedPhoto = withContext(Dispatchers.IO) {
+                    decodePhotoForEditing(context, uri)
+                }
+                if (decodedPhoto == null) {
+                    Toast.makeText(context, "Не удалось открыть фото", Toast.LENGTH_SHORT).show()
+                } else {
+                    original = decodedPhoto
+                    selected = Preset.ORIGINAL
+                    brightness = 0f
+                    saturation = 1f
+                    warmth = 0f
+                    showOriginal = false
+                }
+            } catch (error: Exception) {
+                Toast.makeText(context, "Ошибка открытия фото: ${error.localizedMessage ?: "неизвестно"}", Toast.LENGTH_LONG).show()
+            } finally {
+                busy = false
             }
-            original = decodedPhoto
-            selected = Preset.ORIGINAL
-            brightness = 0f
-            saturation = 1f
-            warmth = 0f
-            showOriginal = false
-            busy = false
-            if (original == null) Toast.makeText(context, "Не удалось открыть фото", Toast.LENGTH_SHORT).show()
         }
     }
 
