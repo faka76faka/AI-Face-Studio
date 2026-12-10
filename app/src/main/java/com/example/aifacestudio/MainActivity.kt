@@ -891,27 +891,34 @@ private fun FaceStudioApp() {
                     }
                     EditorTab.SKIN -> {
                         FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
-                        if (detectedFaces.isEmpty()) Text("Лицо пока не найдено. Выбери фотографию, где лица хорошо видны.", color = Color(0xFF687386))
-                        AdjustmentSlider("Сглаживание кожи", activeSettings.smoothing, 0f..1f) { value ->
-                            updateFaceSetting { settings -> settings.copy(smoothing = value.coerceIn(0f, 1f)) }
+                        if (detectedFaces.isEmpty()) {
+                            Text("Сначала выбери фотографию, на которой хорошо видно лицо. После распознавания станут доступны настройки кожи.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            AdjustmentSlider("Сглаживание кожи", activeSettings.smoothing, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(smoothing = value.coerceIn(0f, 1f)) }
+                            }
+                            AdjustmentSlider("Осветлить область под глазами", activeSettings.underEyeBrightening, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(underEyeBrightening = value.coerceIn(0f, 1f)) }
+                            }
+                            Text(if (selectedFaceIndex == -1) "Настройка применяется ко всем найденным лицам." else "Настройка применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         }
-                        AdjustmentSlider("Осветлить область под глазами", activeSettings.underEyeBrightening, 0f..1f) { value ->
-                            updateFaceSetting { settings -> settings.copy(underEyeBrightening = value.coerceIn(0f, 1f)) }
-                        }
-                        Text(if (selectedFaceIndex == -1) "Настройка применяется ко всем найденным лицам." else "Настройка применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                     }
                     EditorTab.MAKEUP -> {
                         FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
-                        AdjustmentSlider("Румяна", activeSettings.blush, 0f..1f) { value ->
-                            updateFaceSetting { settings -> settings.copy(blush = value.coerceIn(0f, 1f)) }
+                        if (detectedFaces.isEmpty()) {
+                            Text("Сначала выбери фотографию, на которой хорошо видно лицо. Макияж появится после распознавания.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            AdjustmentSlider("Румяна", activeSettings.blush, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(blush = value.coerceIn(0f, 1f)) }
+                            }
+                            AdjustmentSlider("Помада", activeSettings.lipstick, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(lipstick = value.coerceIn(0f, 1f)) }
+                            }
+                            AdjustmentSlider("Осветление глаз", activeSettings.eyeBrightening, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(eyeBrightening = value.coerceIn(0f, 1f)) }
+                            }
+                            Text(if (selectedFaceIndex == -1) "Макияж применяется ко всем лицам." else "Макияж применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         }
-                        AdjustmentSlider("Помада", activeSettings.lipstick, 0f..1f) { value ->
-                            updateFaceSetting { settings -> settings.copy(lipstick = value.coerceIn(0f, 1f)) }
-                        }
-                        AdjustmentSlider("Осветление глаз", activeSettings.eyeBrightening, 0f..1f) { value ->
-                            updateFaceSetting { settings -> settings.copy(eyeBrightening = value.coerceIn(0f, 1f)) }
-                        }
-                        Text(if (selectedFaceIndex == -1) "Макияж применяется ко всем лицам." else "Макияж применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                     }
                     EditorTab.SMILES -> {
                         FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
