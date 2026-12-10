@@ -253,7 +253,7 @@ private enum class EditorTab(val title: String, val icon: String) {
     LOOKS("Впечатление", "✨"), FILTERS("Фильтры", "🎨"), HAIR("Причёски", "💇"),
     HAIR_COLOR("Цвет волос", "🎨"), RETOUCH("Ретушь", "🩹"), LIGHT("Свет", "☀️"), COLOR("Цвет", "🌈"),
     SKIN("Кожа", "🫧"), MAKEUP("Макияж", "💄"), SMILES("Улыбка", "😊"), FACE("Лицо", "🙂"), AI("Фон и AI", "✦"),
-    SHAPE("Размеры", "〰️"), GLASSES("Очки", "👓")
+    SHAPE("Размеры", "〰️"), GLASSES("Очки", "👓"), AGE("Возраст", "⌛")
 }
 
 @Composable
@@ -303,6 +303,12 @@ private fun FaceStudioApp() {
     val hairProtectionMask = remember(hairMask) { hairMask?.categories?.map { if (it.toInt() == 0) 0f else 1f }?.toFloatArray() }
     val faceShapeMask = remember(original, detectedFaces, selectedFaceIndex) { createFaceShapeMask(original, detectedFaces, selectedFaceIndex) }
     var portraitDetail by remember { mutableFloatStateOf(0f) }
+    var ageProcessor by remember { mutableStateOf<FaceAgeProcessor?>(null) }
+    var ageModelLoading by remember { mutableStateOf(false) }
+    var ageBusy by remember { mutableStateOf(false) }
+    var sourceAge by remember { mutableFloatStateOf(30f) }
+    var targetAge by remember { mutableFloatStateOf(65f) }
+    var ageStrength by remember { mutableFloatStateOf(1f) }
     var manualEdits by remember { mutableStateOf<Bitmap?>(null) }
     var livePreview by remember { mutableStateOf<Bitmap?>(null) }
     var brushBusy by remember { mutableStateOf(false) }
@@ -334,6 +340,22 @@ private fun FaceStudioApp() {
         }
     }
     DisposableEffect(hairSegmenter) { onDispose { hairSegmenter?.close() } }
+    LaunchedEffect(tab, context) {
+        if (tab == EditorTab.AGE && ageProcessor == null && !ageModelLoading) {
+            ageModelLoading = true
+            try {
+                ageProcessor = withContext(Dispatchers.IO) { FaceAgeProcessor(context) }
+            } catch (error: Exception) {
+                Toast.makeText(context, "Не удалось подготовить модель возраста: ${error.localizedMessage ?: "ошибка"}", Toast.LENGTH_LONG).show()
+            } finally {
+                ageModelLoading = false
+            }
+        }
+    }
+    DisposableEffect(ageProcessor) {
+        val processor = ageProcessor
+        onDispose { processor?.close() }
+    }
     val segmenter = remember { Segmentation.getClient(SelfieSegmenterOptions.Builder().setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE).build()) }
     DisposableEffect(segmenter) { onDispose { segmenter.close() } }
     fun startPortraitSegmentation(photo: Bitmap) {
@@ -589,7 +611,7 @@ private fun FaceStudioApp() {
                         .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
                         .onSizeChanged { previewSize = it }
                         .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, hairMask, hairProtectionMask, portraitMask, faceShapeMask, brushBusy) {
-                            if (!brushBusy && (tab == EditorTab.RETOUCH || (tab == EditorTab.SHAPE && portraitMask != null && faceShapeMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS)))) {
+                            if (!brushBusy && !ageBusy && (tab == EditorTab.RETOUCH || (tab == EditorTab.SHAPE && portraitMask != null && faceShapeMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS)))) {
                                 val path = mutableListOf<Offset>()
                                 var strokeBase: Bitmap? = null
                                 var previewBase: Bitmap? = null
@@ -1006,6 +1028,60 @@ private fun FaceStudioApp() {
                             TextButton(onClick = { updateFaceSetting { it.copy(glassesStyle = -1) } }) { Text("Снять очки") }
                         }
                     }
+                    EditorTab.AGE -> {
+                        FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
+                        if (detectedFaces.isEmpty()) {
+                            Text("Для изменения возраста нужно распознанное лицо на фото.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            AdjustmentSlider("Возраст на фото: ${sourceAge.toInt()} лет", sourceAge, 5f..90f) { sourceAge = it }
+                            AdjustmentSlider("Новый возраст: ${targetAge.toInt()} лет", targetAge, 5f..90f) { targetAge = it }
+                            AdjustmentSlider("Сила эффекта", ageStrength, 0.25f..1.5f) { ageStrength = it }
+                            if (ageModelLoading) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    Text("Подготавливаем встроенную модель возраста…", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                }
+                            } else if (ageProcessor == null) {
+                                Text("Модель FRAN уже встроена в APK. При первом открытии раздела она копируется в хранилище приложения.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                Button(
+                                    onClick = {
+                                        val processor = ageProcessor
+                                        val photo = manualEdits ?: original
+                                        val faces = if (selectedFaceIndex in detectedFaces.indices) listOf(detectedFaces[selectedFaceIndex]) else detectedFaces
+                                        if (processor != null && photo != null && faces.isNotEmpty() && !ageBusy) {
+                                            ageBusy = true
+                                            scope.launch {
+                                                try {
+                                                    val base = photo
+                                                    val result = withContext(Dispatchers.Default) {
+                                                        var edited = base
+                                                        faces.forEach { face ->
+                                                            edited = processor.apply(edited, face, sourceAge.toInt(), targetAge.toInt(), ageStrength)
+                                                        }
+                                                        edited
+                                                    }
+                                                    undoStack = (undoStack + listOf(base.copy(Bitmap.Config.ARGB_8888, true))).takeLast(12)
+                                                    redoStack = emptyList()
+                                                    manualEdits = result
+                                                } catch (error: Exception) {
+                                                    Toast.makeText(context, "Не удалось изменить возраст: ${error.localizedMessage ?: "ошибка модели"}", Toast.LENGTH_LONG).show()
+                                                } finally {
+                                                    ageBusy = false
+                                                }
+                                            }
+                                        }
+                                    },
+                                    enabled = ageProcessor != null && !ageBusy && !busy && sourceAge.toInt() != targetAge.toInt(),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    if (ageBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    else Text("Применить изменение возраста")
+                                }
+                                Text("Обработка выполняется на устройстве. Один выбранный человек или все найденные лица.", color = Color(0xFF39835C), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
                     EditorTab.SHAPE -> {
                         Text("КОРРЕКЦИЯ ФОРМЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
@@ -1073,7 +1149,7 @@ private fun FaceStudioApp() {
                     OutlinedButton(
                         onClick = { effectSnapshot?.let { restoreEditorSnapshot(it) } },
                         modifier = Modifier.weight(1f),
-                        enabled = original != null && effectSnapshot != null && !busy && !brushBusy && !segmentationBusy && !hairBusy
+                        enabled = original != null && effectSnapshot != null && !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy
                     ) { Text("Отменить эффект") }
                     Button(
                         onClick = {
@@ -1084,7 +1160,7 @@ private fun FaceStudioApp() {
                             effectSnapshot = captureEditorSnapshot()
                         },
                         modifier = Modifier.weight(1f),
-                        enabled = original != null && hasUnappliedChanges && !busy && !brushBusy && !segmentationBusy && !hairBusy
+                        enabled = original != null && hasUnappliedChanges && !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy
                     ) { Text("Применить") }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1103,7 +1179,7 @@ private fun FaceStudioApp() {
                             }
                         },
                         modifier = Modifier.weight(1f),
-                        enabled = (hasUnappliedChanges || appliedUndo.isNotEmpty()) && !busy && !brushBusy && !segmentationBusy && !hairBusy
+                        enabled = (hasUnappliedChanges || appliedUndo.isNotEmpty()) && !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy
                     ) { Text(if (hasUnappliedChanges) "↶ Отменить правки" else "↶ История") }
                     OutlinedButton(
                         onClick = {
@@ -1116,7 +1192,7 @@ private fun FaceStudioApp() {
                             }
                         },
                         modifier = Modifier.weight(1f),
-                        enabled = !hasUnappliedChanges && appliedRedo.isNotEmpty() && !busy && !brushBusy && !segmentationBusy && !hairBusy
+                        enabled = !hasUnappliedChanges && appliedRedo.isNotEmpty() && !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy
                     ) { Text("↷ Повторить") }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -1148,9 +1224,9 @@ private fun FaceStudioApp() {
                             showOriginal = false
                         },
                         Modifier.weight(1f),
-                        enabled = original != null && !busy && !brushBusy && !segmentationBusy && !hairBusy
+                        enabled = original != null && !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy && !ageBusy
                     ) { Text("Отменить всё") }
-                    OutlinedButton(onClick = { picker.launch("image/*") }, Modifier.weight(1f), enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy) { Text("Открыть фото") }
+                    OutlinedButton(onClick = { picker.launch("image/*") }, Modifier.weight(1f), enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { Text("Открыть фото") }
                     Button(
                         onClick = {
                             val photo = original
