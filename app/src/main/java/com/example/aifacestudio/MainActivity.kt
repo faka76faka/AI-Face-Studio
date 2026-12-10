@@ -253,7 +253,7 @@ private fun mapPreviewPoint(point: Offset, size: IntSize, bitmap: Bitmap): Offse
 }
 
 private enum class EditorTab(val title: String, val icon: String) {
-    LOOKS("Впечатление", "✨"), FILTERS("Фильтры", "🎨"), HAIR("Причёски", "💇"),
+    LOOKS("Впечатление", "✨"), FILTERS("Фильтры", "🎨"), HAIR("Укладка", "💇"),
     HAIR_COLOR("Цвет волос", "🎨"), RETOUCH("Ретушь", "🩹"), LIGHT("Свет", "☀️"), COLOR("Цвет", "🌈"),
     SKIN("Кожа", "🫧"), MAKEUP("Макияж", "💄"), SMILES("Улыбка", "😊"), FACE("Лицо", "🙂"), AI("Фон и AI", "✦"),
     SHAPE("Размеры", "〰️"), GLASSES("Очки", "👓"), AGE("Возраст", "⌛")
