@@ -159,7 +159,10 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
                     val red = Color.red(original) / 255f + accumulated[i] / weight * amount * mask
                     val green = Color.green(original) / 255f + accumulated[INPUT_PIXELS + i] / weight * amount * mask
                     val blue = Color.blue(original) / 255f + accumulated[2 * INPUT_PIXELS + i] / weight * amount * mask
-                    editedPixels[i] = Color.rgb(
+                    // Keep the feathered face mask in alpha so pixels outside
+                    // the edited region remain byte-for-byte from the source photo.
+                    editedPixels[i] = Color.argb(
+                        (mask * 255f).toInt().coerceIn(0, 255),
                         (red * 255f).takeIf { it.isFinite() }?.toInt()?.coerceIn(0, 255) ?: Color.red(original),
                         (green * 255f).takeIf { it.isFinite() }?.toInt()?.coerceIn(0, 255) ?: Color.green(original),
                         (blue * 255f).takeIf { it.isFinite() }?.toInt()?.coerceIn(0, 255) ?: Color.blue(original)
