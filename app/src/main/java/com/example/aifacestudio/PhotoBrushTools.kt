@@ -168,6 +168,39 @@ internal fun liquifyStroke(
     val bottom = min(h - 1, centers.maxOf { it.first.y.toInt() } + r.toInt())
     if (left > right || top > bottom) return source
 
+    val regionWidth = right - left + 1
+    val regionHeight = bottom - top + 1
+    val regionSize = regionWidth * regionHeight
+    val sumShiftX = FloatArray(regionSize)
+    val sumShiftY = FloatArray(regionSize)
+    val sumWeight = FloatArray(regionSize)
+    val radiusInt = kotlin.math.ceil(r.toDouble()).toInt()
+
+    // Rasterize the local displacement field brush-by-brush. This avoids testing every
+    // path sample against every pixel in a potentially large rectangular stroke region.
+    for ((center, shift) in centers) {
+        val cx = center.x.toInt().coerceIn(0, w - 1)
+        val cy = center.y.toInt().coerceIn(0, h - 1)
+        val brushLeft = max(left, cx - radiusInt)
+        val brushRight = min(right, cx + radiusInt)
+        val brushTop = max(top, cy - radiusInt)
+        val brushBottom = min(bottom, cy + radiusInt)
+        for (py in brushTop..brushBottom) {
+            val dy = py - center.y
+            for (px in brushLeft..brushRight) {
+                val dx = px - center.x
+                val distance = kotlin.math.sqrt(dx * dx + dy * dy)
+                if (distance >= r) continue
+                val falloff = 1f - distance / r
+                val weight = falloff * falloff
+                val index = (py - top) * regionWidth + (px - left)
+                sumShiftX[index] += shift.x * weight
+                sumShiftY[index] += shift.y * weight
+                sumWeight[index] += weight
+            }
+        }
+    }
+
     val maxShiftX = centers.maxOf { kotlin.math.abs(it.second.x) }
     val maxShiftY = centers.maxOf { kotlin.math.abs(it.second.y) }
     val padX = kotlin.math.ceil(maxShiftX.toDouble()).toInt() + 2
@@ -183,34 +216,21 @@ internal fun liquifyStroke(
 
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate liquify output bitmap")
-    val rowWidth = right - left + 1
-    val outputRow = IntArray(rowWidth)
+    val outputRow = IntArray(regionWidth)
     for (py in top..bottom) {
-        source.getPixels(outputRow, 0, rowWidth, left, py, rowWidth, 1)
+        source.getPixels(outputRow, 0, regionWidth, left, py, regionWidth, 1)
         for (px in left..right) {
             if (protectionMask != null && maskWidth > 0 && maskHeight > 0) {
                 val mx = (px.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
                 val my = (py.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
                 if (protectionMask[my * maskWidth + mx] < 0.30f) continue
             }
-
-            var sumX = 0f
-            var sumY = 0f
-            var total = 0f
-            for ((center, shift) in centers) {
-                val dx = px - center.x
-                val dy = py - center.y
-                val distanceSquared = dx * dx + dy * dy
-                if (distanceSquared >= r * r) continue
-                val weight = 1f - kotlin.math.sqrt(distanceSquared) / r
-                val influence = weight * weight
-                sumX += shift.x * influence
-                sumY += shift.y * influence
-                total += influence
-            }
+            val index = (py - top) * regionWidth + (px - left)
+            val total = sumWeight[index]
             if (total <= 0f) continue
-            val shiftX = (sumX / total) * (total.coerceAtMost(1f))
-            val shiftY = (sumY / total) * (total.coerceAtMost(1f))
+            val influence = total.coerceAtMost(1f)
+            val shiftX = (sumShiftX[index] / total) * influence
+            val shiftY = (sumShiftY[index] / total) * influence
             val sampleX = (px - shiftX).coerceIn(0f, (w - 1).toFloat())
             val sampleY = (py - shiftY).coerceIn(0f, (h - 1).toFloat())
             val localX = (sampleX - patchLeft).coerceIn(0f, (patchWidth - 1).toFloat())
@@ -232,7 +252,7 @@ internal fun liquifyStroke(
             }
             outputRow[px - left] = Color.argb(255, channel { Color.red(it) }, channel { Color.green(it) }, channel { Color.blue(it) })
         }
-        output.setPixels(outputRow, 0, rowWidth, left, py, rowWidth, 1)
+        output.setPixels(outputRow, 0, regionWidth, left, py, regionWidth, 1)
     }
     return output
 }
