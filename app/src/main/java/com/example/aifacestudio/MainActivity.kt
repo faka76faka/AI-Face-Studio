@@ -1278,17 +1278,43 @@ private fun applyFaceEffects(
                 if (nx * nx + ny * ny > 1f) continue
                 val nearEye = eyePoints.any { (x - it.x) * (x - it.x) + (y - it.y) * (y - it.y) < eyeRadius2 }
                 if (mouthPoints.any { (x - it.x) * (x - it.x) + (y - it.y) * (y - it.y) < mouthRadius2 }) continue
-                var ar = 0; var ag = 0; var ab = 0
-                for (dy in -1..1) for (dx in -1..1) {
-                    val color = pixels[(y + dy) * width + x + dx]
-                    ar += android.graphics.Color.red(color)
-                    ag += android.graphics.Color.green(color)
-                    ab += android.graphics.Color.blue(color)
-                }
                 val original = pixels[y * width + x]
-                var r = android.graphics.Color.red(original) * (1f - smoothAmount) + (ar / 9) * smoothAmount
-                var g = android.graphics.Color.green(original) * (1f - smoothAmount) + (ag / 9) * smoothAmount
-                var b = android.graphics.Color.blue(original) * (1f - smoothAmount) + (ab / 9) * smoothAmount
+                val originalR = android.graphics.Color.red(original).toFloat()
+                val originalG = android.graphics.Color.green(original).toFloat()
+                val originalB = android.graphics.Color.blue(original).toFloat()
+                var r = originalR
+                var g = originalG
+                var b = originalB
+
+                // Keep eyes and brows crisp: skin smoothing must not wash out facial details.
+                if (smoothAmount > 0f && !nearEye) {
+                    var sumR = 0f; var sumG = 0f; var sumB = 0f; var totalWeight = 0f
+                    for (dy in -1..1) for (dx in -1..1) {
+                        val neighbor = pixels[(y + dy) * width + x + dx]
+                        val nr = android.graphics.Color.red(neighbor).toFloat()
+                        val ng = android.graphics.Color.green(neighbor).toFloat()
+                        val nb = android.graphics.Color.blue(neighbor).toFloat()
+                        val dr = nr - originalR
+                        val dg = ng - originalG
+                        val db = nb - originalB
+                        val colorDistance = dr * dr + dg * dg + db * db
+                        val spatialWeight = if (dx == 0 && dy == 0) 4f else if (dx == 0 || dy == 0) 2f else 1f
+                        val edgeWeight = 1f / (1f + colorDistance / 1800f)
+                        val weight = spatialWeight * edgeWeight
+                        sumR += nr * weight
+                        sumG += ng * weight
+                        sumB += nb * weight
+                        totalWeight += weight
+                    }
+                    if (totalWeight > 0f) {
+                        val blurR = sumR / totalWeight
+                        val blurG = sumG / totalWeight
+                        val blurB = sumB / totalWeight
+                        r = originalR + (blurR - originalR) * smoothAmount
+                        g = originalG + (blurG - originalG) * smoothAmount
+                        b = originalB + (blurB - originalB) * smoothAmount
+                    }
+                }
                 if (nearEye && eyeAmount > 0f) {
                     r += (255f - r) * eyeAmount
                     g += (255f - g) * eyeAmount
@@ -1464,46 +1490,6 @@ private fun applyFaceEffects(
             }
         }
         output.setPixels(result, 0, width, 0, 0, width, height)
-    }
-    if (settings.none { it.blush > 0f || it.lipstick > 0f }) return output
-    val canvas = AndroidCanvas(output)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    faces.forEachIndexed { index, face ->
-        val effect = settings.getOrNull(index) ?: FaceEffectSettings()
-        val bounds = face.boundingBox
-        if (effect.blush > 0f) {
-            listOf(FaceContour.LEFT_CHEEK, FaceContour.RIGHT_CHEEK).forEach { type ->
-                val points = face.getContour(type)?.points.orEmpty()
-                if (points.isNotEmpty()) {
-                    val x = points.map { it.x }.average().toFloat()
-                    val y = points.map { it.y }.average().toFloat()
-                    val radius = (bounds.width() * 0.105f).coerceAtLeast(8f)
-                    val alpha = (effect.blush * 85f).toInt().coerceIn(0, 85)
-                    paint.shader = RadialGradient(
-                        x, y, radius,
-                        intArrayOf(android.graphics.Color.argb(alpha, 220, 92, 120), android.graphics.Color.TRANSPARENT),
-                        floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
-                    )
-                    canvas.drawCircle(x, y, radius, paint)
-                    paint.shader = null
-                }
-            }
-        }
-        if (effect.lipstick > 0f) {
-            val upper = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty()
-            val lower = face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
-            if (upper.size > 2 && lower.size > 2) {
-                val path = Path().apply {
-                    moveTo(upper.first().x, upper.first().y)
-                    upper.drop(1).forEach { lineTo(it.x, it.y) }
-                    lower.asReversed().forEach { lineTo(it.x, it.y) }
-                    close()
-                }
-                paint.color = android.graphics.Color.argb((effect.lipstick * 145f).toInt().coerceIn(0, 145), 190, 38, 78)
-                paint.style = Paint.Style.FILL
-                canvas.drawPath(path, paint)
-            }
-        }
     }
     return output
 }
