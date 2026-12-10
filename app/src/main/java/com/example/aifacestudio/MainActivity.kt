@@ -687,7 +687,12 @@ private fun FaceStudioApp() {
                         val renderSource = livePreview ?: manualEdits ?: photo
                         val renderFaces = if (livePreview == null) detectedFaces else emptyList()
                         var rendered by remember { mutableStateOf<Bitmap?>(null) }
+                        var renderedForPhoto by remember { mutableStateOf<Bitmap?>(null) }
                         LaunchedEffect(photo, renderSource, selected, brightness, saturation, warmth, showOriginal, faceSettings, renderFaces, portraitMask, backgroundBlur, hairMask, selectedHairColor, portraitDetail, hairSmoothness, hairShine) {
+                            if (renderedForPhoto !== photo) {
+                                rendered = photo
+                                renderedForPhoto = photo
+                            }
                             if (showOriginal) {
                                 rendered = photo
                             } else {
