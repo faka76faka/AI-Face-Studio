@@ -125,6 +125,118 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
     return output
 }
 
+/** Continuous path-based liquify brush. Each part of the finger path contributes a
+ * local displacement, so the whole stroke is deformed instead of only its first point. */
+internal fun liquifyStroke(
+    source: Bitmap,
+    points: List<Offset>,
+    radius: Float,
+    strength: Float,
+    protectionMask: FloatArray? = null,
+    maskWidth: Int = 0,
+    maskHeight: Int = 0
+): Bitmap {
+    if (points.size < 2) return source
+    val w = source.width
+    val h = source.height
+    val r = radius.coerceIn(8f, 240f)
+    val amount = strength.coerceIn(0.05f, 1f)
+    val spacing = (r * 0.22f).coerceAtLeast(2f)
+    val centers = ArrayList<Pair<Offset, Offset>>()
+
+    for (i in 1 until points.size) {
+        val from = points[i - 1]
+        val to = points[i]
+        val dx = to.x - from.x
+        val dy = to.y - from.y
+        val distance = kotlin.math.hypot(dx, dy)
+        val steps = kotlin.math.ceil(distance / spacing).toInt().coerceAtLeast(1)
+        val shiftLength = kotlin.math.hypot(dx * amount, dy * amount)
+        val maxShift = r * 0.65f
+        val shiftScale = if (shiftLength > maxShift && shiftLength > 0f) maxShift / shiftLength else 1f
+        val shift = Offset(dx * amount * shiftScale, dy * amount * shiftScale)
+        for (step in 0..steps) {
+            val t = step.toFloat() / steps
+            centers.add(Offset(from.x + dx * t, from.y + dy * t) to shift)
+        }
+    }
+    if (centers.isEmpty()) return source
+
+    val left = max(0, centers.minOf { it.first.x.toInt() } - r.toInt())
+    val right = min(w - 1, centers.maxOf { it.first.x.toInt() } + r.toInt())
+    val top = max(0, centers.minOf { it.first.y.toInt() } - r.toInt())
+    val bottom = min(h - 1, centers.maxOf { it.first.y.toInt() } + r.toInt())
+    if (left > right || top > bottom) return source
+
+    val maxShiftX = centers.maxOf { kotlin.math.abs(it.second.x) }
+    val maxShiftY = centers.maxOf { kotlin.math.abs(it.second.y) }
+    val padX = kotlin.math.ceil(maxShiftX.toDouble()).toInt() + 2
+    val padY = kotlin.math.ceil(maxShiftY.toDouble()).toInt() + 2
+    val patchLeft = max(0, left - padX)
+    val patchRight = min(w - 1, right + padX)
+    val patchTop = max(0, top - padY)
+    val patchBottom = min(h - 1, bottom + padY)
+    val patchWidth = patchRight - patchLeft + 1
+    val patchHeight = patchBottom - patchTop + 1
+    val sourcePatch = IntArray(patchWidth * patchHeight)
+    source.getPixels(sourcePatch, 0, patchWidth, patchLeft, patchTop, patchWidth, patchHeight)
+
+    val output = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IllegalStateException("Unable to allocate liquify output bitmap")
+    val rowWidth = right - left + 1
+    val outputRow = IntArray(rowWidth)
+    for (py in top..bottom) {
+        source.getPixels(outputRow, 0, rowWidth, left, py, rowWidth, 1)
+        for (px in left..right) {
+            if (protectionMask != null && maskWidth > 0 && maskHeight > 0) {
+                val mx = (px.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
+                val my = (py.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
+                if (protectionMask[my * maskWidth + mx] < 0.30f) continue
+            }
+
+            var sumX = 0f
+            var sumY = 0f
+            var total = 0f
+            for ((center, shift) in centers) {
+                val dx = px - center.x
+                val dy = py - center.y
+                val distanceSquared = dx * dx + dy * dy
+                if (distanceSquared >= r * r) continue
+                val weight = 1f - kotlin.math.sqrt(distanceSquared) / r
+                val influence = weight * weight
+                sumX += shift.x * influence
+                sumY += shift.y * influence
+                total += influence
+            }
+            if (total <= 0f) continue
+            val shiftX = (sumX / total) * (total.coerceAtMost(1f))
+            val shiftY = (sumY / total) * (total.coerceAtMost(1f))
+            val sampleX = (px - shiftX).coerceIn(0f, (w - 1).toFloat())
+            val sampleY = (py - shiftY).coerceIn(0f, (h - 1).toFloat())
+            val localX = (sampleX - patchLeft).coerceIn(0f, (patchWidth - 1).toFloat())
+            val localY = (sampleY - patchTop).coerceIn(0f, (patchHeight - 1).toFloat())
+            val x0 = localX.toInt()
+            val y0 = localY.toInt()
+            val x1 = min(patchWidth - 1, x0 + 1)
+            val y1 = min(patchHeight - 1, y0 + 1)
+            val fx = localX - x0
+            val fy = localY - y0
+            val c00 = sourcePatch[y0 * patchWidth + x0]
+            val c10 = sourcePatch[y0 * patchWidth + x1]
+            val c01 = sourcePatch[y1 * patchWidth + x0]
+            val c11 = sourcePatch[y1 * patchWidth + x1]
+            fun channel(extract: (Int) -> Int): Int {
+                val a = extract(c00) * (1f - fx) + extract(c10) * fx
+                val b = extract(c01) * (1f - fx) + extract(c11) * fx
+                return (a * (1f - fy) + b * fy).toInt().coerceIn(0, 255)
+            }
+            outputRow[px - left] = Color.argb(255, channel { Color.red(it) }, channel { Color.green(it) }, channel { Color.blue(it) })
+        }
+        output.setPixels(outputRow, 0, rowWidth, left, py, rowWidth, 1)
+    }
+    return output
+}
+
 internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bitmap {
     if (points.isEmpty()) return source
     val w = source.width
