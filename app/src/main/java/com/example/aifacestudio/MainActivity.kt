@@ -1056,7 +1056,7 @@ private fun FaceStudioApp() {
                                             ageBusy = true
                                             scope.launch {
                                                 try {
-                                                    val base = photo
+                                                    val base: Bitmap = photo!!
                                                     val result = withContext(Dispatchers.Default) {
                                                         var edited = base
                                                         faces.forEach { face ->
