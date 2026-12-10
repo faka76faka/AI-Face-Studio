@@ -258,3 +258,10 @@ Performance and peak memory still need measurement on the target Android tablet;
 
 - The Android build job retries the Gradle assemble step up to three times with increasing short delays. This specifically handles transient dependency-repository throttling such as HTTP 429 from Maven Central; persistent compiler or dependency errors still fail the job.
 - The retry does not mask a successful-build requirement: the APK artifact is uploaded only after Gradle exits successfully.
+
+
+## Face-effect peak-memory reduction
+
+- The face-effects pipeline now releases its immutable full-frame source pixel array immediately after the smoothing and eye-brightening pass, before allocating the output bitmap and mouth-warp patches.
+- The mutable result buffer remains the working image for makeup, contour warps, smile, and glasses. The original source bitmap remains untouched.
+- This shortens the lifetime of one additional full-frame `IntArray` on high-resolution photos; it does not eliminate the working result buffer or the output bitmap, and actual peak heap use still needs profiling on the 8 GB tablet.
