@@ -2050,51 +2050,60 @@ private fun applyDetailEnhancement(source: Bitmap, amount: Float): Bitmap {
     if (strength <= 0.001f || source.width < 3 || source.height < 3) return source
     val width = source.width
     val height = source.height
-    val input = IntArray(width * height)
-    source.getPixels(input, 0, width, 0, 0, width, height)
-    val output = input.copyOf()
+    val output = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IllegalStateException("Unable to allocate detail output bitmap")
+    val above = IntArray(width)
+    val current = IntArray(width)
+    val below = IntArray(width)
+    val outputRow = IntArray(width)
     val mix = strength * 0.72f
     for (y in 1 until height - 1) {
+        source.getPixels(above, 0, width, 0, y - 1, width, 1)
+        source.getPixels(current, 0, width, 0, y, width, 1)
+        source.getPixels(below, 0, width, 0, y + 1, width, 1)
+        current.copyInto(outputRow)
         for (x in 1 until width - 1) {
-            val i = y * width + x
-            val center = input[i]
+            val center = current[x]
             val cR = android.graphics.Color.red(center)
             val cG = android.graphics.Color.green(center)
             val cB = android.graphics.Color.blue(center)
             var sumR = 0; var sumG = 0; var sumB = 0
             for (dy in -1..1) for (dx in -1..1) {
-                val p = input[(y + dy) * width + x + dx]
-                sumR += android.graphics.Color.red(p)
-                sumG += android.graphics.Color.green(p)
-                sumB += android.graphics.Color.blue(p)
+                val row = when (dy) { -1 -> above; 0 -> current; else -> below }
+                val pixel = row[x + dx]
+                sumR += android.graphics.Color.red(pixel)
+                sumG += android.graphics.Color.green(pixel)
+                sumB += android.graphics.Color.blue(pixel)
             }
             val blurR = sumR / 9f
             val blurG = sumG / 9f
             val blurB = sumB / 9f
-            val r = (cR + (cR - blurR) * mix).toInt().coerceIn(0, 255)
-            val g = (cG + (cG - blurG) * mix).toInt().coerceIn(0, 255)
-            val b = (cB + (cB - blurB) * mix).toInt().coerceIn(0, 255)
-            output[i] = android.graphics.Color.rgb(r, g, b)
+            outputRow[x] = android.graphics.Color.rgb(
+                (cR + (cR - blurR) * mix).toInt().coerceIn(0, 255),
+                (cG + (cG - blurG) * mix).toInt().coerceIn(0, 255),
+                (cB + (cB - blurB) * mix).toInt().coerceIn(0, 255)
+            )
         }
+        output.setPixels(outputRow, 0, width, 0, y, width, 1)
     }
-    return Bitmap.createBitmap(output, width, height, Bitmap.Config.ARGB_8888)
+    return output
 }
 
 private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int): Bitmap {
     if (mask.width <= 0 || mask.height <= 0 || mask.categories.isEmpty()) return source
     val width = source.width
     val height = source.height
-    val pixels = IntArray(width * height)
-    source.getPixels(pixels, 0, width, 0, 0, width, height)
+    if (width < 3 || height < 3) return source
+    val output = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IllegalStateException("Unable to allocate hair color output bitmap")
     val tintR = android.graphics.Color.red(tint).toFloat()
     val tintG = android.graphics.Color.green(tint).toFloat()
     val tintB = android.graphics.Color.blue(tint).toFloat()
     val tintLuma = (0.299f * tintR + 0.587f * tintG + 0.114f * tintB).coerceAtLeast(1f)
-    val output = pixels.copyOf()
+    val row = IntArray(width)
     for (y in 1 until height - 1) {
-        val my = (y.toFloat() / height * mask.height).toInt().coerceIn(0, mask.height - 1)
+        source.getPixels(row, 0, width, 0, y, width, 1)
         for (x in 1 until width - 1) {
-            val mx = (x.toFloat() / width * mask.width).toInt().coerceIn(0, mask.width - 1)
             var hairVotes = 0
             for (dy in -1..1) for (dx in -1..1) {
                 val sx = ((x + dx).toFloat() / width * mask.width).toInt().coerceIn(0, mask.width - 1)
@@ -2102,21 +2111,22 @@ private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int): Bitmap {
                 if ((mask.categories[sy * mask.width + sx].toInt() and 0xFF) == 1) hairVotes++
             }
             if (hairVotes < 4) continue
-            val index = y * width + x
-            val original = pixels[index]
-            val r = android.graphics.Color.red(original).toFloat()
-            val g = android.graphics.Color.green(original).toFloat()
-            val b = android.graphics.Color.blue(original).toFloat()
-            val luma = 0.299f * r + 0.587f * g + 0.114f * b
+            val original = row[x]
+            val red = android.graphics.Color.red(original).toFloat()
+            val green = android.graphics.Color.green(original).toFloat()
+            val blue = android.graphics.Color.blue(original).toFloat()
+            val luma = 0.299f * red + 0.587f * green + 0.114f * blue
             val scale = (luma / tintLuma).coerceIn(0.35f, 1.8f)
             val alpha = (hairVotes / 9f * 0.72f).coerceIn(0f, 0.72f)
-            val nr = r * (1f - alpha) + (tintR * scale).coerceIn(0f, 255f) * alpha
-            val ng = g * (1f - alpha) + (tintG * scale).coerceIn(0f, 255f) * alpha
-            val nb = b * (1f - alpha) + (tintB * scale).coerceIn(0f, 255f) * alpha
-            output[index] = android.graphics.Color.rgb(nr.toInt().coerceIn(0, 255), ng.toInt().coerceIn(0, 255), nb.toInt().coerceIn(0, 255))
+            row[x] = android.graphics.Color.rgb(
+                (red * (1f - alpha) + (tintR * scale).coerceIn(0f, 255f) * alpha).toInt().coerceIn(0, 255),
+                (green * (1f - alpha) + (tintG * scale).coerceIn(0f, 255f) * alpha).toInt().coerceIn(0, 255),
+                (blue * (1f - alpha) + (tintB * scale).coerceIn(0f, 255f) * alpha).toInt().coerceIn(0, 255)
+            )
         }
+        output.setPixels(row, 0, width, 0, y, width, 1)
     }
-    return Bitmap.createBitmap(output, width, height, Bitmap.Config.ARGB_8888)
+    return output
 }
 
 private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float): Bitmap {
@@ -2127,29 +2137,62 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float)
     val smallWidth = (width / 12).coerceAtLeast(1)
     val smallHeight = (height / 12).coerceAtLeast(1)
     val tiny = Bitmap.createScaledBitmap(source, smallWidth, smallHeight, true)
-    val blurred = Bitmap.createScaledBitmap(tiny, width, height, true)
-    if (tiny !== source && !tiny.isRecycled) tiny.recycle()
-    val originalPixels = IntArray(width * height)
-    val blurredPixels = IntArray(width * height)
-    source.getPixels(originalPixels, 0, width, 0, 0, width, height)
-    blurred.getPixels(blurredPixels, 0, width, 0, 0, width, height)
-    val outputPixels = IntArray(width * height)
-    for (y in 0 until height) {
-        val my = (y.toFloat() / height * mask.height).toInt().coerceIn(0, mask.height - 1)
-        for (x in 0 until width) {
-            val mx = (x.toFloat() / width * mask.width).toInt().coerceIn(0, mask.width - 1)
-            val confidence = mask.confidence[my * mask.width + mx].coerceIn(0f, 1f)
-            val foreground = ((confidence - 0.32f) / 0.36f).coerceIn(0f, 1f)
-            val blurMix = (1f - foreground) * strength
-            val index = y * width + x
-            val a = originalPixels[index]
-            val b = blurredPixels[index]
-            val red = (android.graphics.Color.red(a) * (1f - blurMix) + android.graphics.Color.red(b) * blurMix).toInt()
-            val green = (android.graphics.Color.green(a) * (1f - blurMix) + android.graphics.Color.green(b) * blurMix).toInt()
-            val blue = (android.graphics.Color.blue(a) * (1f - blurMix) + android.graphics.Color.blue(b) * blurMix).toInt()
-            outputPixels[index] = android.graphics.Color.rgb(red.coerceIn(0, 255), green.coerceIn(0, 255), blue.coerceIn(0, 255))
+    try {
+        val tinyPixels = IntArray(smallWidth * smallHeight)
+        tiny.getPixels(tinyPixels, 0, smallWidth, 0, 0, smallWidth, smallHeight)
+        val output = source.copy(Bitmap.Config.ARGB_8888, true)
+            ?: throw IllegalStateException("Unable to allocate background blur output bitmap")
+        val originalRow = IntArray(width)
+        val outputRow = IntArray(width)
+
+        fun sampleTiny(sxValue: Float, syValue: Float): Int {
+            val sx = sxValue.coerceIn(0f, (smallWidth - 1).toFloat())
+            val sy = syValue.coerceIn(0f, (smallHeight - 1).toFloat())
+            val x0 = sx.toInt()
+            val y0 = sy.toInt()
+            val x1 = (x0 + 1).coerceAtMost(smallWidth - 1)
+            val y1 = (y0 + 1).coerceAtMost(smallHeight - 1)
+            val fx = sx - x0
+            val fy = sy - y0
+            val c00 = tinyPixels[y0 * smallWidth + x0]
+            val c10 = tinyPixels[y0 * smallWidth + x1]
+            val c01 = tinyPixels[y1 * smallWidth + x0]
+            val c11 = tinyPixels[y1 * smallWidth + x1]
+            fun channel(get: (Int) -> Int): Int {
+                val top = get(c00) * (1f - fx) + get(c10) * fx
+                val bottom = get(c01) * (1f - fx) + get(c11) * fx
+                return (top * (1f - fy) + bottom * fy).toInt().coerceIn(0, 255)
+            }
+            return android.graphics.Color.rgb(
+                channel { android.graphics.Color.red(it) },
+                channel { android.graphics.Color.green(it) },
+                channel { android.graphics.Color.blue(it) }
+            )
         }
+
+        for (y in 0 until height) {
+            source.getPixels(originalRow, 0, width, 0, y, width, 1)
+            originalRow.copyInto(outputRow)
+            val my = (y.toFloat() / height * mask.height).toInt().coerceIn(0, mask.height - 1)
+            val sy = (y + 0.5f) * smallHeight / height - 0.5f
+            for (x in 0 until width) {
+                val mx = (x.toFloat() / width * mask.width).toInt().coerceIn(0, mask.width - 1)
+                val confidence = mask.confidence[my * mask.width + mx].coerceIn(0f, 1f)
+                val foreground = ((confidence - 0.32f) / 0.36f).coerceIn(0f, 1f)
+                val blurMix = (1f - foreground) * strength
+                if (blurMix <= 0.001f) continue
+                val blurredPixel = sampleTiny((x + 0.5f) * smallWidth / width - 0.5f, sy)
+                val originalPixel = originalRow[x]
+                outputRow[x] = android.graphics.Color.rgb(
+                    (android.graphics.Color.red(originalPixel) * (1f - blurMix) + android.graphics.Color.red(blurredPixel) * blurMix).toInt().coerceIn(0, 255),
+                    (android.graphics.Color.green(originalPixel) * (1f - blurMix) + android.graphics.Color.green(blurredPixel) * blurMix).toInt().coerceIn(0, 255),
+                    (android.graphics.Color.blue(originalPixel) * (1f - blurMix) + android.graphics.Color.blue(blurredPixel) * blurMix).toInt().coerceIn(0, 255)
+                )
+            }
+            output.setPixels(outputRow, 0, width, 0, y, width, 1)
+        }
+        return output
+    } finally {
+        if (tiny !== source && !tiny.isRecycled) tiny.recycle()
     }
-    blurred.recycle()
-    return Bitmap.createBitmap(outputPixels, width, height, Bitmap.Config.ARGB_8888)
 }
