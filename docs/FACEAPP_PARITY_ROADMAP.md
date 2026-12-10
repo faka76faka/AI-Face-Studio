@@ -269,3 +269,10 @@ Performance and peak memory still need measurement on the target Android tablet;
 ### Age-effect feathering correction
 
 - The FRAN residual is now applied to RGB without pre-multiplying by the face mask; the feathered mask is carried once in alpha and composited over the untouched source. This avoids unintentionally applying the edge mask twice (`mask²`), which weakened the age effect around the face boundary. Device-level visual validation is still required.
+
+
+## MediaPipe hair-mask resource lifetime
+
+- Hair segmentation now closes the input `MPImage` in a `finally` block after inference and closes the returned category-mask `MPImage` after copying its category bytes into the app-owned compact mask.
+- This releases native-backed image storage promptly on repeated hair-segmentation runs instead of waiting for garbage collection. The segmenter itself remains owned by the editor composition and is closed when that composition is disposed.
+- This is a lifecycle fix; repeated-run memory behavior still needs measurement on a physical Android device.
