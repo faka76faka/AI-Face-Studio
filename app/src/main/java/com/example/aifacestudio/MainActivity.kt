@@ -635,7 +635,6 @@ private fun FaceStudioApp() {
                                                     if (request == previewSequence) livePreview = result
                                                 }
                                             }
-                                            }
                                         }
                                     },
                                     onDragEnd = {
