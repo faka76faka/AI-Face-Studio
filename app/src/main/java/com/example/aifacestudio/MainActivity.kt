@@ -1167,7 +1167,7 @@ private fun FaceStudioApp() {
                                 Text("AI-ИНСТРУМЕНТЫ", color = Color(0xFFB07A24), fontWeight = FontWeight.Bold)
                                 Text("Детализация портрета", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
                                 AdjustmentSlider("Локальная резкость", portraitDetail, 0f..1f) { portraitDetail = it }
-                                Text("Это классическое улучшение деталей, не генеративная нейросеть. Оно не меняет черты лица.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
+                                Text("Это классическое улучшение деталей, не генеративная нейросеть. Оно не меняет черты лица.", color = Color(0xFF8A6427), style = MaterialTheme.typography.bodySmall)
                                 Text("Портретная сегментация работает локально: модель отделяет человека от фона прямо на телефоне.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                                 Button(
                                     onClick = { original?.let { startPortraitSegmentation(it) } },
