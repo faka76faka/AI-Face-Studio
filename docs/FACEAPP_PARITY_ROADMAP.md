@@ -220,3 +220,11 @@ Performance and peak memory still need measurement on the target Android tablet;
 
 - Android workflow concurrency no longer cancels an active build whenever another commit is pushed to the same branch.
 - Newer commits can queue behind the current validation run, reducing wasted SDK/model downloads and allowing each active build to finish.
+
+
+## Atomic photo replacement and stale-result invalidation
+
+- When a newly decoded photo is ready, face detections, per-face settings, portrait/hair masks, manual brush edits, preview state, and undo/redo snapshots are cleared synchronously before the new bitmap is published to Compose state.
+- Photo-scoped controls (background blur, hair tool/finish, detail, and original-preview mode) are reset in the same transition, avoiding a frame where controls or masks from the previous image can affect the new image.
+- The empty-state photo picker now respects the same busy locks as the main picker, preventing overlapping gallery imports during segmentation, age processing, brush edits, or export.
+- The existing LaunchedEffect reset remains as a second defensive initialization path. ML callbacks still verify the source bitmap identity before publishing asynchronous masks.
