@@ -119,3 +119,10 @@ The Android age processor now follows the reference ONNX inference geometry more
 
 The Android implementation keeps the feathered face-region mask in the alpha channel during compositing, preserving source pixels outside the edited region instead of resampling the entire square crop. It still requires device-level visual validation. CI verifies compilation and model file hashes only; it does not execute ONNX inference or assess identity preservation, speed, or visual quality. The current feathered oval is a lightweight face-region guard, not a learned skin segmentation mask.
 
+
+## High-resolution photo memory optimization
+
+Large photo effects now process image rows instead of allocating multiple full-frame pixel arrays. Hair recoloring, hair smoothing/shine, portrait detail sharpening, and background blur use row buffers and write into a destination bitmap. Background blur samples the reduced blur image directly, avoiding a second full-resolution blurred bitmap and three full-frame color arrays. This reduces peak temporary memory for high-megapixel photos while preserving the original-resolution output bitmap.
+
+Performance and peak memory still need measurement on the target Android tablet; this change is a structural allocation reduction, not a measured benchmark.
+
