@@ -37,6 +37,7 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - Brush/liquify now has a reduced-resolution live preview (longest side capped at 840 px) during pointer movement; live paths are downsampled to at most 48 points, while the final full-resolution operation uses the full stroke asynchronously after release.
 - Full-resolution brush commits are protected against overlapping strokes; save/open/reset controls are disabled while image or segmentation processing is active.
 - Liquify now samples only the local source patch around the brush instead of allocating two full-photo pixel arrays, and caps extreme drag displacement to keep memory use predictable.
+- Shape and hair volume brushes now deform along the full finger path, using a bounded local displacement field instead of applying one warp only at the stroke's starting point.
 - Face-shape deformation now uses a compact 256×256 face-region mask generated from ML Kit face bounds; brush warps are restricted to the selected face or all detected faces rather than the full person silhouette.
 - Portrait and hair segmentation results are ignored if they belong to a photo that is no longer active.
 - Changing the source photo resets its prior edits, face detections, masks, adjustment values, and applied-effect history. The global reset action returns the editor to the Looks tab and clears edits.
@@ -51,7 +52,7 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - The retouch/healing brush reads and writes only the stroke bounding region instead of scanning every row across the full photo. Clone samples come from the immutable source image, and overlapping brush dabs are accumulated before blending, reducing order-dependent smearing and repeated blending along continuous strokes. The full-resolution output bitmap is still copied for safe undo/history.
 
 - Hair polish now uses edge-aware, hair-mask-only neighbourhood sampling: background/skin pixels are excluded from smoothing, and shine is feathered near the segmentation boundary to reduce colour bleed around flyaways.
-- Android app version is 0.9.9 (versionCode 21); the integrated build includes editor transactions, contour-based makeup and face-shape adjustments, memory optimizations, and selected-face shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
+- Android app version is 0.9.10 (versionCode 22); the integrated build includes editor transactions, contour-based makeup and face-shape adjustments, memory optimizations, and selected-face shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
 
 ## Implementation priorities
 
