@@ -55,7 +55,7 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - The retouch/healing brush reads and writes only the stroke bounding region instead of scanning every row across the full photo. Clone samples come from the immutable source image, and overlapping brush dabs are accumulated before blending, reducing order-dependent smearing and repeated blending along continuous strokes. The full-resolution output bitmap is still copied for safe undo/history.
 
 - Hair polish now uses edge-aware, hair-mask-only neighbourhood sampling: background/skin pixels are excluded from smoothing, and shine is feathered near the segmentation boundary to reduce colour bleed around flyaways.
-- Android app version is 0.9.13 (versionCode 25); the integrated build includes editor transactions, contour-based makeup and face-shape adjustments, memory optimizations, and selected-face shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
+- Android app version is 0.9.14 (versionCode 26); live brush preview now allows at most one synchronous CPU bitmap job at a time. Pointer updates arriving during an active preview are coalesced by sequence checking, preventing obsolete preview jobs from building up on slower devices. The integrated build includes editor transactions, contour-based makeup and face-shape adjustments, memory optimizations, and selected-face shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
 
 ## Implementation priorities
 
