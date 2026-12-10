@@ -4,7 +4,7 @@ This roadmap is based on the user-provided FaceApp demonstration video and the c
 
 ## Confirmed from the supplied video
 
-Visible editor categories:
+Visible categories in the reference video (product scope may differ):
 - Presets / Impression
 - Hair Styles
 - Sizes
@@ -13,7 +13,6 @@ Visible editor categories:
 - Smiles
 - Hair Colors
 - Age
-- Gender
 - Glasses
 
 Visible editing actions:
@@ -57,13 +56,14 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - Hair polish now uses edge-aware, hair-mask-only neighbourhood sampling: background/skin pixels are excluded from smoothing, and shine is feathered near the segmentation boundary to reduce colour bleed around flyaways.
 - Android app version is 0.9.21 (versionCode 33); retouch now has both healing and a feathered restore/erase mode that restores original pixels under the brush; live brush preview uses a single worker with a latest-only pending request, so pointer events are coalesced instead of spawning concurrent CPU bitmap jobs or dropping the newest finger position. On release, the final full-resolution stroke waits for the preview worker to finish before processing, avoiding competing bitmap operations. Added a glasses category with four face-landmark-aligned frame styles (classic, sunglasses, thin, oval), per-face selection, and removal. Oval frames now follow the eye-line angle and temple arms extend toward the correct image-side of each eye. These are geometric overlays, not a generative try-on model. The integrated build includes editor transactions, contour-based makeup and face-shape adjustments, memory optimizations, and selected-face shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
 
-## Research decision log — hairstyle and gender transformation
+## Product scope decision — hairstyle generation and excluded features
+
+- The reference video includes a Gender category, but we are deliberately excluding gender transformation from AI Face Studio. It is not a priority for this app and will not be implemented.
 
 - HairFastGAN is the strongest openly released candidate found for reference-image hairstyle transfer. Its repository code is MIT, but its documented inference stack requires Linux, Python/PyTorch, NVIDIA GPU and CUDA/cuDNN, with a multi-model pretrained-weight bundle. The paper's sub-second result is on an NVIDIA V100, not a mobile SoC. It is therefore not a drop-in Android/ONNX model and is not suitable to bundle into the current 8 GB tablet APK without a separate conversion, quantisation, memory and quality-validation project. Do not label the current hair brush tools as hairstyle transfer.
-- The explored gender-editing route (Changeling Tiresias / StyleGAN2 + e4e + pivotal tuning) is a desktop CUDA workflow; its pretrained StyleGAN2 FFHQ weights are NVIDIA non-commercial. No permissively licensed, compact, Android-ready identity-preserving gender-transformation model was verified. Do not bundle these weights or expose a fake gender control.
 - Qwen-Image-2.1 converted for Android is a real local image-editing path, but its published demo benchmarks are several minutes per edit on Snapdragon 8 Gen 2 with 16 GB RAM, and the model license is Qwen Research. It is not an acceptable default for this app's 8 GB target or a simple one-APK offline feature.
 - Current Hair tab is renamed to “Укладка” to describe the actual local tools (volume brush, flyaway healing, smoothing/shine) without implying that new haircut shapes can already be generated. A dedicated “Причёски” feature should only appear once a validated on-device model or a clearly optional user-controlled cloud backend is integrated.
-- Gender transformation remains unimplemented. A future implementation must preserve identity, support preview/apply/cancel/undo, run locally on the target hardware, and have verified model-weight redistribution terms before it is added to the editor.
+- Gender transformation is intentionally excluded from the product scope; no tab, control, model, or roadmap task will be added for it.
 
 ## Implementation priorities
 
@@ -82,10 +82,10 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 6. Keep each face's edit region isolated when a face is selected.
 
 ### P2 — Video-matched category structure
-Organize the editor around the demonstrated categories: Impression, Hair Styles, Sizes, Makeup, Skin, Smiles, Hair Colors, Age, Gender, Glasses. Keep the large photo preview and horizontally scrolling effect tiles.
+Organize the editor around the demonstrated categories: Impression, Hair Styling, Sizes, Makeup, Skin, Smiles, Hair Colors, Age, Glasses. Keep the large photo preview and horizontally scrolling effect tiles.
 
 ### P3 — Real effect implementations
-Implement each category as a real image operation with preview, selection state, cancel/apply, and undo/redo. Basic smile, nose slimming, lip-volume, and cheekbone-lift warps are implemented; generated hairstyle transfer and gender transformation still require suitable bundled models. Age transformation is integrated in source using the local FRAN ONNX model (MIT; 124 MB source model bundled inside the APK; Android package is restricted to arm64-v8a to avoid shipping unused x86/32-bit native libraries; version 0.9.19 builds successfully, while real-device quality and performance validation remains pending), and glasses currently use face-landmark geometric overlays; higher-fidelity 3D/perspective try-on remains outstanding. Do not expose decorative tiles that do not perform an edit. Where a feature needs a model or asset that is not bundled, mark it unavailable rather than silently faking it.
+Implement each category as a real image operation with preview, selection state, cancel/apply, and undo/redo. Basic smile, nose slimming, lip-volume, and cheekbone-lift warps are implemented; generated hairstyle transfer still requires a suitable bundled model. Age transformation is integrated in source using the local FRAN ONNX model (MIT; 124 MB source model bundled inside the APK; Android package is restricted to arm64-v8a to avoid shipping unused x86/32-bit native libraries; version 0.9.19 builds successfully, while real-device quality and performance validation remains pending), and glasses currently use face-landmark geometric overlays; higher-fidelity 3D/perspective try-on remains outstanding. Do not expose decorative tiles that do not perform an edit. Where a feature needs a model or asset that is not bundled, mark it unavailable rather than silently faking it.
 
 ## Acceptance checks
 - Selecting a category does not reset the source photo or unrelated edits.
