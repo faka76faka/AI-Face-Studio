@@ -265,3 +265,7 @@ Performance and peak memory still need measurement on the target Android tablet;
 - The face-effects pipeline now releases its immutable full-frame source pixel array immediately after the smoothing and eye-brightening pass, before allocating the output bitmap and mouth-warp patches.
 - The mutable result buffer remains the working image for makeup, contour warps, smile, and glasses. The original source bitmap remains untouched.
 - This shortens the lifetime of one additional full-frame `IntArray` on high-resolution photos; it does not eliminate the working result buffer or the output bitmap, and actual peak heap use still needs profiling on the 8 GB tablet.
+
+### Age-effect feathering correction
+
+- The FRAN residual is now applied to RGB without pre-multiplying by the face mask; the feathered mask is carried once in alpha and composited over the untouched source. This avoids unintentionally applying the edge mask twice (`mask²`), which weakened the age effect around the face boundary. Device-level visual validation is still required.
