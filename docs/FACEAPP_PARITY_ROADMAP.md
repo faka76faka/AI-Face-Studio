@@ -46,10 +46,12 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - Implemented makeup overlays: blush is feathered around cheek landmarks and lipstick is clipped to the detected lip contour polygon; both are rendered once per effect pass to avoid accidental double-strength overlays. Skin smoothing now uses edge-aware neighborhood weights and skips eye/brow detail zones to reduce waxy faces.
 - Added per-face under-eye brightening guided by detected eye landmarks. This softens dark under-eye appearance with a subtle local lightening overlay; it is not a 3D eye-bag removal model. These are restrained geometric warps, not generative facial reconstruction; smile does not synthesize teeth or a fully generated open-mouth smile.
 
+- Portrait looks now exclude the monochrome preset; black-and-white and other technical color treatments remain in the separate Filters category, keeping the main Looks row focused on photographic portrait styles.
+
 - The retouch/healing brush now reads and writes only the stroke bounding region instead of scanning every row across the full photo; this reduces work substantially for short blemish-removal strokes on high-resolution images. The full-resolution output bitmap is still copied for safe undo/history.
 
 - Hair polish now uses edge-aware, hair-mask-only neighbourhood sampling: background/skin pixels are excluded from smoothing, and shine is feathered near the segmentation boundary to reduce colour bleed around flyaways.
-- Android app version is 0.9.7 (versionCode 19); the integrated build includes editor transactions, contour-based makeup and face-shape adjustments, memory optimizations, and selected-face shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
+- Android app version is 0.9.8 (versionCode 20); the integrated build includes editor transactions, contour-based makeup and face-shape adjustments, memory optimizations, and selected-face shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
 
 ## Implementation priorities
 
