@@ -214,3 +214,9 @@ Performance and peak memory still need measurement on the target Android tablet;
 
 - Gallery decoding is now wrapped in try/catch/finally so the global busy lock is always released after a failed or successful import.
 - A failed decode reports a localized error and leaves the previously opened photo intact instead of stranding the editor in a busy state.
+
+
+## CI build queue reliability
+
+- Android workflow concurrency no longer cancels an active build whenever another commit is pushed to the same branch.
+- Newer commits can queue behind the current validation run, reducing wasted SDK/model downloads and allowing each active build to finish.
