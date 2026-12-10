@@ -10,6 +10,8 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import java.io.File
 import java.nio.FloatBuffer
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -66,56 +68,97 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
         var agedSmall: Bitmap? = null
         var agedCrop: Bitmap? = null
         try {
-            resized = Bitmap.createScaledBitmap(crop, SIZE, SIZE, true)
-            val pixels = IntArray(PIXELS)
-            resized.getPixels(pixels, 0, SIZE, 0, 0, SIZE, SIZE)
+            // FRAN's reference inference uses a 1024px face crop and nine
+            // overlapping 512px windows, not a single 512px downscaled face.
+            resized = Bitmap.createScaledBitmap(crop, INPUT_SIZE, INPUT_SIZE, true)
+            val pixels = IntArray(INPUT_PIXELS)
+            resized.getPixels(pixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
 
-            val input = FloatArray(5 * PIXELS)
             val sourceAgeValue = sourceAge.coerceIn(1, 100) / 100f
             val targetAgeValue = targetAge.coerceIn(1, 100) / 100f
-            for (i in 0 until PIXELS) {
-                val color = pixels[i]
-                input[i] = Color.red(color) / 255f
-                input[PIXELS + i] = Color.green(color) / 255f
-                input[2 * PIXELS + i] = Color.blue(color) / 255f
-                input[3 * PIXELS + i] = sourceAgeValue
-                input[4 * PIXELS + i] = targetAgeValue
-            }
+            val input = FloatArray(5 * WINDOW_PIXELS)
+            val residual = FloatArray(3 * WINDOW_PIXELS)
+            val accumulated = FloatArray(3 * INPUT_PIXELS)
+            val weightSums = FloatArray(INPUT_PIXELS)
 
-            val residual = FloatArray(3 * PIXELS)
-            val tensor = OnnxTensor.createTensor(
-                environment,
-                FloatBuffer.wrap(input),
-                longArrayOf(1, 5, SIZE.toLong(), SIZE.toLong())
-            )
-            try {
-                session.run(mapOf(inputName to tensor)).use { result ->
-                    val output = result.get(0) as? OnnxTensor
-                        ?: error("Модель возраста вернула неподдерживаемый формат")
-                    val outputBuffer = output.floatBuffer
-                    require(outputBuffer.remaining() == residual.size) {
-                        "Неожиданный размер выхода модели возраста: ${outputBuffer.remaining()}"
+            for (tileY in 0..2) {
+                for (tileX in 0..2) {
+                    val originX = tileX * STRIDE
+                    val originY = tileY * STRIDE
+                    for (y in 0 until WINDOW_SIZE) {
+                        val globalY = originY + y
+                        for (x in 0 until WINDOW_SIZE) {
+                            val globalIndex = globalY * INPUT_SIZE + originX + x
+                            val localIndex = y * WINDOW_SIZE + x
+                            val color = pixels[globalIndex]
+                            input[localIndex] = Color.red(color) / 255f
+                            input[WINDOW_PIXELS + localIndex] = Color.green(color) / 255f
+                            input[2 * WINDOW_PIXELS + localIndex] = Color.blue(color) / 255f
+                            input[3 * WINDOW_PIXELS + localIndex] = sourceAgeValue
+                            input[4 * WINDOW_PIXELS + localIndex] = targetAgeValue
+                        }
                     }
-                    outputBuffer.get(residual)
+
+                    val tensor = OnnxTensor.createTensor(
+                        environment,
+                        FloatBuffer.wrap(input),
+                        longArrayOf(1, 5, WINDOW_SIZE.toLong(), WINDOW_SIZE.toLong())
+                    )
+                    try {
+                        session.run(mapOf(inputName to tensor)).use { result ->
+                            val output = result.get(0) as? OnnxTensor
+                                ?: error("Модель возраста вернула неподдерживаемый формат")
+                            val outputBuffer = output.floatBuffer
+                            require(outputBuffer.remaining() == residual.size) {
+                                "Неожиданный размер выхода модели возраста: ${outputBuffer.remaining()}"
+                            }
+                            outputBuffer.get(residual)
+                        }
+                    } finally {
+                        tensor.close()
+                    }
+
+                    for (y in 0 until WINDOW_SIZE) {
+                        val globalY = originY + y
+                        val wy = when {
+                            tileY > 0 && y < STRIDE -> 0.5f - 0.5f * cos(PI.toFloat() * y / STRIDE)
+                            tileY < 2 && y >= STRIDE -> 0.5f + 0.5f * cos(PI.toFloat() * (y - STRIDE) / STRIDE)
+                            else -> 1f
+                        }
+                        for (x in 0 until WINDOW_SIZE) {
+                            val globalX = originX + x
+                            val wx = when {
+                                tileX > 0 && x < STRIDE -> 0.5f - 0.5f * cos(PI.toFloat() * x / STRIDE)
+                                tileX < 2 && x >= STRIDE -> 0.5f + 0.5f * cos(PI.toFloat() * (x - STRIDE) / STRIDE)
+                                else -> 1f
+                            }
+                            val weight = wx * wy
+                            val globalIndex = globalY * INPUT_SIZE + globalX
+                            val localIndex = y * WINDOW_SIZE + x
+                            weightSums[globalIndex] += weight
+                            accumulated[globalIndex] += residual[localIndex] * weight
+                            accumulated[INPUT_PIXELS + globalIndex] += residual[WINDOW_PIXELS + localIndex] * weight
+                            accumulated[2 * INPUT_PIXELS + globalIndex] += residual[2 * WINDOW_PIXELS + localIndex] * weight
+                        }
+                    }
                 }
-            } finally {
-                tensor.close()
             }
 
             val amount = strength.coerceIn(0f, 1.5f)
-            val editedPixels = IntArray(PIXELS)
-            for (y in 0 until SIZE) {
-                val ny = (y - SIZE * 0.5f) / (SIZE * 0.47f)
-                for (x in 0 until SIZE) {
-                    val nx = (x - SIZE * 0.5f) / (SIZE * 0.46f)
+            val editedPixels = IntArray(INPUT_PIXELS)
+            for (y in 0 until INPUT_SIZE) {
+                val ny = (y - INPUT_SIZE * 0.5f) / (INPUT_SIZE * 0.47f)
+                for (x in 0 until INPUT_SIZE) {
+                    val nx = (x - INPUT_SIZE * 0.5f) / (INPUT_SIZE * 0.46f)
                     val distance = sqrt(nx * nx + ny * ny)
                     val edge = ((1f - distance) / 0.12f).coerceIn(0f, 1f)
                     val mask = edge * edge * (3f - 2f * edge)
-                    val i = y * SIZE + x
+                    val i = y * INPUT_SIZE + x
                     val original = pixels[i]
-                    val red = Color.red(original) / 255f + residual[i] * amount * mask
-                    val green = Color.green(original) / 255f + residual[PIXELS + i] * amount * mask
-                    val blue = Color.blue(original) / 255f + residual[2 * PIXELS + i] * amount * mask
+                    val weight = weightSums[i].coerceAtLeast(0.0001f)
+                    val red = Color.red(original) / 255f + accumulated[i] / weight * amount * mask
+                    val green = Color.green(original) / 255f + accumulated[INPUT_PIXELS + i] / weight * amount * mask
+                    val blue = Color.blue(original) / 255f + accumulated[2 * INPUT_PIXELS + i] / weight * amount * mask
                     editedPixels[i] = Color.rgb(
                         (red * 255f).takeIf { it.isFinite() }?.toInt()?.coerceIn(0, 255) ?: Color.red(original),
                         (green * 255f).takeIf { it.isFinite() }?.toInt()?.coerceIn(0, 255) ?: Color.green(original),
@@ -124,8 +167,8 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
                 }
             }
 
-            agedSmall = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
-            agedSmall.setPixels(editedPixels, 0, SIZE, 0, 0, SIZE, SIZE)
+            agedSmall = Bitmap.createBitmap(INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
+            agedSmall.setPixels(editedPixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
             agedCrop = Bitmap.createScaledBitmap(agedSmall, side, side, true)
             val output = source.copy(Bitmap.Config.ARGB_8888, true)
                 ?: error("Не удалось создать копию фотографии")
@@ -145,8 +188,11 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
     }
 
     private companion object {
-        const val SIZE = 512
-        const val PIXELS = SIZE * SIZE
+        const val WINDOW_SIZE = 512
+        const val STRIDE = 256
+        const val WINDOW_PIXELS = WINDOW_SIZE * WINDOW_SIZE
+        const val INPUT_SIZE = 1024
+        const val INPUT_PIXELS = INPUT_SIZE * INPUT_SIZE
         const val MODEL_BYTES = 124_230_760L
     }
 }
