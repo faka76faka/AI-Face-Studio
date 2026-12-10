@@ -134,3 +134,10 @@ Performance and peak memory still need measurement on the target Android tablet;
 - The blur kernel runs horizontally and vertically on the downsampled buffer, preserving the row-based full-resolution compositor and bounded temporary memory.
 - This reduces blocky/pixelated background blur while keeping the original foreground blend and segmentation confidence mask.
 - Visual quality and processing time still require validation on target Android devices.
+
+
+## UI and export guard audit
+
+- Increased contrast of the face selector heading on the light editor surface; the previous light-gray label was difficult to read.
+- The Save action now remains disabled while age-model processing is active, matching the other processing locks and preventing overlapping export work.
+- These are code-level fixes; the Android workflow must still compile the updated branch before they are considered build-verified.
