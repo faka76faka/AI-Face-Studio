@@ -276,3 +276,10 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Hair segmentation now closes the input `MPImage` in a `finally` block after inference and closes the returned category-mask `MPImage` after copying its category bytes into the app-owned compact mask.
 - This releases native-backed image storage promptly on repeated hair-segmentation runs instead of waiting for garbage collection. The segmenter itself remains owned by the editor composition and is closed when that composition is disposed.
 - This is a lifecycle fix; repeated-run memory behavior still needs measurement on a physical Android device.
+
+## ONNX age processor resource audit (December 2026)
+
+- The FRAN inference result and each input tensor are closed for every tile, including error paths.
+- If processor initialization fails while validating/copying the model or creating the ONNX session, session options are now closed before the exception is rethrown.
+- If full-resolution age-effect compositing fails after allocating its output bitmap, that bitmap is recycled before propagating the error.
+- This is a native-resource and failure-path hardening change. It does not change the age model, effect quality, or measured runtime; the latest commit still requires CI and device validation.
