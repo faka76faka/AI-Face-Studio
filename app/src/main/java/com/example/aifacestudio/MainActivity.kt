@@ -243,12 +243,24 @@ private fun BeautyPresetCard(
     onClick: () -> Unit
 ) {
     val preview = remember(photo, preset) {
-        photo?.let {
-            val scale = minOf(1f, 240f / maxOf(it.width, it.height).toFloat())
+        photo?.let { source ->
+            val scale = minOf(1f, 240f / maxOf(source.width, source.height).toFloat())
             val thumb = if (scale < 1f) Bitmap.createScaledBitmap(
-                it, (it.width * scale).toInt().coerceAtLeast(1), (it.height * scale).toInt().coerceAtLeast(1), true
-            ) else it
-            applyAdjustments(applyPreset(thumb, preset.base), preset.brightness, preset.saturation, preset.warmth)
+                source, (source.width * scale).toInt().coerceAtLeast(1), (source.height * scale).toInt().coerceAtLeast(1), true
+            ) else source
+            var presetBitmap: Bitmap? = null
+            try {
+                presetBitmap = applyPreset(thumb, preset.base)
+                applyAdjustments(presetBitmap, preset.brightness, preset.saturation, preset.warmth)
+            } finally {
+                presetBitmap?.let { if (it !== thumb && !it.isRecycled) it.recycle() }
+                if (thumb !== source && !thumb.isRecycled) thumb.recycle()
+            }
+        }
+    }
+    DisposableEffect(preview) {
+        onDispose {
+            preview?.let { if (!it.isRecycled) it.recycle() }
         }
     }
     Card(
