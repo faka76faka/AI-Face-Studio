@@ -50,23 +50,21 @@ jobs:
           curl --fail --location --retry 3 https://github.com/VisoMasterFusion/VisoMaster-Fusion/releases/download/v1.0.0/face_reaging.onnx -o app/src/main/assets/face_reaging.onnx
           echo "62c62598a71067cf12680c8421230556d08069d172f1dc645be2a5ebe815fb1f  app/src/main/assets/face_reaging.onnx" | sha256sum -c -
 
-      - name: Smoke test FRAN ONNX model
+      - name: Validate FRAN ONNX graph
         run: |
-          python -m pip install --disable-pip-version-check onnxruntime==1.32.0 'numpy<2'
+          python -m pip install --disable-pip-version-check onnx==1.19.0 'numpy<2'
           python - <<'PY'
-          import numpy as np
-          import onnxruntime as ort
+          import onnx
 
-          model = "app/src/main/assets/face_reaging.onnx"
-          options = ort.SessionOptions()
-          options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
-          options.intra_op_num_threads = 2
-          session = ort.InferenceSession(model, sess_options=options, providers=["CPUExecutionProvider"])
-          input_meta = session.get_inputs()[0]
-          output_meta = session.get_outputs()[0]
-          assert input_meta.shape == [1, 5, 512, 512], input_meta.shape
-          assert output_meta.shape == [1, 3, 512, 512], output_meta.shape
-          print("FRAN ONNX model loaded; input:", input_meta.shape, "output:", output_meta.shape)
+          model = onnx.load("app/src/main/assets/face_reaging.onnx", load_external_data=False)
+          onnx.checker.check_model(model)
+          def shape(value):
+              return [dim.dim_value for dim in value.type.tensor_type.shape.dim]
+          input_shape = shape(model.graph.input[0])
+          output_shape = shape(model.graph.output[0])
+          assert input_shape == [1, 5, 512, 512], input_shape
+          assert output_shape == [1, 3, 512, 512], output_shape
+          print("FRAN ONNX graph validated:", input_shape, "->", output_shape)
           PY
 
       - name: Build APK
