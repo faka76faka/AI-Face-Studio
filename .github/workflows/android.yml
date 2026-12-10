@@ -51,7 +51,18 @@ jobs:
           echo "62c62598a71067cf12680c8421230556d08069d172f1dc645be2a5ebe815fb1f  app/src/main/assets/face_reaging.onnx" | sha256sum -c -
 
       - name: Build APK
-        run: gradle --no-daemon assembleDebug
+        run: |
+          for attempt in 1 2 3; do
+            if gradle --no-daemon assembleDebug; then
+              exit 0
+            fi
+            status=$?
+            if [ "$attempt" -eq 3 ]; then
+              exit "$status"
+            fi
+            echo "Gradle build failed (attempt $attempt); retrying after a short delay in case Maven Central is rate-limiting requests."
+            sleep $((attempt * 20))
+          done
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
