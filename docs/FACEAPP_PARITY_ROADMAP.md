@@ -155,3 +155,12 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Hair and portrait segmentation now refuse to start while age processing, brush edits, export, or the other segmentation task is active.
 - Both segmentation buttons reflect the same busy states, so the UI and action-level guards agree.
 - This closes a remaining overlap path that could allocate additional full-photo/model buffers while FRAN is processing. Target-device memory and responsiveness still require real-device tests.
+
+
+## Liquify stroke memory guard
+
+- Removed duplicated shared endpoints when sampling adjacent finger-path segments.
+- Added a hard ceiling of 2,048 sampled brush centers per stroke.
+- Added a checked 64-bit bounding-region calculation and a 2.5-million-pixel cap before allocating the three displacement-field arrays.
+- Oversized strokes now fail with a readable Russian message instead of risking an integer overflow or a large avoidable allocation/OOM crash. The user can split a long deformation into shorter strokes.
+- This is a defensive memory bound, not a GPU optimization; preview responsiveness and full-resolution quality still need target-device testing.
