@@ -363,7 +363,7 @@ private fun FaceStudioApp() {
     val segmenter = remember { Segmentation.getClient(SelfieSegmenterOptions.Builder().setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE).build()) }
     DisposableEffect(segmenter) { onDispose { segmenter.close() } }
     fun startPortraitSegmentation(photo: Bitmap) {
-        if (segmentationBusy) return
+        if (segmentationBusy || ageBusy || brushBusy || busy || hairBusy) return
         segmentationBusy = true
         scope.launch {
             try {
@@ -400,7 +400,7 @@ private fun FaceStudioApp() {
             Toast.makeText(context, if (hairModelLoading) "Модель волос ещё загружается" else "Модель волос недоступна", Toast.LENGTH_SHORT).show()
             return
         }
-        if (hairBusy) return
+        if (hairBusy || ageBusy || brushBusy || segmentationBusy || busy) return
         hairBusy = true
         scope.launch {
             try {
@@ -888,7 +888,7 @@ private fun FaceStudioApp() {
                             Text("Сначала распознаём волосы, затем выбираем цвет. Фото остаётся сверху.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Button(
                                 onClick = { startHairSegmentation() },
-                                enabled = original != null && !hairBusy && hairSegmenter != null
+                                enabled = original != null && !hairBusy && !ageBusy && !brushBusy && !segmentationBusy && !busy && hairSegmenter != null
                             ) {
                                 if (hairBusy || hairModelLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                 else Text("Распознать волосы")
@@ -944,7 +944,7 @@ private fun FaceStudioApp() {
                             Text("Сначала отделим волосы от фона, чтобы окрашивание не затронуло лицо и одежду.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Button(
                                 onClick = { startHairSegmentation() },
-                                enabled = original != null && !hairBusy
+                                enabled = original != null && !hairBusy && !ageBusy && !brushBusy && !segmentationBusy && !busy
                             ) {
                                 if (hairBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                 else Text("Распознать волосы")
@@ -1144,7 +1144,7 @@ private fun FaceStudioApp() {
                             if (detectedFaces.isEmpty()) Text("Сначала дождись распознавания лица на фотографии.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Button(
                                 onClick = { original?.let { startPortraitSegmentation(it) } },
-                                enabled = original != null && !segmentationBusy && portraitMask == null
+                                enabled = original != null && !segmentationBusy && !ageBusy && !brushBusy && !hairBusy && !busy && portraitMask == null
                             ) {
                                 if (segmentationBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                 else Text(if (portraitMask == null) "Защитить фон и включить форму" else "Ожидаем распознавание лица")
@@ -1171,7 +1171,7 @@ private fun FaceStudioApp() {
                                 Text("Портретная сегментация работает локально: модель отделяет человека от фона прямо на телефоне.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                                 Button(
                                     onClick = { original?.let { startPortraitSegmentation(it) } },
-                                    enabled = original != null && !segmentationBusy,
+                                    enabled = original != null && !segmentationBusy && !ageBusy && !brushBusy && !hairBusy && !busy,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     if (segmentationBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
