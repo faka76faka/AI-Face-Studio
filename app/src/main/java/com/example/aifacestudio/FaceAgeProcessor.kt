@@ -146,10 +146,14 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
 
             val amount = strength.coerceIn(0f, 1.5f)
             val editedPixels = IntArray(INPUT_PIXELS)
+            // Derive the feathered oval from the detector's actual face box,
+            // rather than masking almost the entire square crop.
+            val radiusX = (bounds.width().toFloat() / side * 0.5f + 0.10f).coerceIn(0.28f, 0.46f)
+            val radiusY = (bounds.height().toFloat() / side * 0.5f + 0.08f).coerceIn(0.34f, 0.47f)
             for (y in 0 until INPUT_SIZE) {
-                val ny = (y - INPUT_SIZE * 0.5f) / (INPUT_SIZE * 0.47f)
+                val ny = (y - INPUT_SIZE * 0.5f) / (INPUT_SIZE * radiusY)
                 for (x in 0 until INPUT_SIZE) {
-                    val nx = (x - INPUT_SIZE * 0.5f) / (INPUT_SIZE * 0.46f)
+                    val nx = (x - INPUT_SIZE * 0.5f) / (INPUT_SIZE * radiusX)
                     val distance = sqrt(nx * nx + ny * ny)
                     val edge = ((1f - distance) / 0.12f).coerceIn(0f, 1f)
                     val mask = edge * edge * (3f - 2f * edge)
