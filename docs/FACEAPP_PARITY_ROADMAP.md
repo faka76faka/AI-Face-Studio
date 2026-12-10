@@ -126,3 +126,11 @@ Large photo effects now process image rows instead of allocating multiple full-f
 
 Performance and peak memory still need measurement on the target Android tablet; this change is a structural allocation reduction, not a measured benchmark.
 
+
+
+## Portrait background blur quality pass
+
+- Replaced simple low-resolution enlargement with a separable 5-tap Gaussian approximation on the reduced image before bilinear sampling.
+- The blur kernel runs horizontally and vertically on the downsampled buffer, preserving the row-based full-resolution compositor and bounded temporary memory.
+- This reduces blocky/pixelated background blur while keeping the original foreground blend and segmentation confidence mask.
+- Visual quality and processing time still require validation on target Android devices.
