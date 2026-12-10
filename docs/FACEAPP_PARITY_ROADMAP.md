@@ -190,3 +190,12 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Histories preserve only a contiguous newest tail: when the next older state would exceed the budget, pruning stops rather than skipping a state and creating a misleading undo timeline.
 - The bitmap brush history uses the same contiguous-tail rule after this audit.
 - Estimates are intentionally conservative and may count shared masks/bitmaps more than once; they do not account for all Compose references, original/current images, or ML model memory. Real device profiling remains required.
+
+
+## Gallery decode and export memory safeguards
+
+- Gallery import now performs a bounds-only decode first, then reopens the URI and decodes with a power-of-two sample size.
+- Editing input is capped at approximately 16 megapixels and an 8192-pixel maximum edge to limit the initial ARGB bitmap allocation on memory-constrained Android devices.
+- The editor preserves the best sampled resolution within those limits; this is a memory-safety tradeoff and may reduce resolution for very large originals.
+- JPEG export now checks the Boolean result from Bitmap.compress. If insertion or writing fails, the partially created MediaStore item is deleted rather than leaving a broken image behind.
+- EXIF orientation normalization and device-side memory/performance profiling remain to be validated separately.
