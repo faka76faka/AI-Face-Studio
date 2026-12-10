@@ -582,9 +582,10 @@ private fun FaceStudioApp() {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
             busy = true
-            original = withContext(Dispatchers.IO) {
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            val decodedPhoto = withContext(Dispatchers.IO) {
+                decodePhotoForEditing(context, uri)
             }
+            original = decodedPhoto
             selected = Preset.ORIGINAL
             brightness = 0f
             saturation = 1f
@@ -1926,21 +1927,51 @@ private fun applyPreset(source: Bitmap, preset: Preset): Bitmap {
 }
 
 private fun saveBitmap(context: android.content.Context, bitmap: Bitmap): Boolean {
+    var outputUri: android.net.Uri? = null
     return try {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "AIFaceStudio_${System.currentTimeMillis()}.jpg")
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
             put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/AI Face Studio")
         }
-        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        outputUri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: return false
-        context.contentResolver.openOutputStream(uri)?.use {
+        val written = context.contentResolver.openOutputStream(outputUri!!)?.use {
             bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it)
-        } ?: return false
+        } ?: false
+        if (!written) {
+            context.contentResolver.delete(outputUri!!, null, null)
+            return false
+        }
         true
     } catch (_: Exception) {
+        outputUri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
         false
     }
+}
+
+private const val MAX_EDIT_PIXELS = 16_000_000L
+private const val MAX_EDIT_DIMENSION = 8192
+
+/** Decode large gallery images with a bounded working resolution before allocating ARGB pixels. */
+private fun decodePhotoForEditing(context: android.content.Context, uri: android.net.Uri): Bitmap? {
+    val resolver = context.contentResolver
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+    var sample = 1
+    while (
+        (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > MAX_EDIT_PIXELS ||
+        maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_EDIT_DIMENSION
+    ) {
+        sample *= 2
+    }
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
 }
 
 
