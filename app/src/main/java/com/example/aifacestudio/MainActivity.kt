@@ -48,6 +48,8 @@ import com.google.mediapipe.framework.image.ByteBufferExtractor
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.imagesegmenter.ImageSegmenter
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -62,6 +64,22 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private const val BITMAP_HISTORY_BUDGET_BYTES = 96L * 1024L * 1024L
+
+/** Keep newest immutable bitmap states within a bounded memory budget. */
+private fun pushBitmapHistory(history: List<Bitmap>, bitmap: Bitmap): List<Bitmap> {
+    val retained = ArrayDeque<Bitmap>()
+    var bytes = 0L
+    for (item in (history + bitmap).asReversed()) {
+        val itemBytes = item.allocationByteCount.toLong()
+        if (retained.isNotEmpty() && bytes + itemBytes > BITMAP_HISTORY_BUDGET_BYTES) break
+        retained.addFirst(item)
+        bytes += itemBytes
+        if (bytes >= BITMAP_HISTORY_BUDGET_BYTES) break
+    }
+    return retained.toList()
+}
 
 private enum class Preset(val title: String, val matrix: FloatArray?) {
     ORIGINAL("Оригинал", null),
@@ -117,6 +135,21 @@ class MainActivity : ComponentActivity() {
 
 private data class PortraitMask(val confidence: FloatArray, val width: Int, val height: Int)
 private data class HairMask(val categories: ByteArray, val width: Int, val height: Int)
+private enum class RetouchMode { HEAL, ERASE }
+private data class BrushPreviewWork(
+    val sequence: Long,
+    val bitmap: Bitmap,
+    val points: List<Offset>,
+    val radius: Float,
+    val tab: EditorTab,
+    val hairTool: HairTool,
+    val strength: Float,
+    val hairProtection: FloatArray?,
+    val hairMask: HairMask?,
+    val faceMask: FloatArray?,
+    val retouchMode: RetouchMode,
+    val originalBitmap: Bitmap?
+)
 private enum class HairTool(val title: String, val icon: String) {
     VOLUME("Объём у корней", "↗"), FLYAWAYS("Убрать волоски", "✂"), POLISH("Пригладить", "〰"), SHINE("Блеск", "✦")
 }
@@ -131,7 +164,48 @@ private val hairColors = listOf(
     "Фиолетовый" to android.graphics.Color.rgb(120, 70, 165)
 )
 
-private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f)
+private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val glassesStyle: Int = -1)
+
+private data class EditorSnapshot(
+    val preset: Preset,
+    val brightness: Float,
+    val saturation: Float,
+    val warmth: Float,
+    val brushSize: Float,
+    val brushStrength: Float,
+    val faceSettings: List<FaceEffectSettings>,
+    val selectedFaceIndex: Int,
+    val portraitMask: PortraitMask?,
+    val backgroundBlur: Float,
+    val hairMask: HairMask?,
+    val selectedHairColor: Int?,
+    val selectedHairTool: HairTool,
+    val hairSmoothness: Float,
+    val hairShine: Float,
+    val portraitDetail: Float,
+    val manualEdits: Bitmap?
+)
+
+private const val SNAPSHOT_HISTORY_BUDGET_BYTES = 96L * 1024L * 1024L
+
+private fun EditorSnapshot.estimatedHistoryBytes(): Long =
+    (manualEdits?.allocationByteCount?.toLong() ?: 0L) +
+        (portraitMask?.confidence?.size?.toLong()?.times(4L) ?: 0L) +
+        (hairMask?.categories?.size?.toLong() ?: 0L)
+
+/** Preserve a contiguous tail of the snapshot timeline within a conservative memory budget. */
+private fun pushSnapshotHistory(history: List<EditorSnapshot>, snapshot: EditorSnapshot): List<EditorSnapshot> {
+    val retained = ArrayDeque<EditorSnapshot>()
+    var bytes = 0L
+    for (item in (history + snapshot).asReversed()) {
+        val itemBytes = item.estimatedHistoryBytes()
+        if (retained.isNotEmpty() && bytes + itemBytes > SNAPSHOT_HISTORY_BUDGET_BYTES) break
+        retained.addFirst(item)
+        bytes += itemBytes
+        if (bytes >= SNAPSHOT_HISTORY_BUDGET_BYTES) break
+    }
+    return retained.toList()
+}
 
 private data class BeautyPreset(
     val title: String,
@@ -157,8 +231,7 @@ private val beautyPresets = listOf(
     BeautyPreset("Сочный цвет", Preset.VIVID, 0.02f, 1.18f, 0f, 0.16f, 0.12f, 0.10f, 0.16f),
     BeautyPreset("Матовый портрет", Preset.MATTE, 0.03f, 0.96f, 0.02f, 0.32f, 0.14f, 0.12f, 0.18f),
     BeautyPreset("Драматичный", Preset.DRAMA, -0.01f, 1.08f, -0.02f, 0.22f, 0.08f, 0.08f, 0.14f),
-    BeautyPreset("Бирюзовый кино", Preset.TEAL, 0.01f, 1.10f, -0.04f, 0.18f, 0.08f, 0.06f, 0.12f),
-    BeautyPreset("Ч/Б кино", Preset.MONO, 0f, 1f, 0f, 0f, 0f, 0f, 0f)
+    BeautyPreset("Бирюзовый кино", Preset.TEAL, 0.01f, 1.10f, -0.04f, 0.18f, 0.08f, 0.06f, 0.12f)
 )
 
 @Composable
@@ -170,12 +243,24 @@ private fun BeautyPresetCard(
     onClick: () -> Unit
 ) {
     val preview = remember(photo, preset) {
-        photo?.let {
-            val scale = minOf(1f, 240f / maxOf(it.width, it.height).toFloat())
+        photo?.let { source ->
+            val scale = minOf(1f, 240f / maxOf(source.width, source.height).toFloat())
             val thumb = if (scale < 1f) Bitmap.createScaledBitmap(
-                it, (it.width * scale).toInt().coerceAtLeast(1), (it.height * scale).toInt().coerceAtLeast(1), true
-            ) else it
-            applyAdjustments(applyPreset(thumb, preset.base), preset.brightness, preset.saturation, preset.warmth)
+                source, (source.width * scale).toInt().coerceAtLeast(1), (source.height * scale).toInt().coerceAtLeast(1), true
+            ) else source
+            var presetBitmap: Bitmap? = null
+            try {
+                presetBitmap = applyPreset(thumb, preset.base)
+                applyAdjustments(presetBitmap, preset.brightness, preset.saturation, preset.warmth)
+            } finally {
+                presetBitmap?.let { if (it !== thumb && !it.isRecycled) it.recycle() }
+                if (thumb !== source && !thumb.isRecycled) thumb.recycle()
+            }
+        }
+    }
+    DisposableEffect(preview) {
+        onDispose {
+            preview?.let { if (!it.isRecycled) it.recycle() }
         }
     }
     Card(
@@ -219,10 +304,10 @@ private fun mapPreviewPoint(point: Offset, size: IntSize, bitmap: Bitmap): Offse
 }
 
 private enum class EditorTab(val title: String, val icon: String) {
-    LOOKS("Образы", "✨"), FILTERS("Фильтры", "🎨"), HAIR("Волосы", "💇"),
-    RETOUCH("Изъяны", "🩹"), LIGHT("Свет", "☀️"), COLOR("Цвет", "🌈"),
-    SKIN("Кожа", "🫧"), MAKEUP("Макияж", "💄"), FACE("Лицо", "🙂"), AI("Фон и AI", "✦"),
-    SHAPE("Форма", "〰️")
+    LOOKS("Впечатление", "✨"), FILTERS("Фильтры", "🎨"), HAIR("Укладка", "💇"),
+    HAIR_COLOR("Цвет волос", "🎨"), RETOUCH("Ретушь", "🩹"), LIGHT("Свет", "☀️"), COLOR("Цвет", "🌈"),
+    SKIN("Кожа", "🫧"), MAKEUP("Макияж", "💄"), SMILES("Улыбка", "😊"), FACE("Лицо", "🙂"), AI("Фон и AI", "✦"),
+    SHAPE("Размеры", "〰️"), GLASSES("Очки", "👓"), AGE("Возраст", "⌛")
 }
 
 @Composable
@@ -263,31 +348,170 @@ private fun FaceStudioApp() {
     var backgroundBlur by remember { mutableFloatStateOf(0.65f) }
     var hairMask by remember { mutableStateOf<HairMask?>(null) }
     var hairBusy by remember { mutableStateOf(false) }
+    var hairModelLoading by remember { mutableStateOf(true) }
+    var hairSegmenter by remember { mutableStateOf<ImageSegmenter?>(null) }
     var selectedHairColor by remember { mutableStateOf<Int?>(null) }
     var selectedHairTool by remember { mutableStateOf(HairTool.VOLUME) }
     var hairSmoothness by remember { mutableFloatStateOf(0f) }
     var hairShine by remember { mutableFloatStateOf(0f) }
     val hairProtectionMask = remember(hairMask) { hairMask?.categories?.map { if (it.toInt() == 0) 0f else 1f }?.toFloatArray() }
+    val faceShapeMask = remember(original, detectedFaces, selectedFaceIndex) { createFaceShapeMask(original, detectedFaces, selectedFaceIndex) }
     var portraitDetail by remember { mutableFloatStateOf(0f) }
+    var ageProcessor by remember { mutableStateOf<FaceAgeProcessor?>(null) }
+    var ageModelLoading by remember { mutableStateOf(false) }
+    var ageBusy by remember { mutableStateOf(false) }
+    var sourceAge by remember { mutableFloatStateOf(30f) }
+    var targetAge by remember { mutableFloatStateOf(65f) }
+    var ageStrength by remember { mutableFloatStateOf(1f) }
+    var retouchMode by remember { mutableStateOf(RetouchMode.HEAL) }
     var manualEdits by remember { mutableStateOf<Bitmap?>(null) }
+    var livePreview by remember { mutableStateOf<Bitmap?>(null) }
+    var brushBusy by remember { mutableStateOf(false) }
     var undoStack by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var redoStack by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+    var effectSnapshot by remember { mutableStateOf<EditorSnapshot?>(null) }
+    var snapshotRefreshToken by remember { mutableIntStateOf(0) }
+    var appliedUndo by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
+    var appliedRedo by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
     var brushSize by remember { mutableFloatStateOf(28f) }
     var brushStrength by remember { mutableFloatStateOf(0.55f) }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
-    val hairSegmenter = remember(context) {
-        val options = ImageSegmenter.ImageSegmenterOptions.builder()
-            .setBaseOptions(BaseOptions.builder().setModelAssetPath("hair_segmenter.tflite").build())
-            .setRunningMode(RunningMode.IMAGE)
-            .setOutputCategoryMask(true)
-            .setOutputConfidenceMasks(false)
-            .build()
-        ImageSegmenter.createFromOptions(context, options)
+    LaunchedEffect(context) {
+        try {
+            val loaded = withContext(Dispatchers.IO) {
+                val options = ImageSegmenter.ImageSegmenterOptions.builder()
+                    .setBaseOptions(BaseOptions.builder().setModelAssetPath("hair_segmenter.tflite").build())
+                    .setRunningMode(RunningMode.IMAGE)
+                    .setOutputCategoryMask(true)
+                    .setOutputConfidenceMasks(false)
+                    .build()
+                ImageSegmenter.createFromOptions(context, options)
+            }
+            hairSegmenter = loaded
+        } catch (error: Exception) {
+            Toast.makeText(context, "Не удалось загрузить модель волос: ${error.localizedMessage ?: "ошибка"}", Toast.LENGTH_LONG).show()
+        } finally {
+            hairModelLoading = false
+        }
     }
-    DisposableEffect(hairSegmenter) { onDispose { hairSegmenter.close() } }
+    DisposableEffect(hairSegmenter) { onDispose { hairSegmenter?.close() } }
+    LaunchedEffect(tab, context) {
+        if (tab == EditorTab.AGE && ageProcessor == null && !ageModelLoading) {
+            ageModelLoading = true
+            try {
+                ageProcessor = withContext(Dispatchers.IO) { FaceAgeProcessor(context) }
+            } catch (error: Exception) {
+                Toast.makeText(context, "Не удалось подготовить модель возраста: ${error.localizedMessage ?: "ошибка"}", Toast.LENGTH_LONG).show()
+            } finally {
+                ageModelLoading = false
+            }
+        }
+    }
+    DisposableEffect(ageProcessor) {
+        val processor = ageProcessor
+        onDispose { processor?.close() }
+    }
     val segmenter = remember { Segmentation.getClient(SelfieSegmenterOptions.Builder().setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE).build()) }
     DisposableEffect(segmenter) { onDispose { segmenter.close() } }
-    LaunchedEffect(original) { faceSettings = emptyList(); selectedFaceIndex = -1; portraitMask = null; hairMask = null; selectedHairColor = null; selectedHairTool = HairTool.VOLUME; hairSmoothness = 0f; hairShine = 0f; manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }
+    fun startPortraitSegmentation(photo: Bitmap) {
+        if (segmentationBusy || ageBusy || brushBusy || busy || hairBusy) return
+        segmentationBusy = true
+        scope.launch {
+            try {
+                val mask = withContext(Dispatchers.Default) {
+                    suspendCancellableCoroutine<PortraitMask> { continuation ->
+                        segmenter.process(InputImage.fromBitmap(photo, 0))
+                            .addOnSuccessListener { result ->
+                                if (continuation.isActive) {
+                                    val values = FloatArray(result.width * result.height)
+                                    result.buffer.asFloatBuffer().get(values)
+                                    continuation.resume(PortraitMask(values, result.width, result.height))
+                                }
+                            }
+                            .addOnFailureListener { error ->
+                                if (continuation.isActive) continuation.resumeWithException(error)
+                            }
+                    }
+                }
+                if (original === photo) {
+                    portraitMask = mask
+                    Toast.makeText(context, "Человек отделён от фона", Toast.LENGTH_SHORT).show()
+                }
+            } catch (error: Exception) {
+                Toast.makeText(context, "Ошибка сегментации: ${error.localizedMessage ?: "неизвестно"}", Toast.LENGTH_LONG).show()
+            } finally {
+                segmentationBusy = false
+            }
+        }
+    }
+    fun startHairSegmentation() {
+        val photo = original ?: return
+        val activeSegmenter = hairSegmenter
+        if (activeSegmenter == null) {
+            Toast.makeText(context, if (hairModelLoading) "Модель волос ещё загружается" else "Модель волос недоступна", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (hairBusy || ageBusy || brushBusy || segmentationBusy || busy) return
+        hairBusy = true
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.Default) {
+                    val mpImage = BitmapImageBuilder(photo).build()
+                    try {
+                        val segmentation = activeSegmenter.segment(mpImage)
+                        val maskImage = segmentation.categoryMask().get()
+                        try {
+                            val buffer = ByteBufferExtractor.extract(maskImage)
+                            buffer.rewind()
+                            val categories = ByteArray(buffer.remaining())
+                            buffer.get(categories)
+                            HairMask(categories, maskImage.width, maskImage.height)
+                        } finally {
+                            // MediaPipe returns the category mask as a native-backed MPImage.
+                            // Release it immediately after copying the compact category bytes.
+                            maskImage.close()
+                        }
+                    } finally {
+                        // The task does not take ownership of the input MPImage.
+                        mpImage.close()
+                    }
+                }
+                if (original === photo) {
+                    hairMask = result
+                    if (selectedHairColor == null) selectedHairColor = hairColors.first().second
+                }
+            } catch (error: Exception) {
+                Toast.makeText(context, "Не удалось распознать волосы: ${error.localizedMessage ?: "ошибка модели"}", Toast.LENGTH_LONG).show()
+            } finally {
+                hairBusy = false
+            }
+        }
+    }
+    LaunchedEffect(original) {
+        detectedFaces = emptyList()
+        faceSettings = emptyList()
+        selectedFaceIndex = -1
+        selected = Preset.ORIGINAL
+        brightness = 0f
+        saturation = 1f
+        warmth = 0f
+        portraitMask = null
+        backgroundBlur = 0.65f
+        hairMask = null
+        selectedHairColor = null
+        selectedHairTool = HairTool.VOLUME
+        hairSmoothness = 0f
+        hairShine = 0f
+        portraitDetail = 0f
+        manualEdits = null
+        livePreview = null
+        undoStack = emptyList()
+        redoStack = emptyList()
+        appliedUndo = emptyList()
+        appliedRedo = emptyList()
+        effectSnapshot = null
+        showOriginal = false
+    }
     LaunchedEffect(detectedFaces) {
         faceSettings = List(detectedFaces.size) { index -> faceSettings.getOrNull(index) ?: FaceEffectSettings() }
         if (selectedFaceIndex >= detectedFaces.size) selectedFaceIndex = -1
@@ -298,6 +522,69 @@ private fun FaceStudioApp() {
         }
     }
     val activeSettings = if (selectedFaceIndex in faceSettings.indices) faceSettings[selectedFaceIndex] else faceSettings.firstOrNull() ?: FaceEffectSettings()
+    fun captureEditorSnapshot() = EditorSnapshot(
+        preset = selected,
+        brightness = brightness,
+        saturation = saturation,
+        warmth = warmth,
+        brushSize = brushSize,
+        brushStrength = brushStrength,
+        faceSettings = faceSettings.toList(),
+        selectedFaceIndex = selectedFaceIndex,
+        portraitMask = portraitMask,
+        backgroundBlur = backgroundBlur,
+        hairMask = hairMask,
+        selectedHairColor = selectedHairColor,
+        selectedHairTool = selectedHairTool,
+        hairSmoothness = hairSmoothness,
+        hairShine = hairShine,
+        portraitDetail = portraitDetail,
+        manualEdits = manualEdits
+    )
+    fun restoreEditorSnapshot(snapshot: EditorSnapshot) {
+        selected = snapshot.preset
+        brightness = snapshot.brightness
+        saturation = snapshot.saturation
+        warmth = snapshot.warmth
+        brushSize = snapshot.brushSize
+        brushStrength = snapshot.brushStrength
+        faceSettings = snapshot.faceSettings
+        selectedFaceIndex = snapshot.selectedFaceIndex
+        portraitMask = snapshot.portraitMask
+        backgroundBlur = snapshot.backgroundBlur
+        hairMask = snapshot.hairMask
+        selectedHairColor = snapshot.selectedHairColor
+        selectedHairTool = snapshot.selectedHairTool
+        hairSmoothness = snapshot.hairSmoothness
+        hairShine = snapshot.hairShine
+        portraitDetail = snapshot.portraitDetail
+        manualEdits = snapshot.manualEdits
+        livePreview = null
+        undoStack = emptyList()
+        redoStack = emptyList()
+    }
+    val hasUnappliedChanges = effectSnapshot?.let { saved ->
+        selected != saved.preset ||
+        brightness != saved.brightness ||
+        saturation != saved.saturation ||
+        warmth != saved.warmth ||
+        brushSize != saved.brushSize ||
+        brushStrength != saved.brushStrength ||
+        faceSettings != saved.faceSettings ||
+        selectedFaceIndex != saved.selectedFaceIndex ||
+        portraitMask !== saved.portraitMask ||
+        backgroundBlur != saved.backgroundBlur ||
+        hairMask !== saved.hairMask ||
+        selectedHairColor != saved.selectedHairColor ||
+        selectedHairTool != saved.selectedHairTool ||
+        hairSmoothness != saved.hairSmoothness ||
+        hairShine != saved.hairShine ||
+        portraitDetail != saved.portraitDetail ||
+        manualEdits !== saved.manualEdits
+    } ?: false
+    LaunchedEffect(original, snapshotRefreshToken) {
+        effectSnapshot = captureEditorSnapshot()
+    }
     val effectsDetector = remember {
         FaceDetection.getClient(FaceDetectorOptions.Builder()
             .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
@@ -320,16 +607,45 @@ private fun FaceStudioApp() {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
             busy = true
-            original = withContext(Dispatchers.IO) {
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            try {
+                val decodedPhoto = withContext(Dispatchers.IO) {
+                    decodePhotoForEditing(context, uri)
+                }
+                if (decodedPhoto == null) {
+                    Toast.makeText(context, "Не удалось открыть фото", Toast.LENGTH_SHORT).show()
+                } else {
+                    // Invalidate every result derived from the previous photo before publishing the new one.
+                    detectedFaces = emptyList()
+                    faceSettings = emptyList()
+                    selectedFaceIndex = -1
+                    portraitMask = null
+                    backgroundBlur = 0.65f
+                    hairMask = null
+                    selectedHairColor = null
+                    selectedHairTool = HairTool.VOLUME
+                    hairSmoothness = 0f
+                    hairShine = 0f
+                    portraitDetail = 0f
+                    manualEdits = null
+                    livePreview = null
+                    undoStack = emptyList()
+                    redoStack = emptyList()
+                    appliedUndo = emptyList()
+                    appliedRedo = emptyList()
+                    effectSnapshot = null
+                    showOriginal = false
+                    original = decodedPhoto
+                    selected = Preset.ORIGINAL
+                    brightness = 0f
+                    saturation = 1f
+                    warmth = 0f
+                    showOriginal = false
+                }
+            } catch (error: Exception) {
+                Toast.makeText(context, "Ошибка открытия фото: ${error.localizedMessage ?: "неизвестно"}", Toast.LENGTH_LONG).show()
+            } finally {
+                busy = false
             }
-            selected = Preset.ORIGINAL
-            brightness = 0f
-            saturation = 1f
-            warmth = 0f
-            showOriginal = false
-            busy = false
-            if (original == null) Toast.makeText(context, "Не удалось открыть фото", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -389,36 +705,170 @@ private fun FaceStudioApp() {
                     Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp, bottom = 10.dp)
                         .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
                         .onSizeChanged { previewSize = it }
-                        .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, hairMask, hairProtectionMask) {
-                            if (tab == EditorTab.RETOUCH || tab == EditorTab.SHAPE || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS))) {
-                                var start = Offset.Zero
+                        .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, hairMask, hairProtectionMask, portraitMask, faceShapeMask, brushBusy, ageBusy, retouchMode) {
+                            if (!brushBusy && !ageBusy && (tab == EditorTab.RETOUCH || (tab == EditorTab.SHAPE && portraitMask != null && faceShapeMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS)))) {
                                 val path = mutableListOf<Offset>()
+                                var strokeBase: Bitmap? = null
+                                var previewBase: Bitmap? = null
+                                var previewOriginal: Bitmap? = null
+                                var previewFactor = 1f
+                                var previewJob: kotlinx.coroutines.Job? = null
+                                var pendingPreview: BrushPreviewWork? = null
+                                var previewSequence = 0L
                                 detectDragGestures(
-                                    onDragStart = { start = it; path.clear(); path.add(it) },
-                                    onDrag = { change, _ -> change.consume(); path.add(change.position) },
-                                    onDragEnd = {
-                                        val photo = original ?: return@detectDragGestures
-                                        val points = path.mapNotNull { mapPreviewPoint(it, previewSize, photo) }
-                                        if (points.isNotEmpty()) {
-                                            val base = manualEdits ?: photo
-                                            undoStack = (undoStack + listOf(base.copy(Bitmap.Config.ARGB_8888, true))).takeLast(12)
-                                            redoStack = emptyList()
-                                            val displayScale = minOf((previewSize.width - 14f) / photo.width, (previewSize.height - 14f) / photo.height).coerceAtLeast(0.001f)
-                                            val radius = (brushSize / displayScale).coerceIn(5f, photo.width * 0.22f)
-                                            manualEdits = when {
-                                                tab == EditorTab.RETOUCH || (tab == EditorTab.HAIR && selectedHairTool == HairTool.FLYAWAYS) -> healStroke(base, points, radius.coerceAtMost(24f / displayScale))
-                                                tab == EditorTab.HAIR -> {
-                                                    val p0 = points.first(); val p1 = points.last()
-                                                    val delta = Offset((p1.x - p0.x) * brushStrength, (p1.y - p0.y) * brushStrength)
-                                                    liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, hairProtectionMask, hairMask?.width ?: 0, hairMask?.height ?: 0)
-                                                }
-                                                else -> {
-                                                    val p0 = points.first(); val p1 = points.last()
-                                                    val delta = Offset((p1.x - p0.x) * brushStrength, (p1.y - p0.y) * brushStrength)
-                                                    liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, portraitMask?.confidence, portraitMask?.width ?: 0, portraitMask?.height ?: 0)
+                                    onDragStart = { point ->
+                                        path.clear()
+                                        path.add(point)
+                                        strokeBase = manualEdits ?: original
+                                        livePreview = null
+                                        val base = strokeBase
+                                        if (base != null) {
+                                            previewFactor = minOf(1f, 840f / maxOf(base.width, base.height).toFloat())
+                                            previewBase = if (previewFactor < 1f) Bitmap.createScaledBitmap(base,
+                                                (base.width * previewFactor).toInt().coerceAtLeast(1),
+                                                (base.height * previewFactor).toInt().coerceAtLeast(1), true) else base
+                                            val untouched = original
+                                            previewOriginal = if (untouched != null && previewFactor < 1f) Bitmap.createScaledBitmap(
+                                                untouched,
+                                                (base.width * previewFactor).toInt().coerceAtLeast(1),
+                                                (base.height * previewFactor).toInt().coerceAtLeast(1), true
+                                            ) else untouched
+                                        }
+                                    },
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        path.add(change.position)
+                                        val photo = original
+                                        val base = previewBase
+                                        if (photo != null && base != null) {
+                                            val livePath = if (path.size > 48) {
+                                                val stride = kotlin.math.ceil(path.size / 48f).toInt()
+                                                path.filterIndexed { index, _ -> index % stride == 0 || index == path.lastIndex }
+                                            } else path
+                                            val previewPoints = livePath.mapNotNull { mapPreviewPoint(it, previewSize, photo) }
+                                                .map { Offset(it.x * previewFactor, it.y * previewFactor) }
+                                            if (previewPoints.isNotEmpty()) {
+                                                val displayScale = minOf((previewSize.width - 14f) / photo.width, (previewSize.height - 14f) / photo.height).coerceAtLeast(0.001f)
+                                                val radius = (brushSize / displayScale * previewFactor).coerceIn(3f, base.width * 0.22f)
+                                                val activeTab = tab
+                                                val activeHairTool = selectedHairTool
+                                                val activeStrength = brushStrength
+                                                val activeHairMask = hairMask
+                                                val activeHairProtection = hairProtectionMask
+                                                val activeFaceMask = faceShapeMask
+                                                val activeRetouchMode = retouchMode
+                                                val activeOriginal = previewOriginal
+                                                val request = ++previewSequence
+                                                // Coalesce pointer events: one CPU render runs while only the newest
+                                                // pending finger position is retained for the next render.
+                                                pendingPreview = BrushPreviewWork(
+                                                    request, base, previewPoints,
+                                                    if (activeTab == EditorTab.RETOUCH || (activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS))
+                                                        radius.coerceAtMost(24f / displayScale * previewFactor)
+                                                    else radius * 2.4f,
+                                                    activeTab, activeHairTool, activeStrength,
+                                                    activeHairProtection, activeHairMask, activeFaceMask,
+                                                    activeRetouchMode, activeOriginal
+                                                )
+                                                if (previewJob?.isActive != true) {
+                                                    previewJob = scope.launch {
+                                                        while (true) {
+                                                            val work = pendingPreview ?: break
+                                                            pendingPreview = null
+                                                            var generatedPreview: Bitmap? = null
+                                                            try {
+                                                                withContext(Dispatchers.Default) {
+                                                                    generatedPreview = when {
+                                                                        work.tab == EditorTab.RETOUCH && work.retouchMode == RetouchMode.ERASE ->
+                                                                            restoreStroke(work.bitmap, work.originalBitmap ?: work.bitmap, work.points, work.radius, work.strength)
+                                                                        work.tab == EditorTab.RETOUCH || (work.tab == EditorTab.HAIR && work.hairTool == HairTool.FLYAWAYS) ->
+                                                                            healStroke(work.bitmap, work.points, work.radius)
+                                                                        work.tab == EditorTab.HAIR ->
+                                                                            liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.hairProtection, work.hairMask?.width ?: 0, work.hairMask?.height ?: 0)
+                                                                        else ->
+                                                                            liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.faceMask, 256, 256)
+                                                                    }
+                                                                }
+                                                                val result = generatedPreview
+                                                                if (result != null && work.sequence == previewSequence) {
+                                                                    livePreview = result
+                                                                    generatedPreview = null
+                                                                }
+                                                            } finally {
+                                                                generatedPreview?.takeIf { it !== work.bitmap && !it.isRecycled }?.recycle()
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
+                                    },
+                                    onDragEnd = {
+                                        val previewToJoin = previewJob
+                                        pendingPreview = null
+                                        previewJob?.cancel()
+                                        previewSequence++
+                                        val photo = original
+                                        val base = strokeBase
+                                        val points = if (photo != null) path.mapNotNull { mapPreviewPoint(it, previewSize, photo) } else emptyList()
+                                        if (photo != null && base != null && points.isNotEmpty()) {
+                                            brushBusy = true
+                                            val activeTab = tab
+                                            val activeHairTool = selectedHairTool
+                                            val activeRetouchMode = retouchMode
+                                            val activeBrushSize = brushSize
+                                            val activeBrushStrength = brushStrength
+                                            val activeHairProtection = hairProtectionMask
+                                            val activeHairMask = hairMask
+                                            val activePortraitMask = portraitMask
+                                            val activeFaceShapeMask = faceShapeMask
+                                            val displayScale = minOf((previewSize.width - 14f) / photo.width, (previewSize.height - 14f) / photo.height).coerceAtLeast(0.001f)
+                                            val radius = (activeBrushSize / displayScale).coerceIn(5f, photo.width * 0.22f)
+                                            scope.launch {
+                                                try {
+                                                    previewToJoin?.join()
+                                                    val result = withContext(Dispatchers.Default) {
+                                                        when {
+                                                            activeTab == EditorTab.RETOUCH && activeRetouchMode == RetouchMode.ERASE ->
+                                                                restoreStroke(base, photo, points, radius.coerceAtMost(24f / displayScale), activeBrushStrength)
+                                                            activeTab == EditorTab.RETOUCH || (activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS) ->
+                                                                healStroke(base, points, radius.coerceAtMost(24f / displayScale))
+                                                            activeTab == EditorTab.HAIR -> {
+                                                                liquifyStroke(base, points, radius * 2.4f, activeBrushStrength, activeHairProtection, activeHairMask?.width ?: 0, activeHairMask?.height ?: 0)
+                                                            }
+                                                            else -> {
+                                                                liquifyStroke(base, points, radius * 2.4f, activeBrushStrength, activeFaceShapeMask, 256, 256)
+                                                            }
+                                                        }
+                                                    }
+                                                    undoStack = pushBitmapHistory(undoStack, base)
+                                                    redoStack = emptyList()
+                                                    manualEdits = result
+                                                } catch (error: Exception) {
+                                                    Toast.makeText(context, "Ошибка обработки кисти: ${error.localizedMessage ?: "неизвестно"}", Toast.LENGTH_LONG).show()
+                                                } finally {
+                                                    livePreview = null
+                                                    previewBase = null
+                                                    previewOriginal = null
+                                                    strokeBase = null
+                                                    brushBusy = false
+                                                }
+                                            }
+                                        } else {
+                                            livePreview = null
+                                            previewBase = null
+                                            previewOriginal = null
+                                            strokeBase = null
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        pendingPreview = null
+                                        previewJob?.cancel()
+                                        previewSequence++
+                                        livePreview = null
+                                        previewBase = null
+                                        previewOriginal = null
+                                        strokeBase = null
                                     }
                                 )
                             }
@@ -433,25 +883,50 @@ private fun FaceStudioApp() {
                             Spacer(Modifier.height(6.dp))
                             Text("Выбери снимок, чтобы начать редактирование", color = Color(0xFF687386), textAlign = TextAlign.Center)
                             Spacer(Modifier.height(18.dp))
-                            Button(onClick = { picker.launch("image/*") }) { Text("Выбрать фото") }
+                            Button(onClick = { picker.launch("image/*") }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { Text("Выбрать фото") }
                         }
                     } else {
-                        val renderSource = manualEdits ?: photo
-                        val rendered = remember(photo, renderSource, selected, brightness, saturation, warmth, showOriginal, faceSettings, detectedFaces, portraitMask, backgroundBlur, hairMask, selectedHairColor, portraitDetail, hairSmoothness, hairShine) {
-                            if (showOriginal) photo else {
-                                val edited = applyFaceEffects(
-                                    applyAdjustments(applyPreset(renderSource, selected), brightness, saturation, warmth),
-                                    detectedFaces, faceSettings
-                                )
-                                val mask = portraitMask
-                                val withBackground = if (mask != null && backgroundBlur > 0f) applyPortraitBlur(edited, mask, backgroundBlur) else edited
-                                val hMask = hairMask
-                                val hColor = selectedHairColor
-                                applyDetailEnhancement(if (hMask != null) applyHairFinish(if (hColor != null) applyHairColor(withBackground, hMask, hColor) else withBackground, hMask.categories, hMask.width, hMask.height, hairSmoothness, hairShine) else withBackground, portraitDetail)
+                        val renderSource = livePreview ?: manualEdits ?: photo
+                        val renderFaces = if (livePreview == null) detectedFaces else emptyList()
+                        var rendered by remember { mutableStateOf<Bitmap?>(null) }
+                        var renderedForPhoto by remember { mutableStateOf<Bitmap?>(null) }
+                        LaunchedEffect(photo, renderSource, selected, brightness, saturation, warmth, showOriginal, faceSettings, renderFaces, portraitMask, backgroundBlur, hairMask, selectedHairColor, portraitDetail, hairSmoothness, hairShine) {
+                            if (renderedForPhoto !== photo) {
+                                rendered = photo
+                                renderedForPhoto = photo
+                            }
+                            if (showOriginal) {
+                                rendered = photo
+                            } else {
+                                var pendingBitmap: Bitmap? = null
+                                try {
+                                    val result = withContext(Dispatchers.Default) {
+                                        renderExportBitmap(
+                                            renderSource, selected, brightness, saturation, warmth,
+                                            renderFaces, faceSettings, portraitMask, backgroundBlur, hairMask,
+                                            selectedHairColor, hairSmoothness, hairShine, portraitDetail
+                                        ).also { pendingBitmap = it }
+                                    }
+                                    currentCoroutineContext().ensureActive()
+                                    rendered = result
+                                    pendingBitmap = null
+                                } finally {
+                                    pendingBitmap?.let {
+                                        if (it !== photo && it !== renderSource && !it.isRecycled) it.recycle()
+                                    }
+                                }
                             }
                         }
-                        Image(
-                            bitmap = rendered.asImageBitmap(),
+                        val previewBitmap = rendered ?: photo
+                        DisposableEffect(previewBitmap, photo, renderSource) {
+                            onDispose {
+                                if (previewBitmap !== photo && previewBitmap !== renderSource && !previewBitmap.isRecycled) {
+                                    previewBitmap.recycle()
+                                }
+                            }
+                        }
+                        if (previewBitmap != null) Image(
+                            bitmap = previewBitmap.asImageBitmap(),
                             contentDescription = "Предпросмотр фотографии",
                             modifier = Modifier.fillMaxSize().padding(7.dp),
                             contentScale = ContentScale.Fit
@@ -463,7 +938,7 @@ private fun FaceStudioApp() {
                             ) { Text("ОРИГИНАЛ", Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = Color(0xFF202536), style = MaterialTheme.typography.labelSmall) }
                         }
                     }
-                    if (busy) CircularProgressIndicator(color = Color(0xFFFFC46B))
+                    if (busy || brushBusy || ageBusy) CircularProgressIndicator(color = Color(0xFFFFC46B))
                 }
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -483,7 +958,7 @@ private fun FaceStudioApp() {
 
                 when (tab) {
                     EditorTab.LOOKS -> {
-                        Text("ГОТОВЫЕ ОБРАЗЫ", Modifier.fillMaxWidth(), color = Color.LightGray, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text("ГОТОВЫЕ ОБРАЗЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(7.dp))
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             beautyPresets.forEach { look ->
@@ -506,7 +981,7 @@ private fun FaceStudioApp() {
                         }
                     }
                     EditorTab.FILTERS -> {
-                        Text("ЦВЕТОВЫЕ ФИЛЬТРЫ", Modifier.fillMaxWidth(), color = Color.LightGray, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text("ЦВЕТОВЫЕ ФИЛЬТРЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(7.dp))
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Preset.entries.forEach { preset ->
@@ -517,35 +992,12 @@ private fun FaceStudioApp() {
                     EditorTab.HAIR -> {
                         Text("ИНСТРУМЕНТЫ ДЛЯ ВОЛОС", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         if (hairMask == null) {
-                            Text("Сначала распознаём волосы, затем выбираем цвет. Фото остаётся сверху.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                            Text("Сначала распознаём волосы, затем выбираем цвет. Фото остаётся сверху.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Button(
-                                onClick = {
-                                    val photo = original
-                                    if (photo != null && !hairBusy) {
-                                        hairBusy = true
-                                        scope.launch {
-                                            try {
-                                                val result = withContext(Dispatchers.Default) {
-                                                    val mpImage = BitmapImageBuilder(photo).build()
-                                                    val segmentation = hairSegmenter.segment(mpImage)
-                                                    val maskImage = segmentation.categoryMask().get()
-                                                    val buffer = ByteBufferExtractor.extract(maskImage)
-                                                    buffer.rewind()
-                                                    val categories = ByteArray(buffer.remaining())
-                                                    buffer.get(categories)
-                                                    HairMask(categories, maskImage.width, maskImage.height)
-                                                }
-                                                hairMask = result
-                                                if (selectedHairColor == null) selectedHairColor = hairColors.first().second
-                                            } catch (error: Exception) {
-                                                Toast.makeText(context, "Не удалось распознать волосы: ${error.localizedMessage ?: "ошибка модели"}", Toast.LENGTH_LONG).show()
-                                            } finally { hairBusy = false }
-                                        }
-                                    }
-                                },
-                                enabled = original != null && !hairBusy
+                                onClick = { startHairSegmentation() },
+                                enabled = original != null && !hairBusy && !ageBusy && !brushBusy && !segmentationBusy && !busy && hairSegmenter != null
                             ) {
-                                if (hairBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                if (hairBusy || hairModelLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                 else Text("Распознать волосы")
                             }
                         } else {
@@ -583,17 +1035,33 @@ private fun FaceStudioApp() {
                                     AdjustmentSlider("Блеск", hairShine, 0f..1f) { hairShine = it }
                                 }
                             }
-                            Text("ЦВЕТ ВОЛОС", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Text("Окрашивание вынесено в отдельный раздел, чтобы инструменты формы и цвета не смешивались.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(onClick = { tab = EditorTab.HAIR_COLOR }) { Text("Перейти к цвету волос") }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
+                                OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
+                                TextButton(onClick = { hairSmoothness = 0f; hairShine = 0f; manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }) { Text("Сбросить все локальные правки") }
+                            }
+                            Text("Объём, приглаживание и ретушь отдельных волосков работают по распознанной области или кисти. Окрашивание находится в отдельном разделе. Новая форма причёски не подменяется фальшивым эффектом.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    EditorTab.HAIR_COLOR -> {
+                        Text("ЦВЕТ ВОЛОС", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        if (hairMask == null) {
+                            Text("Сначала отделим волосы от фона, чтобы окрашивание не затронуло лицо и одежду.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            Button(
+                                onClick = { startHairSegmentation() },
+                                enabled = original != null && !hairBusy && !ageBusy && !brushBusy && !segmentationBusy && !busy
+                            ) {
+                                if (hairBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                else Text("Распознать волосы")
+                            }
+                        } else {
+                            Text("Выбери оттенок. Маска ограничивает окрашивание распознанными волосами.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                 hairColors.forEach { (name, color) ->
-                                    Column(
-                                        Modifier.width(72.dp).clickable { selectedHairColor = color },
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Box(
-                                            Modifier.size(48.dp).background(Color(color), CircleShape),
-                                            contentAlignment = Alignment.Center
-                                        ) {
+                                    Column(Modifier.width(72.dp).clickable { selectedHairColor = color }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Box(Modifier.size(48.dp).background(Color(color), CircleShape), contentAlignment = Alignment.Center) {
                                             if (selectedHairColor == color) Text("✓", color = Color(0xFF202536), fontWeight = FontWeight.Bold)
                                         }
                                         Text(name, color = Color(0xFF596276), style = MaterialTheme.typography.labelSmall, maxLines = 1)
@@ -601,21 +1069,30 @@ private fun FaceStudioApp() {
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = redoStack + listOf(manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
-                                OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = undoStack + listOf((manualEdits ?: original!!).copy(Bitmap.Config.ARGB_8888, true)); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
-                                TextButton(onClick = { selectedHairColor = null; hairSmoothness = 0f; hairShine = 0f; manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }) { Text("Сброс") }
+                                OutlinedButton(onClick = { selectedHairColor = null }) { Text("Оригинальный цвет") }
+                                TextButton(onClick = { hairMask = null; selectedHairColor = null }) { Text("Сбросить маску") }
                             }
-                            Text("Цвет, объём, приглаживание и ретушь отдельных волосков работают по распознанной области или кисти. Новая форма причёски не подменяется фальшивым эффектом.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     EditorTab.RETOUCH -> {
-                        Text("УДАЛЕНИЕ МЕЛКИХ ДЕФЕКТОВ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Text("Проводи пальцем по прыщикам и небольшим пятнам на фото. Кисть берёт текстуру рядом и мягко перекрывает дефект.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        Text("РЕТУШЬ И ВОССТАНОВЛЕНИЕ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = retouchMode == RetouchMode.HEAL, onClick = { retouchMode = RetouchMode.HEAL }, label = { Text("Лечение дефектов") })
+                            FilterChip(selected = retouchMode == RetouchMode.ERASE, onClick = { retouchMode = RetouchMode.ERASE }, label = { Text("Стереть правки") })
+                        }
+                        Text(
+                            if (retouchMode == RetouchMode.HEAL) "Проводи по прыщикам и небольшим пятнам. Кисть берёт текстуру рядом и мягко перекрывает дефект."
+                            else "Возвращает исходные пиксели под кистью, отменяя локальные изменения, включая ретушь, деформацию и эффект возраста. Общие фильтры, макияж и настройки лица сохраняются.",
+                            color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall
+                        )
                         AdjustmentSlider("Размер кисти", brushSize, 8f..64f) { brushSize = it }
+                        if (retouchMode == RetouchMode.ERASE) {
+                            AdjustmentSlider("Сила восстановления", brushStrength, 0.1f..1f) { brushStrength = it }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = redoStack + listOf(manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
-                            OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = undoStack + listOf((manualEdits ?: original!!).copy(Bitmap.Config.ARGB_8888, true)); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
-                            TextButton(onClick = { manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }) { Text("Сброс") }
+                            OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
+                            OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
+                            TextButton(onClick = { manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }) { Text("Сбросить все локальные правки") }
                         }
                     }
                     EditorTab.LIGHT -> {
@@ -627,81 +1104,181 @@ private fun FaceStudioApp() {
                     }
                     EditorTab.SKIN -> {
                         FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
-                        if (detectedFaces.isEmpty()) Text("Лицо пока не найдено. Выбери фотографию, где лица хорошо видны.", color = Color.LightGray)
-                        AdjustmentSlider("Сглаживание кожи", activeSettings.smoothing, 0f..1f) { value ->
-                            updateFaceSetting { settings -> settings.copy(smoothing = value.coerceIn(0f, 1f)) }
+                        if (detectedFaces.isEmpty()) {
+                            Text("Сначала выбери фотографию, на которой хорошо видно лицо. После распознавания станут доступны настройки кожи.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            AdjustmentSlider("Сглаживание кожи", activeSettings.smoothing, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(smoothing = value.coerceIn(0f, 1f)) }
+                            }
+                            AdjustmentSlider("Осветлить область под глазами", activeSettings.underEyeBrightening, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(underEyeBrightening = value.coerceIn(0f, 1f)) }
+                            }
+                            Text(if (selectedFaceIndex == -1) "Настройка применяется ко всем найденным лицам." else "Настройка применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         }
-                        Text(if (selectedFaceIndex == -1) "Настройка применяется ко всем найденным лицам." else "Настройка применяется только к лицу ${selectedFaceIndex + 1}.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
                     EditorTab.MAKEUP -> {
                         FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
-                        AdjustmentSlider("Румяна", activeSettings.blush, 0f..1f) { value ->
-                            updateFaceSetting { settings -> settings.copy(blush = value.coerceIn(0f, 1f)) }
+                        if (detectedFaces.isEmpty()) {
+                            Text("Сначала выбери фотографию, на которой хорошо видно лицо. Макияж появится после распознавания.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            AdjustmentSlider("Румяна", activeSettings.blush, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(blush = value.coerceIn(0f, 1f)) }
+                            }
+                            AdjustmentSlider("Помада", activeSettings.lipstick, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(lipstick = value.coerceIn(0f, 1f)) }
+                            }
+                            AdjustmentSlider("Осветление глаз", activeSettings.eyeBrightening, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(eyeBrightening = value.coerceIn(0f, 1f)) }
+                            }
+                            Text(if (selectedFaceIndex == -1) "Макияж применяется ко всем лицам." else "Макияж применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         }
-                        AdjustmentSlider("Помада", activeSettings.lipstick, 0f..1f) { value ->
-                            updateFaceSetting { settings -> settings.copy(lipstick = value.coerceIn(0f, 1f)) }
+                    }
+                    EditorTab.SMILES -> {
+                        FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
+                        if (detectedFaces.isEmpty()) {
+                            Text("Для коррекции улыбки нужно распознанное лицо с видимым ртом.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            AdjustmentSlider("Выразительность улыбки", activeSettings.smile, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(smile = value.coerceIn(0f, 1f)) }
+                            }
+                            Text("Мягко приподнимает уголки рта и немного расширяет область улыбки. Результат зависит от качества распознавания губ.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         }
-                        AdjustmentSlider("Осветление глаз", activeSettings.eyeBrightening, 0f..1f) { value ->
-                            updateFaceSetting { settings -> settings.copy(eyeBrightening = value.coerceIn(0f, 1f)) }
-                        }
-                        Text(if (selectedFaceIndex == -1) "Макияж применяется ко всем лицам." else "Макияж применяется только к лицу ${selectedFaceIndex + 1}.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
                     EditorTab.FACE -> {
                         if (original != null) FaceDetectionPanel(original!!)
-                        else Text("Сначала выбери фотографию", color = Color.LightGray)
+                        else Text("Сначала выбери фотографию", color = Color(0xFF687386))
+                    }
+                    EditorTab.GLASSES -> {
+                        FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
+                        if (detectedFaces.isEmpty()) {
+                            Text("Сначала выбери фото с хорошо видимыми глазами. После распознавания можно примерить оправу.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            Text("Вариант оправы", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
+                            val styles = listOf("Классические", "Солнцезащитные", "Тонкая оправа", "Овальные")
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                styles.forEachIndexed { index, label ->
+                                    FilterChip(
+                                        selected = activeSettings.glassesStyle == index,
+                                        onClick = { updateFaceSetting { it.copy(glassesStyle = index) } },
+                                        label = { Text(label) }
+                                    )
+                                }
+                            }
+                            Text(if (selectedFaceIndex == -1) "Очки применяются ко всем найденным лицам." else "Очки применяются только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { updateFaceSetting { it.copy(glassesStyle = -1) } }) { Text("Снять очки") }
+                        }
+                    }
+                    EditorTab.AGE -> {
+                        FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
+                        if (detectedFaces.isEmpty()) {
+                            Text("Для изменения возраста нужно распознанное лицо на фото.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            AdjustmentSlider("Возраст на фото: ${sourceAge.toInt()} лет", sourceAge, 5f..90f) { sourceAge = it }
+                            AdjustmentSlider("Новый возраст: ${targetAge.toInt()} лет", targetAge, 5f..90f) { targetAge = it }
+                            AdjustmentSlider("Сила эффекта", ageStrength, 0.25f..1.5f) { ageStrength = it }
+                            if (ageModelLoading) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    Text("Подготавливаем встроенную модель возраста…", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                }
+                            } else if (ageProcessor == null) {
+                                Text("Модель FRAN уже встроена в APK. При первом открытии раздела она копируется в хранилище приложения.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                Button(
+                                    onClick = {
+                                        val processor = ageProcessor
+                                        val photo = manualEdits ?: original
+                                        val faces = if (selectedFaceIndex in detectedFaces.indices) listOf(detectedFaces[selectedFaceIndex]) else detectedFaces
+                                        val inputSourceAge = sourceAge.toInt()
+                                        val inputTargetAge = targetAge.toInt()
+                                        val inputStrength = ageStrength
+                                        if (processor != null && photo != null && faces.isNotEmpty() && !ageBusy && !busy && !brushBusy && !segmentationBusy && !hairBusy) {
+                                            ageBusy = true
+                                            scope.launch {
+                                                try {
+                                                    val base: Bitmap = photo!!
+                                                    val result = withContext(Dispatchers.Default) {
+                                                        var edited = base
+                                                        try {
+                                                            faces.forEach { face ->
+                                                                val next = processor.apply(edited, face, inputSourceAge, inputTargetAge, inputStrength)
+                                                                if (edited !== base && edited !== next) edited.recycle()
+                                                                edited = next
+                                                            }
+                                                            edited
+                                                        } catch (error: Exception) {
+                                                            if (edited !== base && !edited.isRecycled) edited.recycle()
+                                                            throw error
+                                                        }
+                                                    }
+                                                    undoStack = pushBitmapHistory(undoStack, base)
+                                                    redoStack = emptyList()
+                                                    manualEdits = result
+                                                } catch (error: Exception) {
+                                                    Toast.makeText(context, "Не удалось изменить возраст: ${error.localizedMessage ?: "ошибка модели"}", Toast.LENGTH_LONG).show()
+                                                } finally {
+                                                    ageBusy = false
+                                                }
+                                            }
+                                        }
+                                    },
+                                    enabled = ageProcessor != null && !ageBusy && !busy && !brushBusy && !segmentationBusy && !hairBusy && sourceAge.toInt() != targetAge.toInt(),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    if (ageBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    else Text("Применить изменение возраста")
+                                }
+                                Text("Обработка выполняется на устройстве. Один выбранный человек или все найденные лица.", color = Color(0xFF39835C), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     }
                     EditorTab.SHAPE -> {
                         Text("КОРРЕКЦИЯ ФОРМЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Text("Проведи пальцем по области и слегка потяни контур в нужную сторону. Работает локальная деформация изображения, а не фильтр размытия.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                        AdjustmentSlider("Размер области", brushSize, 18f..110f) { brushSize = it }
-                        AdjustmentSlider("Сила деформации", brushStrength, 0.1f..1f) { brushStrength = it }
+                        FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
+                        if (detectedFaces.isNotEmpty()) {
+                            AdjustmentSlider("Сузить нос", activeSettings.noseSlimming, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(noseSlimming = value.coerceIn(0f, 1f)) }
+                            }
+                            AdjustmentSlider("Объём губ", activeSettings.lipPlump, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(lipPlump = value.coerceIn(0f, 1f)) }
+                            }
+                            AdjustmentSlider("Поднять скулы", activeSettings.cheekLift, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(cheekLift = value.coerceIn(0f, 1f)) }
+                            }
+                        }
+                        Text("Автокоррекция носа и губ работает по контурам лица. Кисть формы ограничена маской выбранного лица.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        if (portraitMask == null || faceShapeMask == null) {
+                            if (detectedFaces.isEmpty()) Text("Сначала дождись распознавания лица на фотографии.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            Button(
+                                onClick = { original?.let { startPortraitSegmentation(it) } },
+                                enabled = original != null && !segmentationBusy && !ageBusy && !brushBusy && !hairBusy && !busy && portraitMask == null
+                            ) {
+                                if (segmentationBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                else Text(if (portraitMask == null) "Защитить фон и включить форму" else "Ожидаем распознавание лица")
+                            }
+                        } else {
+                            Text("Маска лица активна. Деформация ограничена лицом, фон защищён.", color = Color(0xFF39835C), style = MaterialTheme.typography.bodySmall)
+                            AdjustmentSlider("Размер области", brushSize, 18f..110f) { brushSize = it }
+                            AdjustmentSlider("Сила деформации", brushStrength, 0.1f..1f) { brushStrength = it }
+                            TextButton(onClick = { portraitMask = null }) { Text("Сбросить маску защиты") }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = redoStack + listOf(manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
-                            OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = undoStack + listOf((manualEdits ?: original!!).copy(Bitmap.Config.ARGB_8888, true)); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
+                            OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
+                            OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
                             TextButton(onClick = { manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }) { Text("Сброс") }
                         }
                     }
                     EditorTab.AI -> {
                         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("AI-ИНСТРУМЕНТЫ", color = Color(0xFFFFC46B), fontWeight = FontWeight.Bold)
-                                Text("Детализация портрета", color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
+                                Text("AI-ИНСТРУМЕНТЫ", color = Color(0xFFB07A24), fontWeight = FontWeight.Bold)
+                                Text("Детализация портрета", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
                                 AdjustmentSlider("Локальная резкость", portraitDetail, 0f..1f) { portraitDetail = it }
-                                Text("Это классическое улучшение деталей, не генеративная нейросеть. Оно не меняет черты лица.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
-                                Text("Портретная сегментация работает локально: модель отделяет человека от фона прямо на телефоне.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                Text("Это классическое улучшение деталей, не генеративная нейросеть. Оно не меняет черты лица.", color = Color(0xFF8A6427), style = MaterialTheme.typography.bodySmall)
+                                Text("Портретная сегментация работает локально: модель отделяет человека от фона прямо на телефоне.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                                 Button(
-                                    onClick = {
-                                        val photo = original
-                                        if (photo != null && !segmentationBusy) {
-                                            segmentationBusy = true
-                                            scope.launch {
-                                                try {
-                                                    val mask = withContext(Dispatchers.Default) {
-                                                        suspendCancellableCoroutine<PortraitMask> { continuation ->
-                                                            segmenter.process(InputImage.fromBitmap(photo, 0))
-                                                                .addOnSuccessListener { result ->
-                                                                    if (continuation.isActive) {
-                                                                        val values = FloatArray(result.width * result.height)
-                                                                        result.buffer.asFloatBuffer().get(values)
-                                                                        continuation.resume(PortraitMask(values, result.width, result.height))
-                                                                    }
-                                                                }
-                                                                .addOnFailureListener { error ->
-                                                                    if (continuation.isActive) continuation.resumeWithException(error)
-                                                                }
-                                                        }
-                                                    }
-                                                    portraitMask = mask
-                                                    Toast.makeText(context, "Человек отделён от фона", Toast.LENGTH_SHORT).show()
-                                                } catch (error: Exception) {
-                                                    Toast.makeText(context, "Ошибка сегментации: ${error.localizedMessage ?: "неизвестно"}", Toast.LENGTH_LONG).show()
-                                                } finally {
-                                                    segmentationBusy = false
-                                                }
-                                            }
-                                        }
-                                    },
-                                    enabled = original != null && !segmentationBusy,
+                                    onClick = { original?.let { startPortraitSegmentation(it) } },
+                                    enabled = original != null && !segmentationBusy && !ageBusy && !brushBusy && !hairBusy && !busy,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     if (segmentationBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -718,35 +1295,132 @@ private fun FaceStudioApp() {
                     }
                 }
 
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { effectSnapshot?.let { restoreEditorSnapshot(it) } },
+                        modifier = Modifier.weight(1f),
+                        enabled = original != null && effectSnapshot != null && !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy
+                    ) { Text("Отменить эффект") }
+                    Button(
+                        onClick = {
+                            effectSnapshot?.let { previous ->
+                                appliedUndo = pushSnapshotHistory(appliedUndo, previous)
+                                appliedRedo = emptyList()
+                            }
+                            effectSnapshot = captureEditorSnapshot()
+                        },
+                        modifier = Modifier.weight(1f),
+                        enabled = original != null && hasUnappliedChanges && !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy
+                    ) { Text("Применить") }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            if (hasUnappliedChanges) {
+                                effectSnapshot?.let { restoreEditorSnapshot(it) }
+                            } else {
+                                val target = appliedUndo.lastOrNull()
+                                if (target != null) {
+                                    appliedRedo = pushSnapshotHistory(appliedRedo, captureEditorSnapshot())
+                                    appliedUndo = appliedUndo.dropLast(1)
+                                    restoreEditorSnapshot(target)
+                                    effectSnapshot = target
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        enabled = (hasUnappliedChanges || appliedUndo.isNotEmpty()) && !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy
+                    ) { Text(if (hasUnappliedChanges) "↶ Отменить правки" else "↶ История") }
+                    OutlinedButton(
+                        onClick = {
+                            val target = appliedRedo.lastOrNull()
+                            if (target != null) {
+                                appliedUndo = pushSnapshotHistory(appliedUndo, captureEditorSnapshot())
+                                appliedRedo = appliedRedo.dropLast(1)
+                                restoreEditorSnapshot(target)
+                                effectSnapshot = target
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        enabled = !hasUnappliedChanges && appliedRedo.isNotEmpty() && !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy
+                    ) { Text("↷ Повторить") }
+                }
                 Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = { picker.launch("image/*") }, Modifier.weight(1f)) { Text("Открыть фото") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            selected = Preset.ORIGINAL
+                            brightness = 0f
+                            saturation = 1f
+                            warmth = 0f
+                            tab = EditorTab.LOOKS
+                            faceSettings = List(detectedFaces.size) { FaceEffectSettings() }
+                            selectedFaceIndex = -1
+                            portraitMask = null
+                            backgroundBlur = 0.65f
+                            hairMask = null
+                            selectedHairColor = null
+                            hairSmoothness = 0f
+                            hairShine = 0f
+                            selectedHairTool = HairTool.VOLUME
+                            portraitDetail = 0f
+                            manualEdits = null
+                            livePreview = null
+                            undoStack = emptyList()
+                            redoStack = emptyList()
+                            appliedUndo = emptyList()
+                            appliedRedo = emptyList()
+                            snapshotRefreshToken++
+                            showOriginal = false
+                        },
+                        Modifier.weight(1f),
+                        enabled = original != null && !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy
+                    ) { Text("Отменить всё") }
+                    OutlinedButton(onClick = { picker.launch("image/*") }, Modifier.weight(1f), enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { Text("Открыть фото") }
                     Button(
                         onClick = {
                             val photo = original
                             if (photo != null && !busy) {
                                 busy = true
+                                val sourcePhoto = manualEdits ?: photo
+                                val exportPreset = selected
+                                val exportBrightness = brightness
+                                val exportSaturation = saturation
+                                val exportWarmth = warmth
+                                val exportFaces = detectedFaces
+                                val exportFaceSettings = faceSettings
+                                val exportMask = portraitMask
+                                val exportBlur = backgroundBlur
+                                val exportHairMask = hairMask
+                                val exportHairColor = selectedHairColor
+                                val exportHairSmoothness = hairSmoothness
+                                val exportHairShine = hairShine
+                                val exportDetail = portraitDetail
                                 scope.launch {
-                                    val result = withContext(Dispatchers.Default) {
-                                        val sourcePhoto = manualEdits ?: photo
-                                        val edited = applyFaceEffects(
-                                            applyAdjustments(applyPreset(sourcePhoto, selected), brightness, saturation, warmth),
-                                            detectedFaces, faceSettings
-                                        )
-                                        val mask = portraitMask
-                                        val withBackground = if (mask != null && backgroundBlur > 0f) applyPortraitBlur(edited, mask, backgroundBlur) else edited
-                                        val hMask = hairMask
-                                        val hColor = selectedHairColor
-                                        if (hMask != null) applyHairFinish(if (hColor != null) applyHairColor(withBackground, hMask, hColor) else withBackground, hMask.categories, hMask.width, hMask.height, hairSmoothness, hairShine) else withBackground
+                                    try {
+                                        val result = withContext(Dispatchers.Default) {
+                                            renderExportBitmap(
+                                                sourcePhoto, exportPreset, exportBrightness, exportSaturation, exportWarmth,
+                                                exportFaces, exportFaceSettings, exportMask, exportBlur, exportHairMask,
+                                                exportHairColor, exportHairSmoothness, exportHairShine, exportDetail
+                                            )
+                                        }
+                                        val saved = try {
+                                            withContext(Dispatchers.IO) { saveBitmap(context, result) }
+                                        } finally {
+                                            if (result !== sourcePhoto && !result.isRecycled) result.recycle()
+                                        }
+                                        Toast.makeText(context, if (saved) "Фото сохранено в галерею" else "Не удалось сохранить фото", Toast.LENGTH_LONG).show()
+                                    } catch (error: Exception) {
+                                        Toast.makeText(context, "Не удалось обработать фото: ${error.localizedMessage ?: "ошибка"}", Toast.LENGTH_LONG).show()
+                                    } finally {
+                                        busy = false
                                     }
-                                    val saved = withContext(Dispatchers.IO) { saveBitmap(context, result) }
-                                    busy = false
-                                    Toast.makeText(context, if (saved) "Фото сохранено в галерею" else "Не удалось сохранить фото", Toast.LENGTH_LONG).show()
                                 }
                             }
                         },
                         Modifier.weight(1f),
-                        enabled = original != null && !busy
+                        enabled = original != null && !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy
                     ) { Text("Сохранить") }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -760,22 +1434,140 @@ private fun AdjustmentSlider(label: String, value: Float, range: ClosedFloatingP
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.bodySmall)
-            Text(String.format(java.util.Locale.US, "%.2f", value), style = MaterialTheme.typography.bodySmall, color = Color.LightGray)
+            Text(String.format(java.util.Locale.US, "%.2f", value), style = MaterialTheme.typography.bodySmall, color = Color(0xFF687386))
         }
         Slider(value = value, onValueChange = onChange, valueRange = range)
     }
 }
 
 
+private fun createFaceShapeMask(bitmap: Bitmap?, faces: List<Face>, selectedFaceIndex: Int, maskSize: Int = 256): FloatArray? {
+    if (bitmap == null || faces.isEmpty()) return null
+    val scopedFaces = if (selectedFaceIndex in faces.indices) listOf(faces[selectedFaceIndex]) else faces
+    val mask = FloatArray(maskSize * maskSize)
+    val faceBounds = scopedFaces.map { face ->
+        val bounds = face.boundingBox
+        val cx = (bounds.left + bounds.right) / 2f
+        val cy = (bounds.top + bounds.bottom) / 2f
+        val rx = (bounds.width() * 0.54f).coerceAtLeast(1f)
+        val ry = (bounds.height() * 0.54f).coerceAtLeast(1f)
+        floatArrayOf(cx, cy, rx, ry)
+    }
+    for (y in 0 until maskSize) {
+        val sourceY = (y + 0.5f) / maskSize * bitmap.height
+        for (x in 0 until maskSize) {
+            val sourceX = (x + 0.5f) / maskSize * bitmap.width
+            if (faceBounds.any { bounds ->
+                val nx = (sourceX - bounds[0]) / bounds[2]
+                val ny = (sourceY - bounds[1]) / bounds[3]
+                nx * nx + ny * ny <= 1f
+            }) mask[y * maskSize + x] = 1f
+        }
+    }
+    return mask
+}
+
+private fun sampleBilinearPixel(pixels: IntArray, width: Int, height: Int, x: Float, y: Float): Int {
+    val fx = x.coerceIn(0f, (width - 1).toFloat())
+    val fy = y.coerceIn(0f, (height - 1).toFloat())
+    val x0 = fx.toInt()
+    val y0 = fy.toInt()
+    val x1 = (x0 + 1).coerceAtMost(width - 1)
+    val y1 = (y0 + 1).coerceAtMost(height - 1)
+    val tx = fx - x0
+    val ty = fy - y0
+    val c00 = pixels[y0 * width + x0]
+    val c10 = pixels[y0 * width + x1]
+    val c01 = pixels[y1 * width + x0]
+    val c11 = pixels[y1 * width + x1]
+    fun blend(shift: Int): Int {
+        val a = (c00 ushr shift) and 0xFF
+        val b = (c10 ushr shift) and 0xFF
+        val d = (c01 ushr shift) and 0xFF
+        val e = (c11 ushr shift) and 0xFF
+        val top = a + (b - a) * tx
+        val bottom = d + (e - d) * tx
+        return (top + (bottom - top) * ty).toInt().coerceIn(0, 255)
+    }
+    return android.graphics.Color.argb(blend(24), blend(16), blend(8), blend(0))
+}
+
+private fun pointInsidePolygon(x: Float, y: Float, polygon: List<android.graphics.PointF>): Boolean {
+    if (polygon.size < 3) return false
+    var inside = false
+    var j = polygon.lastIndex
+    for (i in polygon.indices) {
+        val a = polygon[i]
+        val b = polygon[j]
+        val crosses = (a.y > y) != (b.y > y) &&
+            x < (b.x - a.x) * (y - a.y) / ((b.y - a.y).let { if (kotlin.math.abs(it) < 0.0001f) 0.0001f else it }) + a.x
+        if (crosses) inside = !inside
+        j = i
+    }
+    return inside
+}
+
+private fun blendOverlay(base: Int, overlay: Int, amount: Float): Int {
+    val alpha = amount.coerceIn(0f, 1f)
+    val inverse = 1f - alpha
+    return android.graphics.Color.rgb(
+        (android.graphics.Color.red(base) * inverse + android.graphics.Color.red(overlay) * alpha).toInt().coerceIn(0, 255),
+        (android.graphics.Color.green(base) * inverse + android.graphics.Color.green(overlay) * alpha).toInt().coerceIn(0, 255),
+        (android.graphics.Color.blue(base) * inverse + android.graphics.Color.blue(overlay) * alpha).toInt().coerceIn(0, 255)
+    )
+}
+
+private fun warpFaceFeature(
+    pixels: IntArray,
+    width: Int,
+    height: Int,
+    centerX: Float,
+    centerY: Float,
+    radiusX: Float,
+    radiusY: Float,
+    scaleX: Float,
+    scaleY: Float,
+    offsetY: Float = 0f
+) {
+    val rx = radiusX.coerceAtLeast(4f)
+    val ry = radiusY.coerceAtLeast(4f)
+    val x0 = (centerX - rx).toInt().coerceIn(1, width - 2)
+    val x1 = (centerX + rx).toInt().coerceIn(1, width - 2)
+    val y0 = (centerY - ry).toInt().coerceIn(1, height - 2)
+    val y1 = (centerY + ry).toInt().coerceIn(1, height - 2)
+    val padX = kotlin.math.ceil(rx * kotlin.math.abs(scaleX - 1f)).toInt() + 2
+    val padY = kotlin.math.ceil(ry * kotlin.math.abs(scaleY - 1f) + kotlin.math.abs(offsetY)).toInt() + 2
+    val patchLeft = (x0 - padX).coerceAtLeast(0)
+    val patchTop = (y0 - padY).coerceAtLeast(0)
+    val patchRight = (x1 + padX).coerceAtMost(width - 1)
+    val patchBottom = (y1 + padY).coerceAtMost(height - 1)
+    val patchWidth = patchRight - patchLeft + 1
+    val patchHeight = patchBottom - patchTop + 1
+    val patch = IntArray(patchWidth * patchHeight)
+    for (row in 0 until patchHeight) {
+        System.arraycopy(pixels, (patchTop + row) * width + patchLeft, patch, row * patchWidth, patchWidth)
+    }
+    for (y in y0..y1) for (x in x0..x1) {
+        val nx = (x - centerX) / rx
+        val ny = (y - centerY) / ry
+        val distance = nx * nx + ny * ny
+        if (distance >= 1f) continue
+        val weight = (1f - distance) * (1f - distance)
+        val sourceX = centerX + (x - centerX) * (1f + (scaleX - 1f) * weight)
+        val sourceY = centerY + (y - centerY) * (1f + (scaleY - 1f) * weight) + offsetY * weight
+        pixels[y * width + x] = sampleBilinearPixel(patch, patchWidth, patchHeight, sourceX - patchLeft, sourceY - patchTop)
+    }
+}
+
 private fun applyFaceEffects(
     source: Bitmap,
     faces: List<Face>,
     settings: List<FaceEffectSettings>
 ): Bitmap {
-    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f }) return source
+    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.glassesStyle >= 0 }) return source
     val width = source.width
     val height = source.height
-    val pixels = IntArray(width * height)
+    var pixels = IntArray(width * height)
     source.getPixels(pixels, 0, width, 0, 0, width, height)
     val result = pixels.copyOf()
 
@@ -810,17 +1602,43 @@ private fun applyFaceEffects(
                 if (nx * nx + ny * ny > 1f) continue
                 val nearEye = eyePoints.any { (x - it.x) * (x - it.x) + (y - it.y) * (y - it.y) < eyeRadius2 }
                 if (mouthPoints.any { (x - it.x) * (x - it.x) + (y - it.y) * (y - it.y) < mouthRadius2 }) continue
-                var ar = 0; var ag = 0; var ab = 0
-                for (dy in -1..1) for (dx in -1..1) {
-                    val color = pixels[(y + dy) * width + x + dx]
-                    ar += android.graphics.Color.red(color)
-                    ag += android.graphics.Color.green(color)
-                    ab += android.graphics.Color.blue(color)
-                }
                 val original = pixels[y * width + x]
-                var r = android.graphics.Color.red(original) * (1f - smoothAmount) + (ar / 9) * smoothAmount
-                var g = android.graphics.Color.green(original) * (1f - smoothAmount) + (ag / 9) * smoothAmount
-                var b = android.graphics.Color.blue(original) * (1f - smoothAmount) + (ab / 9) * smoothAmount
+                val originalR = android.graphics.Color.red(original).toFloat()
+                val originalG = android.graphics.Color.green(original).toFloat()
+                val originalB = android.graphics.Color.blue(original).toFloat()
+                var r = originalR
+                var g = originalG
+                var b = originalB
+
+                // Keep eyes and brows crisp: skin smoothing must not wash out facial details.
+                if (smoothAmount > 0f && !nearEye) {
+                    var sumR = 0f; var sumG = 0f; var sumB = 0f; var totalWeight = 0f
+                    for (dy in -1..1) for (dx in -1..1) {
+                        val neighbor = pixels[(y + dy) * width + x + dx]
+                        val nr = android.graphics.Color.red(neighbor).toFloat()
+                        val ng = android.graphics.Color.green(neighbor).toFloat()
+                        val nb = android.graphics.Color.blue(neighbor).toFloat()
+                        val dr = nr - originalR
+                        val dg = ng - originalG
+                        val db = nb - originalB
+                        val colorDistance = dr * dr + dg * dg + db * db
+                        val spatialWeight = if (dx == 0 && dy == 0) 4f else if (dx == 0 || dy == 0) 2f else 1f
+                        val edgeWeight = 1f / (1f + colorDistance / 1800f)
+                        val weight = spatialWeight * edgeWeight
+                        sumR += nr * weight
+                        sumG += ng * weight
+                        sumB += nb * weight
+                        totalWeight += weight
+                    }
+                    if (totalWeight > 0f) {
+                        val blurR = sumR / totalWeight
+                        val blurG = sumG / totalWeight
+                        val blurB = sumB / totalWeight
+                        r = originalR + (blurR - originalR) * smoothAmount
+                        g = originalG + (blurG - originalG) * smoothAmount
+                        b = originalB + (blurB - originalB) * smoothAmount
+                    }
+                }
                 if (nearEye && eyeAmount > 0f) {
                     r += (255f - r) * eyeAmount
                     g += (255f - g) * eyeAmount
@@ -831,56 +1649,290 @@ private fun applyFaceEffects(
         }
     }
 
-    val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    output.setPixels(result, 0, width, 0, 0, width, height)
-    if (settings.none { it.blush > 0f || it.lipstick > 0f }) return output
-    val canvas = AndroidCanvas(output)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    // The immutable source pixel buffer is only needed for smoothing/eye processing.
+    // Release its large backing array before allocating the output bitmap and mouth patches.
+    pixels = IntArray(0)
+
     faces.forEachIndexed { index, face ->
         val effect = settings.getOrNull(index) ?: FaceEffectSettings()
         val bounds = face.boundingBox
-        if (effect.blush > 0f) {
-            listOf(FaceContour.LEFT_CHEEK, FaceContour.RIGHT_CHEEK).forEach { type ->
-                val points = face.getContour(type)?.points.orEmpty()
-                if (points.isNotEmpty()) {
-                    val x = points.map { it.x }.average().toFloat()
-                    val y = points.map { it.y }.average().toFloat()
-                    val radius = (bounds.width() * 0.105f).coerceAtLeast(8f)
-                    val alpha = (effect.blush * 85f).toInt().coerceIn(0, 85)
-                    paint.shader = RadialGradient(
-                        x, y, radius,
-                        intArrayOf(android.graphics.Color.argb(alpha, 220, 92, 120), android.graphics.Color.TRANSPARENT),
-                        floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
-                    )
-                    canvas.drawCircle(x, y, radius, paint)
-                    paint.shader = null
+        val blushAmount = effect.blush.coerceIn(0f, 1f) * 0.34f
+        if (blushAmount > 0f) {
+            listOf(FaceContour.LEFT_CHEEK, FaceContour.RIGHT_CHEEK).forEach { contour ->
+                val cheekPoints = face.getContour(contour)?.points.orEmpty()
+                if (cheekPoints.size >= 3) {
+                    val centerX = cheekPoints.map { it.x }.average().toFloat()
+                    val centerY = cheekPoints.map { it.y }.average().toFloat()
+                    val radiusX = (bounds.width() * 0.14f).coerceAtLeast(3f)
+                    val radiusY = (bounds.height() * 0.075f).coerceAtLeast(3f)
+                    val x0 = (centerX - radiusX).toInt().coerceIn(0, width - 1)
+                    val x1 = (centerX + radiusX).toInt().coerceIn(0, width - 1)
+                    val y0 = (centerY - radiusY).toInt().coerceIn(0, height - 1)
+                    val y1 = (centerY + radiusY).toInt().coerceIn(0, height - 1)
+                    for (y in y0..y1) for (x in x0..x1) {
+                        val nx = (x - centerX) / radiusX
+                        val ny = (y - centerY) / radiusY
+                        val distance = nx * nx + ny * ny
+                        if (distance >= 1f) continue
+                        val alpha = blushAmount * (1f - distance) * (1f - distance)
+                        val offset = y * width + x
+                        result[offset] = blendOverlay(result[offset], android.graphics.Color.rgb(224, 112, 132), alpha)
+                    }
                 }
             }
         }
-        if (effect.lipstick > 0f) {
-            val upper = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty()
-            val lower = face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
-            if (upper.size > 2 && lower.size > 2) {
-                val path = Path().apply {
-                    moveTo(upper.first().x, upper.first().y)
-                    upper.drop(1).forEach { lineTo(it.x, it.y) }
-                    lower.asReversed().forEach { lineTo(it.x, it.y) }
-                    close()
+        val underEyeAmount = effect.underEyeBrightening.coerceIn(0f, 1f) * 0.32f
+        if (underEyeAmount > 0f) {
+            val eyePoints = listOf(
+                com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE,
+                com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE
+            ).mapNotNull { face.getLandmark(it)?.position }
+            eyePoints.forEach { eye ->
+                val centerX = eye.x
+                val centerY = eye.y + bounds.height() * 0.045f
+                val radiusX = (bounds.width() * 0.105f).coerceAtLeast(3f)
+                val radiusY = (bounds.height() * 0.045f).coerceAtLeast(3f)
+                val x0 = (centerX - radiusX).toInt().coerceIn(0, width - 1)
+                val x1 = (centerX + radiusX).toInt().coerceIn(0, width - 1)
+                val y0 = (centerY - radiusY).toInt().coerceIn(0, height - 1)
+                val y1 = (centerY + radiusY).toInt().coerceIn(0, height - 1)
+                for (y in y0..y1) for (x in x0..x1) {
+                    val nx = (x - centerX) / radiusX
+                    val ny = (y - centerY) / radiusY
+                    val distance = nx * nx + ny * ny
+                    if (distance >= 1f) continue
+                    val alpha = underEyeAmount * (1f - distance) * (1f - distance)
+                    val offset = y * width + x
+                    result[offset] = blendOverlay(result[offset], android.graphics.Color.rgb(238, 219, 204), alpha)
                 }
-                paint.color = android.graphics.Color.argb((effect.lipstick * 145f).toInt().coerceIn(0, 145), 190, 38, 78)
-                paint.style = Paint.Style.FILL
-                canvas.drawPath(path, paint)
+            }
+        }
+        val lipstickAmount = effect.lipstick.coerceIn(0f, 1f) * 0.58f
+        if (lipstickAmount > 0f) {
+            val upperLip = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty()
+            val lowerLip = face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
+            val lipPolygon = upperLip + lowerLip.asReversed()
+            if (lipPolygon.size >= 6) {
+                val minX = lipPolygon.minOf { it.x }.toInt().coerceIn(0, width - 1)
+                val maxX = lipPolygon.maxOf { it.x }.toInt().coerceIn(0, width - 1)
+                val minY = lipPolygon.minOf { it.y }.toInt().coerceIn(0, height - 1)
+                val maxY = lipPolygon.maxOf { it.y }.toInt().coerceIn(0, height - 1)
+                for (y in minY..maxY) for (x in minX..maxX) {
+                    if (!pointInsidePolygon(x + 0.5f, y + 0.5f, lipPolygon)) continue
+                    val offset = y * width + x
+                    result[offset] = blendOverlay(result[offset], android.graphics.Color.rgb(176, 48, 82), lipstickAmount)
+                }
+            }
+        }
+        if (effect.noseSlimming > 0f) {
+            val nosePoints = face.getContour(FaceContour.NOSE_BRIDGE)?.points.orEmpty() +
+                face.getContour(FaceContour.NOSE_BOTTOM)?.points.orEmpty()
+            if (nosePoints.size >= 2) {
+                val centerX = nosePoints.map { it.x }.average().toFloat()
+                val centerY = nosePoints.map { it.y }.average().toFloat()
+                warpFaceFeature(
+                    result, width, height, centerX, centerY,
+                    bounds.width() * 0.15f, bounds.height() * 0.18f,
+                    1f + effect.noseSlimming.coerceIn(0f, 1f) * 0.16f, 1.01f
+                )
+            }
+        }
+        if (effect.lipPlump > 0f) {
+            val lipPoints = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty() +
+                face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
+            if (lipPoints.size >= 4) {
+                val centerX = lipPoints.map { it.x }.average().toFloat()
+                val centerY = lipPoints.map { it.y }.average().toFloat()
+                val leftX = lipPoints.minOf { it.x }
+                val rightX = lipPoints.maxOf { it.x }
+                warpFaceFeature(
+                    result, width, height, centerX, centerY,
+                    (rightX - leftX) * 0.78f, bounds.height() * 0.095f,
+                    1f - effect.lipPlump.coerceIn(0f, 1f) * 0.06f,
+                    1f - effect.lipPlump.coerceIn(0f, 1f) * 0.18f
+                )
+            }
+        }
+        if (effect.cheekLift > 0f) {
+            listOf(FaceContour.LEFT_CHEEK, FaceContour.RIGHT_CHEEK).forEach { contour ->
+                val points = face.getContour(contour)?.points.orEmpty()
+                if (points.size >= 3) {
+                    val centerX = points.map { it.x }.average().toFloat()
+                    val centerY = points.map { it.y }.average().toFloat()
+                    warpFaceFeature(
+                        result, width, height, centerX, centerY,
+                        bounds.width() * 0.17f, bounds.height() * 0.12f,
+                        1f, 1f, bounds.height() * 0.025f * effect.cheekLift.coerceIn(0f, 1f)
+                    )
+                }
             }
         }
     }
+
+    val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    output.setPixels(result, 0, width, 0, 0, width, height)
+    if (settings.any { it.smile > 0f }) {
+        faces.forEachIndexed { index, face ->
+            val amount = (settings.getOrNull(index)?.smile ?: 0f).coerceIn(0f, 1f)
+            if (amount <= 0f) return@forEachIndexed
+            val upper = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty()
+            val lower = face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
+            val mouthPoints = upper + lower
+            if (mouthPoints.size < 4) return@forEachIndexed
+            val leftLandmark = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_LEFT)?.position
+            val rightLandmark = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_RIGHT)?.position
+            val leftX = (leftLandmark?.x ?: mouthPoints.minOf { it.x }).coerceIn(1f, (width - 2).toFloat())
+            val rightX = (rightLandmark?.x ?: mouthPoints.maxOf { it.x }).coerceIn(1f, (width - 2).toFloat())
+            if (rightX - leftX < 4f) return@forEachIndexed
+            val centerX = (leftX + rightX) / 2f
+            val centerY = mouthPoints.map { it.y }.average().toFloat()
+            val bounds = face.boundingBox
+            val radiusX = ((rightX - leftX) * 0.78f).coerceAtLeast(6f)
+            val radiusY = (bounds.height() * 0.105f).coerceAtLeast(5f)
+            val lift = bounds.height() * 0.025f * amount
+            val x0 = (centerX - radiusX).toInt().coerceIn(1, width - 2)
+            val x1 = (centerX + radiusX).toInt().coerceIn(1, width - 2)
+            val y0 = (centerY - radiusY).toInt().coerceIn(1, height - 2)
+            val y1 = (centerY + radiusY).toInt().coerceIn(1, height - 2)
+            val patchPadX = kotlin.math.ceil(radiusX * 0.15f).toInt() + 2
+            val patchPadY = kotlin.math.ceil(lift * 2f).toInt() + 2
+            val patchLeft = (x0 - patchPadX).coerceAtLeast(0)
+            val patchTop = (y0 - patchPadY).coerceAtLeast(0)
+            val patchRight = (x1 + patchPadX).coerceAtMost(width - 1)
+            val patchBottom = (y1 + patchPadY).coerceAtMost(height - 1)
+            val patchWidth = patchRight - patchLeft + 1
+            val patchHeight = patchBottom - patchTop + 1
+            val mouthPatch = IntArray(patchWidth * patchHeight)
+            for (row in 0 until patchHeight) {
+                System.arraycopy(result, (patchTop + row) * width + patchLeft, mouthPatch, row * patchWidth, patchWidth)
+            }
+            for (y in y0..y1) for (x in x0..x1) {
+                val nx = (x - centerX) / radiusX
+                val ny = (y - centerY) / radiusY
+                val distance = nx * nx + ny * ny
+                if (distance >= 1f) continue
+                val weight = (1f - distance) * (1f - distance)
+                val sourceX = centerX + (x - centerX) / (1f + 0.12f * amount * weight)
+                val sourceY = y + nx * nx * lift * weight * 2f
+                result[y * width + x] = sampleBilinearPixel(mouthPatch, patchWidth, patchHeight, sourceX - patchLeft, sourceY - patchTop)
+            }
+        }
+        output.setPixels(result, 0, width, 0, 0, width, height)
+    }
+    drawGlassesOverlay(output, faces, settings)
     return output
+}
+
+private fun drawGlassesOverlay(output: Bitmap, faces: List<Face>, settings: List<FaceEffectSettings>) {
+    val canvas = android.graphics.Canvas(output)
+    faces.forEachIndexed { index, face ->
+        val style = settings.getOrNull(index)?.glassesStyle ?: -1
+        if (style !in 0..3) return@forEachIndexed
+        val leftEye = face.getContour(FaceContour.LEFT_EYE)?.points.orEmpty()
+        val rightEye = face.getContour(FaceContour.RIGHT_EYE)?.points.orEmpty()
+        if (leftEye.size < 5 || rightEye.size < 5) return@forEachIndexed
+
+        val bounds = face.boundingBox
+        val scale = bounds.width().coerceAtLeast(1).toFloat()
+        val strokeWidth = when (style) {
+            0 -> scale * 0.026f
+            1 -> scale * 0.030f
+            2 -> scale * 0.010f
+            else -> scale * 0.023f
+        }.coerceAtLeast(1.5f)
+        val frameColor = when (style) {
+            2 -> android.graphics.Color.rgb(170, 135, 75)
+            else -> android.graphics.Color.rgb(28, 31, 39)
+        }
+        val frame = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = frameColor
+            this.style = android.graphics.Paint.Style.STROKE
+            this.strokeWidth = strokeWidth
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            strokeJoin = android.graphics.Paint.Join.ROUND
+        }
+        val lensFill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(118, 35, 48, 68)
+            this.style = android.graphics.Paint.Style.FILL
+        }
+
+        fun eyeCenter(points: List<android.graphics.PointF>) =
+            android.graphics.PointF(points.map { it.x }.average().toFloat(), points.map { it.y }.average().toFloat())
+
+        fun lensPath(points: List<android.graphics.PointF>): android.graphics.Path {
+            val center = eyeCenter(points)
+            val path = android.graphics.Path()
+            points.forEachIndexed { pointIndex, point ->
+                val x = center.x + (point.x - center.x) * 1.13f
+                val y = center.y + (point.y - center.y) * 1.20f
+                if (pointIndex == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+            return path
+        }
+
+        val leftPath = lensPath(leftEye)
+        val rightPath = lensPath(rightEye)
+        val leftCenter = eyeCenter(leftEye)
+        val rightCenter = eyeCenter(rightEye)
+        val eyeAngle = Math.toDegrees(kotlin.math.atan2(
+            (rightCenter.y - leftCenter.y).toDouble(),
+            (rightCenter.x - leftCenter.x).toDouble()
+        )).toFloat()
+
+        fun drawLens(points: List<android.graphics.PointF>, center: android.graphics.PointF, path: android.graphics.Path) {
+            if (style == 3) {
+                val marginX = scale * 0.018f
+                val marginY = scale * 0.012f
+                val rect = android.graphics.RectF(
+                    points.minOf { it.x } - marginX,
+                    points.minOf { it.y } - marginY,
+                    points.maxOf { it.x } + marginX,
+                    points.maxOf { it.y } + marginY
+                )
+                canvas.save()
+                canvas.rotate(eyeAngle, center.x, center.y)
+                canvas.drawOval(rect, frame)
+                canvas.restore()
+            } else {
+                if (style == 1) canvas.drawPath(path, lensFill)
+                canvas.drawPath(path, frame)
+            }
+        }
+        drawLens(leftEye, leftCenter, leftPath)
+        drawLens(rightEye, rightCenter, rightPath)
+
+        val dx = rightCenter.x - leftCenter.x
+        val dy = rightCenter.y - leftCenter.y
+        val bridge = android.graphics.Path().apply {
+            moveTo(leftCenter.x + dx * 0.40f, leftCenter.y + dy * 0.40f)
+            quadTo(
+                (leftCenter.x + rightCenter.x) * 0.5f,
+                (leftCenter.y + rightCenter.y) * 0.5f - scale * 0.025f,
+                leftCenter.x + dx * 0.60f,
+                leftCenter.y + dy * 0.60f
+            )
+        }
+        canvas.drawPath(bridge, frame)
+
+        val faceCenterX = (bounds.left + bounds.right) * 0.5f
+        val templePaint = android.graphics.Paint(frame).apply { this.strokeWidth = strokeWidth * 0.78f }
+        listOf(leftEye to leftCenter, rightEye to rightCenter).forEach { (eyePoints, center) ->
+            val towardImageLeft = center.x < faceCenterX
+            val outerPoint = if (towardImageLeft) eyePoints.minByOrNull { it.x } else eyePoints.maxByOrNull { it.x }
+            outerPoint?.let {
+                val templeX = if (towardImageLeft) bounds.left.toFloat() else bounds.right.toFloat()
+                canvas.drawLine(it.x, it.y, templeX, it.y - scale * 0.025f, templePaint)
+            }
+        }
+    }
 }
 
 @Composable
 private fun FaceSelector(bitmap: Bitmap?, faces: List<Face>, selectedIndex: Int, onSelect: (Int) -> Unit) {
     if (faces.isEmpty()) return
     Column(Modifier.fillMaxWidth()) {
-        Text("КОГО РЕДАКТИРУЕМ", color = Color.LightGray, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        Text("КОГО РЕДАКТИРУЕМ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = selectedIndex == -1, onClick = { onSelect(-1) }, label = { Text("Все лица") })
@@ -893,6 +1945,11 @@ private fun FaceSelector(bitmap: Bitmap?, faces: List<Face>, selectedIndex: Int,
                         val right = bounds.right.coerceIn(left + 1, bitmap.width)
                         val bottom = bounds.bottom.coerceIn(top + 1, bitmap.height)
                         Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top)
+                    }
+                }
+                DisposableEffect(thumbnail) {
+                    onDispose {
+                        thumbnail?.takeIf { !it.isRecycled }?.recycle()
                     }
                 }
                 FilterChip(
@@ -944,21 +2001,127 @@ private fun applyPreset(source: Bitmap, preset: Preset): Bitmap {
     return output
 }
 
+/** Render export stages while retaining only the current working bitmap. */
+private fun renderExportBitmap(
+    source: Bitmap,
+    preset: Preset,
+    brightness: Float,
+    saturation: Float,
+    warmth: Float,
+    faces: List<Face>,
+    faceSettings: List<FaceEffectSettings>,
+    portraitMask: PortraitMask?,
+    backgroundBlur: Float,
+    hairMask: HairMask?,
+    hairColor: Int?,
+    hairSmoothness: Float,
+    hairShine: Float,
+    detail: Float
+): Bitmap {
+    var current = source
+    fun advance(next: Bitmap) {
+        if (next !== current) {
+            if (current !== source && !current.isRecycled) current.recycle()
+            current = next
+        }
+    }
+    try {
+        advance(applyPreset(current, preset))
+        advance(applyAdjustments(current, brightness, saturation, warmth))
+        advance(applyFaceEffects(current, faces, faceSettings))
+        if (portraitMask != null && backgroundBlur > 0f) {
+            advance(applyPortraitBlur(current, portraitMask, backgroundBlur))
+        }
+        if (hairMask != null) {
+            if (hairColor != null) advance(applyHairColor(current, hairMask, hairColor))
+            advance(applyHairFinish(current, hairMask.categories, hairMask.width, hairMask.height, hairSmoothness, hairShine))
+        }
+        advance(applyDetailEnhancement(current, detail))
+        return current
+    } catch (error: Throwable) {
+        if (current !== source && !current.isRecycled) current.recycle()
+        throw error
+    }
+}
+
 private fun saveBitmap(context: android.content.Context, bitmap: Bitmap): Boolean {
+    var outputUri: android.net.Uri? = null
     return try {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "AIFaceStudio_${System.currentTimeMillis()}.jpg")
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
             put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/AI Face Studio")
         }
-        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        outputUri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: return false
-        context.contentResolver.openOutputStream(uri)?.use {
+        val written = context.contentResolver.openOutputStream(outputUri!!)?.use {
             bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it)
-        } ?: return false
+        } ?: false
+        if (!written) {
+            context.contentResolver.delete(outputUri!!, null, null)
+            return false
+        }
         true
     } catch (_: Exception) {
+        outputUri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
         false
+    }
+}
+
+private const val MAX_EDIT_PIXELS = 16_000_000L
+private const val MAX_EDIT_DIMENSION = 8192
+
+/** Decode large gallery images with a bounded working resolution before allocating ARGB pixels. */
+private fun decodePhotoForEditing(context: android.content.Context, uri: android.net.Uri): Bitmap? {
+    val resolver = context.contentResolver
+    val orientation = runCatching {
+        resolver.openInputStream(uri)?.use { stream ->
+            android.media.ExifInterface(stream).getAttributeInt(
+                android.media.ExifInterface.TAG_ORIENTATION,
+                android.media.ExifInterface.ORIENTATION_NORMAL
+            )
+        } ?: android.media.ExifInterface.ORIENTATION_NORMAL
+    }.getOrDefault(android.media.ExifInterface.ORIENTATION_NORMAL)
+
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+    var sample = 1
+    while (
+        (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > MAX_EDIT_PIXELS ||
+        maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_EDIT_DIMENSION
+    ) {
+        sample *= 2
+    }
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+    val transform = android.graphics.Matrix()
+    when (orientation) {
+        android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> transform.setScale(-1f, 1f)
+        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> transform.setRotate(180f)
+        android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> transform.setScale(1f, -1f)
+        android.media.ExifInterface.ORIENTATION_TRANSPOSE -> {
+            transform.setRotate(90f)
+            transform.postScale(-1f, 1f)
+        }
+        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> transform.setRotate(90f)
+        android.media.ExifInterface.ORIENTATION_TRANSVERSE -> {
+            transform.setRotate(-90f)
+            transform.postScale(-1f, 1f)
+        }
+        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> transform.setRotate(-90f)
+        else -> return decoded
+    }
+    return try {
+        Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, transform, true).also {
+            if (it !== decoded && !decoded.isRecycled) decoded.recycle()
+        }
+    } catch (_: Exception) {
+        decoded
     }
 }
 
@@ -1106,51 +2269,60 @@ private fun applyDetailEnhancement(source: Bitmap, amount: Float): Bitmap {
     if (strength <= 0.001f || source.width < 3 || source.height < 3) return source
     val width = source.width
     val height = source.height
-    val input = IntArray(width * height)
-    source.getPixels(input, 0, width, 0, 0, width, height)
-    val output = input.copyOf()
+    val output = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IllegalStateException("Unable to allocate detail output bitmap")
+    val above = IntArray(width)
+    val current = IntArray(width)
+    val below = IntArray(width)
+    val outputRow = IntArray(width)
     val mix = strength * 0.72f
     for (y in 1 until height - 1) {
+        source.getPixels(above, 0, width, 0, y - 1, width, 1)
+        source.getPixels(current, 0, width, 0, y, width, 1)
+        source.getPixels(below, 0, width, 0, y + 1, width, 1)
+        current.copyInto(outputRow)
         for (x in 1 until width - 1) {
-            val i = y * width + x
-            val center = input[i]
+            val center = current[x]
             val cR = android.graphics.Color.red(center)
             val cG = android.graphics.Color.green(center)
             val cB = android.graphics.Color.blue(center)
             var sumR = 0; var sumG = 0; var sumB = 0
             for (dy in -1..1) for (dx in -1..1) {
-                val p = input[(y + dy) * width + x + dx]
-                sumR += android.graphics.Color.red(p)
-                sumG += android.graphics.Color.green(p)
-                sumB += android.graphics.Color.blue(p)
+                val row = when (dy) { -1 -> above; 0 -> current; else -> below }
+                val pixel = row[x + dx]
+                sumR += android.graphics.Color.red(pixel)
+                sumG += android.graphics.Color.green(pixel)
+                sumB += android.graphics.Color.blue(pixel)
             }
             val blurR = sumR / 9f
             val blurG = sumG / 9f
             val blurB = sumB / 9f
-            val r = (cR + (cR - blurR) * mix).toInt().coerceIn(0, 255)
-            val g = (cG + (cG - blurG) * mix).toInt().coerceIn(0, 255)
-            val b = (cB + (cB - blurB) * mix).toInt().coerceIn(0, 255)
-            output[i] = android.graphics.Color.rgb(r, g, b)
+            outputRow[x] = android.graphics.Color.rgb(
+                (cR + (cR - blurR) * mix).toInt().coerceIn(0, 255),
+                (cG + (cG - blurG) * mix).toInt().coerceIn(0, 255),
+                (cB + (cB - blurB) * mix).toInt().coerceIn(0, 255)
+            )
         }
+        output.setPixels(outputRow, 0, width, 0, y, width, 1)
     }
-    return Bitmap.createBitmap(output, width, height, Bitmap.Config.ARGB_8888)
+    return output
 }
 
 private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int): Bitmap {
     if (mask.width <= 0 || mask.height <= 0 || mask.categories.isEmpty()) return source
     val width = source.width
     val height = source.height
-    val pixels = IntArray(width * height)
-    source.getPixels(pixels, 0, width, 0, 0, width, height)
+    if (width < 3 || height < 3) return source
+    val output = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IllegalStateException("Unable to allocate hair color output bitmap")
     val tintR = android.graphics.Color.red(tint).toFloat()
     val tintG = android.graphics.Color.green(tint).toFloat()
     val tintB = android.graphics.Color.blue(tint).toFloat()
     val tintLuma = (0.299f * tintR + 0.587f * tintG + 0.114f * tintB).coerceAtLeast(1f)
-    val output = pixels.copyOf()
+    val row = IntArray(width)
     for (y in 1 until height - 1) {
-        val my = (y.toFloat() / height * mask.height).toInt().coerceIn(0, mask.height - 1)
+        source.getPixels(row, 0, width, 0, y, width, 1)
         for (x in 1 until width - 1) {
-            val mx = (x.toFloat() / width * mask.width).toInt().coerceIn(0, mask.width - 1)
             var hairVotes = 0
             for (dy in -1..1) for (dx in -1..1) {
                 val sx = ((x + dx).toFloat() / width * mask.width).toInt().coerceIn(0, mask.width - 1)
@@ -1158,21 +2330,22 @@ private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int): Bitmap {
                 if ((mask.categories[sy * mask.width + sx].toInt() and 0xFF) == 1) hairVotes++
             }
             if (hairVotes < 4) continue
-            val index = y * width + x
-            val original = pixels[index]
-            val r = android.graphics.Color.red(original).toFloat()
-            val g = android.graphics.Color.green(original).toFloat()
-            val b = android.graphics.Color.blue(original).toFloat()
-            val luma = 0.299f * r + 0.587f * g + 0.114f * b
+            val original = row[x]
+            val red = android.graphics.Color.red(original).toFloat()
+            val green = android.graphics.Color.green(original).toFloat()
+            val blue = android.graphics.Color.blue(original).toFloat()
+            val luma = 0.299f * red + 0.587f * green + 0.114f * blue
             val scale = (luma / tintLuma).coerceIn(0.35f, 1.8f)
             val alpha = (hairVotes / 9f * 0.72f).coerceIn(0f, 0.72f)
-            val nr = r * (1f - alpha) + (tintR * scale).coerceIn(0f, 255f) * alpha
-            val ng = g * (1f - alpha) + (tintG * scale).coerceIn(0f, 255f) * alpha
-            val nb = b * (1f - alpha) + (tintB * scale).coerceIn(0f, 255f) * alpha
-            output[index] = android.graphics.Color.rgb(nr.toInt().coerceIn(0, 255), ng.toInt().coerceIn(0, 255), nb.toInt().coerceIn(0, 255))
+            row[x] = android.graphics.Color.rgb(
+                (red * (1f - alpha) + (tintR * scale).coerceIn(0f, 255f) * alpha).toInt().coerceIn(0, 255),
+                (green * (1f - alpha) + (tintG * scale).coerceIn(0f, 255f) * alpha).toInt().coerceIn(0, 255),
+                (blue * (1f - alpha) + (tintB * scale).coerceIn(0f, 255f) * alpha).toInt().coerceIn(0, 255)
+            )
         }
+        output.setPixels(row, 0, width, 0, y, width, 1)
     }
-    return Bitmap.createBitmap(output, width, height, Bitmap.Config.ARGB_8888)
+    return output
 }
 
 private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float): Bitmap {
@@ -1183,29 +2356,101 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float)
     val smallWidth = (width / 12).coerceAtLeast(1)
     val smallHeight = (height / 12).coerceAtLeast(1)
     val tiny = Bitmap.createScaledBitmap(source, smallWidth, smallHeight, true)
-    val blurred = Bitmap.createScaledBitmap(tiny, width, height, true)
-    if (tiny !== source && !tiny.isRecycled) tiny.recycle()
-    val originalPixels = IntArray(width * height)
-    val blurredPixels = IntArray(width * height)
-    source.getPixels(originalPixels, 0, width, 0, 0, width, height)
-    blurred.getPixels(blurredPixels, 0, width, 0, 0, width, height)
-    val outputPixels = IntArray(width * height)
-    for (y in 0 until height) {
-        val my = (y.toFloat() / height * mask.height).toInt().coerceIn(0, mask.height - 1)
-        for (x in 0 until width) {
-            val mx = (x.toFloat() / width * mask.width).toInt().coerceIn(0, mask.width - 1)
-            val confidence = mask.confidence[my * mask.width + mx].coerceIn(0f, 1f)
-            val foreground = ((confidence - 0.32f) / 0.36f).coerceIn(0f, 1f)
-            val blurMix = (1f - foreground) * strength
-            val index = y * width + x
-            val a = originalPixels[index]
-            val b = blurredPixels[index]
-            val red = (android.graphics.Color.red(a) * (1f - blurMix) + android.graphics.Color.red(b) * blurMix).toInt()
-            val green = (android.graphics.Color.green(a) * (1f - blurMix) + android.graphics.Color.green(b) * blurMix).toInt()
-            val blue = (android.graphics.Color.blue(a) * (1f - blurMix) + android.graphics.Color.blue(b) * blurMix).toInt()
-            outputPixels[index] = android.graphics.Color.rgb(red.coerceIn(0, 255), green.coerceIn(0, 255), blue.coerceIn(0, 255))
+    try {
+        val scaledPixels = IntArray(smallWidth * smallHeight)
+        tiny.getPixels(scaledPixels, 0, smallWidth, 0, 0, smallWidth, smallHeight)
+
+        // Downsampling alone creates a soft but visibly pixelated background.
+        // Apply a separable 5-tap Gaussian approximation on the small image,
+        // keeping the extra memory bounded to the reduced-resolution buffers.
+        val horizontalPixels = IntArray(scaledPixels.size)
+        val tinyPixels = IntArray(scaledPixels.size)
+        val kernel = intArrayOf(1, 4, 6, 4, 1)
+        for (y in 0 until smallHeight) {
+            val rowOffset = y * smallWidth
+            for (x in 0 until smallWidth) {
+                var red = 0
+                var green = 0
+                var blue = 0
+                for (k in -2..2) {
+                    val pixel = scaledPixels[rowOffset + (x + k).coerceIn(0, smallWidth - 1)]
+                    val weight = kernel[k + 2]
+                    red += android.graphics.Color.red(pixel) * weight
+                    green += android.graphics.Color.green(pixel) * weight
+                    blue += android.graphics.Color.blue(pixel) * weight
+                }
+                horizontalPixels[rowOffset + x] = android.graphics.Color.rgb(red / 16, green / 16, blue / 16)
+            }
         }
+        for (y in 0 until smallHeight) {
+            for (x in 0 until smallWidth) {
+                var red = 0
+                var green = 0
+                var blue = 0
+                for (k in -2..2) {
+                    val sampleY = (y + k).coerceIn(0, smallHeight - 1)
+                    val pixel = horizontalPixels[sampleY * smallWidth + x]
+                    val weight = kernel[k + 2]
+                    red += android.graphics.Color.red(pixel) * weight
+                    green += android.graphics.Color.green(pixel) * weight
+                    blue += android.graphics.Color.blue(pixel) * weight
+                }
+                tinyPixels[y * smallWidth + x] = android.graphics.Color.rgb(red / 16, green / 16, blue / 16)
+            }
+        }
+        val output = source.copy(Bitmap.Config.ARGB_8888, true)
+            ?: throw IllegalStateException("Unable to allocate background blur output bitmap")
+        val originalRow = IntArray(width)
+        val outputRow = IntArray(width)
+
+        fun sampleTiny(sxValue: Float, syValue: Float): Int {
+            val sx = sxValue.coerceIn(0f, (smallWidth - 1).toFloat())
+            val sy = syValue.coerceIn(0f, (smallHeight - 1).toFloat())
+            val x0 = sx.toInt()
+            val y0 = sy.toInt()
+            val x1 = (x0 + 1).coerceAtMost(smallWidth - 1)
+            val y1 = (y0 + 1).coerceAtMost(smallHeight - 1)
+            val fx = sx - x0
+            val fy = sy - y0
+            val c00 = tinyPixels[y0 * smallWidth + x0]
+            val c10 = tinyPixels[y0 * smallWidth + x1]
+            val c01 = tinyPixels[y1 * smallWidth + x0]
+            val c11 = tinyPixels[y1 * smallWidth + x1]
+            fun blendChannel(a0: Int, a1: Int, b0: Int, b1: Int): Int {
+                val top = a0 * (1f - fx) + a1 * fx
+                val bottom = b0 * (1f - fx) + b1 * fx
+                return (top * (1f - fy) + bottom * fy).toInt().coerceIn(0, 255)
+            }
+            return android.graphics.Color.rgb(
+                blendChannel(android.graphics.Color.red(c00), android.graphics.Color.red(c10), android.graphics.Color.red(c01), android.graphics.Color.red(c11)),
+                blendChannel(android.graphics.Color.green(c00), android.graphics.Color.green(c10), android.graphics.Color.green(c01), android.graphics.Color.green(c11)),
+                blendChannel(android.graphics.Color.blue(c00), android.graphics.Color.blue(c10), android.graphics.Color.blue(c01), android.graphics.Color.blue(c11))
+            )
+        }
+
+        for (y in 0 until height) {
+            source.getPixels(originalRow, 0, width, 0, y, width, 1)
+            originalRow.copyInto(outputRow)
+            val my = (y.toFloat() / height * mask.height).toInt().coerceIn(0, mask.height - 1)
+            val sy = (y + 0.5f) * smallHeight / height - 0.5f
+            for (x in 0 until width) {
+                val mx = (x.toFloat() / width * mask.width).toInt().coerceIn(0, mask.width - 1)
+                val confidence = mask.confidence[my * mask.width + mx].coerceIn(0f, 1f)
+                val foreground = ((confidence - 0.32f) / 0.36f).coerceIn(0f, 1f)
+                val blurMix = (1f - foreground) * strength
+                if (blurMix <= 0.001f) continue
+                val blurredPixel = sampleTiny((x + 0.5f) * smallWidth / width - 0.5f, sy)
+                val originalPixel = originalRow[x]
+                outputRow[x] = android.graphics.Color.rgb(
+                    (android.graphics.Color.red(originalPixel) * (1f - blurMix) + android.graphics.Color.red(blurredPixel) * blurMix).toInt().coerceIn(0, 255),
+                    (android.graphics.Color.green(originalPixel) * (1f - blurMix) + android.graphics.Color.green(blurredPixel) * blurMix).toInt().coerceIn(0, 255),
+                    (android.graphics.Color.blue(originalPixel) * (1f - blurMix) + android.graphics.Color.blue(blurredPixel) * blurMix).toInt().coerceIn(0, 255)
+                )
+            }
+            output.setPixels(outputRow, 0, width, 0, y, width, 1)
+        }
+        return output
+    } finally {
+        if (tiny !== source && !tiny.isRecycled) tiny.recycle()
     }
-    blurred.recycle()
-    return Bitmap.createBitmap(outputPixels, width, height, Bitmap.Config.ARGB_8888)
 }

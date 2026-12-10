@@ -2,8 +2,12 @@ name: Android Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, faceapp-parity-phase1]
   workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -40,8 +44,28 @@ jobs:
           curl --fail --location --retry 3 https://storage.googleapis.com/mediapipe-models/image_segmenter/hair_segmenter/float32/latest/hair_segmenter.tflite -o app/src/main/assets/hair_segmenter.tflite
           echo "2628cf3ce5f695f604cbea2841e00befcaa3624bf80caf3664bef2656d59bf84  app/src/main/assets/hair_segmenter.tflite" | sha256sum -c -
 
+      - name: Download and verify FRAN age model
+        run: |
+          mkdir -p app/src/main/assets
+          curl --fail --location --retry 3 https://github.com/VisoMasterFusion/VisoMaster-Fusion/releases/download/v1.0.0/face_reaging.onnx -o app/src/main/assets/face_reaging.onnx
+          echo "62c62598a71067cf12680c8421230556d08069d172f1dc645be2a5ebe815fb1f  app/src/main/assets/face_reaging.onnx" | sha256sum -c -
+
       - name: Build APK
-        run: gradle --no-daemon assembleDebug
+        run: |
+          for attempt in 1 2 3; do
+            set +e
+            gradle --no-daemon assembleDebug
+            status=$?
+            set -e
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit "$status"
+            fi
+            echo "Gradle build failed (attempt $attempt); retrying after a short delay in case Maven Central is rate-limiting requests."
+            sleep $((attempt * 20))
+          done
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

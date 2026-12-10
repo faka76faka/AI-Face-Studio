@@ -7,6 +7,11 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
+private const val MAX_LIQUIFY_CENTERS = 2048
+private const val MAX_LIQUIFY_REGION_PIXELS = 2_500_000L
+private const val MAX_BRUSH_CENTERS = 4096
+private const val MAX_BRUSH_REGION_PIXELS = 2_500_000L
+
 /** Feathered local clone/heal brush for small skin imperfections. */
 internal fun healAt(source: Bitmap, x: Float, y: Float, radius: Float): Bitmap {
     val w = source.width
@@ -62,36 +67,211 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
     val right = min(w - 1, (cx + r).toInt())
     val top = max(0, (cy - r).toInt())
     val bottom = min(h - 1, (cy + r).toInt())
-    val input = IntArray(w * h)
-    source.getPixels(input, 0, w, 0, 0, w, h)
-    val output = input.copyOf()
-    for (py in top..bottom) for (px in left..right) {
-        val dx = px - cx
-        val dy = py - cy
-        val dist = sqrt(dx * dx + dy * dy)
-        if (dist >= r) continue
-        if (protectionMask != null && maskWidth > 0 && maskHeight > 0) {
-            val mx = (px.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
-            val my = (py.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
-            if (protectionMask[my * maskWidth + mx] < 0.30f) continue
+
+    // A long finger movement should not pull pixels across the entire photo.
+    // Clamp displacement and read only the source patch needed for this brush stroke.
+    val dragLength = sqrt(drag.x * drag.x + drag.y * drag.y)
+    val maxShift = r * 0.65f
+    val shiftScale = if (dragLength > maxShift && dragLength > 0f) maxShift / dragLength else 1f
+    val shiftX = drag.x * shiftScale
+    val shiftY = drag.y * shiftScale
+    val padX = kotlin.math.ceil(kotlin.math.abs(shiftX).toDouble()).toInt() + 2
+    val padY = kotlin.math.ceil(kotlin.math.abs(shiftY).toDouble()).toInt() + 2
+    val patchLeft = max(0, left - padX)
+    val patchTop = max(0, top - padY)
+    val patchRight = min(w - 1, right + padX)
+    val patchBottom = min(h - 1, bottom + padY)
+    val patchWidth = patchRight - patchLeft + 1
+    val patchHeight = patchBottom - patchTop + 1
+    val sourcePatch = IntArray(patchWidth * patchHeight)
+    source.getPixels(sourcePatch, 0, patchWidth, patchLeft, patchTop, patchWidth, patchHeight)
+
+    val output = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IllegalStateException("Unable to allocate liquify output bitmap")
+    val rowWidth = right - left + 1
+    val outputRow = IntArray(rowWidth)
+    for (py in top..bottom) {
+        source.getPixels(outputRow, 0, rowWidth, left, py, rowWidth, 1)
+        for (px in left..right) {
+            val dx = px - cx
+            val dy = py - cy
+            val dist = sqrt(dx * dx + dy * dy)
+            if (dist >= r) continue
+            if (protectionMask != null && maskWidth > 0 && maskHeight > 0) {
+                val mx = (px.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
+                val my = (py.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
+                if (protectionMask[my * maskWidth + mx] < 0.30f) continue
+            }
+            val weight = 1f - dist / r
+            val influence = weight * weight * amount
+            val sampleX = (px - shiftX * influence).coerceIn(0f, (w - 1).toFloat())
+            val sampleY = (py - shiftY * influence).coerceIn(0f, (h - 1).toFloat())
+            val localX = (sampleX - patchLeft).coerceIn(0f, (patchWidth - 1).toFloat())
+            val localY = (sampleY - patchTop).coerceIn(0f, (patchHeight - 1).toFloat())
+            val x0 = localX.toInt()
+            val y0 = localY.toInt()
+            val x1 = min(patchWidth - 1, x0 + 1)
+            val y1 = min(patchHeight - 1, y0 + 1)
+            val fx = localX - x0
+            val fy = localY - y0
+            val c00 = sourcePatch[y0 * patchWidth + x0]
+            val c10 = sourcePatch[y0 * patchWidth + x1]
+            val c01 = sourcePatch[y1 * patchWidth + x0]
+            val c11 = sourcePatch[y1 * patchWidth + x1]
+            fun channel(extract: (Int) -> Int): Int {
+                val a = extract(c00) * (1f - fx) + extract(c10) * fx
+                val b = extract(c01) * (1f - fx) + extract(c11) * fx
+                return (a * (1f - fy) + b * fy).toInt().coerceIn(0, 255)
+            }
+            outputRow[px - left] = Color.argb(255, channel { Color.red(it) }, channel { Color.green(it) }, channel { Color.blue(it) })
         }
-        val weight = (1f - dist / r)
-        val influence = weight * weight * amount
-        val sampleX = (px - drag.x * influence).coerceIn(0f, (w - 1).toFloat())
-        val sampleY = (py - drag.y * influence).coerceIn(0f, (h - 1).toFloat())
-        val x0 = sampleX.toInt(); val y0 = sampleY.toInt()
-        val x1 = min(w - 1, x0 + 1); val y1 = min(h - 1, y0 + 1)
-        val fx = sampleX - x0; val fy = sampleY - y0
-        val c00 = input[y0 * w + x0]; val c10 = input[y0 * w + x1]
-        val c01 = input[y1 * w + x0]; val c11 = input[y1 * w + x1]
-        fun channel(extract: (Int) -> Int): Int {
-            val a = extract(c00) * (1f - fx) + extract(c10) * fx
-            val b = extract(c01) * (1f - fx) + extract(c11) * fx
-            return (a * (1f - fy) + b * fy).toInt().coerceIn(0, 255)
-        }
-        output[py * w + px] = Color.argb(255, channel { Color.red(it) }, channel { Color.green(it) }, channel { Color.blue(it) })
+        output.setPixels(outputRow, 0, rowWidth, left, py, rowWidth, 1)
     }
-    return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(output, 0, w, 0, 0, w, h) }
+    return output
+}
+
+/** Continuous path-based liquify brush. Each part of the finger path contributes a
+ * local displacement, so the whole stroke is deformed instead of only its first point. */
+internal fun liquifyStroke(
+    source: Bitmap,
+    points: List<Offset>,
+    radius: Float,
+    strength: Float,
+    protectionMask: FloatArray? = null,
+    maskWidth: Int = 0,
+    maskHeight: Int = 0
+): Bitmap {
+    if (points.size < 2) return source
+    val w = source.width
+    val h = source.height
+    val r = radius.coerceIn(8f, 240f)
+    val amount = strength.coerceIn(0.05f, 1f)
+    val spacing = (r * 0.22f).coerceAtLeast(2f)
+    val centers = ArrayList<Pair<Offset, Offset>>()
+
+    for (i in 1 until points.size) {
+        val from = points[i - 1]
+        val to = points[i]
+        val dx = to.x - from.x
+        val dy = to.y - from.y
+        val distance = kotlin.math.hypot(dx, dy)
+        val steps = kotlin.math.ceil(distance / spacing).toInt().coerceAtLeast(1)
+        val shiftLength = kotlin.math.hypot(dx * amount, dy * amount)
+        val maxShift = r * 0.65f
+        val shiftScale = if (shiftLength > maxShift && shiftLength > 0f) maxShift / shiftLength else 1f
+        val shift = Offset(dx * amount * shiftScale, dy * amount * shiftScale)
+        for (step in 0..steps) {
+            // Adjacent segments share an endpoint; keep it only once.
+            if (i > 1 && step == 0) continue
+            val t = step.toFloat() / steps
+            centers.add(Offset(from.x + dx * t, from.y + dy * t) to shift)
+            if (centers.size > MAX_LIQUIFY_CENTERS) {
+                throw IllegalArgumentException("Слишком длинный мазок. Разделите деформацию на несколько коротких движений.")
+            }
+        }
+    }
+    if (centers.isEmpty()) return source
+
+    val left = max(0, centers.minOf { it.first.x.toInt() } - r.toInt())
+    val right = min(w - 1, centers.maxOf { it.first.x.toInt() } + r.toInt())
+    val top = max(0, centers.minOf { it.first.y.toInt() } - r.toInt())
+    val bottom = min(h - 1, centers.maxOf { it.first.y.toInt() } + r.toInt())
+    if (left > right || top > bottom) return source
+
+    val regionWidth = right - left + 1
+    val regionHeight = bottom - top + 1
+    // Three FloatArrays are used for the accumulated displacement field.
+    // Bound their combined footprint so a long diagonal stroke on a large
+    // photo cannot request hundreds of megabytes and kill the editor process.
+    val regionArea = regionWidth.toLong() * regionHeight.toLong()
+    if (regionArea > MAX_LIQUIFY_REGION_PIXELS) {
+        throw IllegalArgumentException("Область мазка слишком большая. Уменьшите кисть или разделите движение на несколько коротких мазков.")
+    }
+    val regionSize = regionArea.toInt()
+    val sumShiftX = FloatArray(regionSize)
+    val sumShiftY = FloatArray(regionSize)
+    val sumWeight = FloatArray(regionSize)
+    val radiusInt = kotlin.math.ceil(r.toDouble()).toInt()
+
+    // Rasterize the local displacement field brush-by-brush. This avoids testing every
+    // path sample against every pixel in a potentially large rectangular stroke region.
+    for ((center, shift) in centers) {
+        val cx = center.x.toInt().coerceIn(0, w - 1)
+        val cy = center.y.toInt().coerceIn(0, h - 1)
+        val brushLeft = max(left, cx - radiusInt)
+        val brushRight = min(right, cx + radiusInt)
+        val brushTop = max(top, cy - radiusInt)
+        val brushBottom = min(bottom, cy + radiusInt)
+        for (py in brushTop..brushBottom) {
+            val dy = py - center.y
+            for (px in brushLeft..brushRight) {
+                val dx = px - center.x
+                val distance = kotlin.math.sqrt(dx * dx + dy * dy)
+                if (distance >= r) continue
+                val falloff = 1f - distance / r
+                val weight = falloff * falloff
+                val index = (py - top) * regionWidth + (px - left)
+                sumShiftX[index] += shift.x * weight
+                sumShiftY[index] += shift.y * weight
+                sumWeight[index] += weight
+            }
+        }
+    }
+
+    val maxShiftX = centers.maxOf { kotlin.math.abs(it.second.x) }
+    val maxShiftY = centers.maxOf { kotlin.math.abs(it.second.y) }
+    val padX = kotlin.math.ceil(maxShiftX.toDouble()).toInt() + 2
+    val padY = kotlin.math.ceil(maxShiftY.toDouble()).toInt() + 2
+    val patchLeft = max(0, left - padX)
+    val patchRight = min(w - 1, right + padX)
+    val patchTop = max(0, top - padY)
+    val patchBottom = min(h - 1, bottom + padY)
+    val patchWidth = patchRight - patchLeft + 1
+    val patchHeight = patchBottom - patchTop + 1
+    val sourcePatch = IntArray(patchWidth * patchHeight)
+    source.getPixels(sourcePatch, 0, patchWidth, patchLeft, patchTop, patchWidth, patchHeight)
+
+    val output = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IllegalStateException("Unable to allocate liquify output bitmap")
+    val outputRow = IntArray(regionWidth)
+    for (py in top..bottom) {
+        source.getPixels(outputRow, 0, regionWidth, left, py, regionWidth, 1)
+        for (px in left..right) {
+            if (protectionMask != null && maskWidth > 0 && maskHeight > 0) {
+                val mx = (px.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
+                val my = (py.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
+                if (protectionMask[my * maskWidth + mx] < 0.30f) continue
+            }
+            val index = (py - top) * regionWidth + (px - left)
+            val total = sumWeight[index]
+            if (total <= 0f) continue
+            val influence = total.coerceAtMost(1f)
+            val shiftX = (sumShiftX[index] / total) * influence
+            val shiftY = (sumShiftY[index] / total) * influence
+            val sampleX = (px - shiftX).coerceIn(0f, (w - 1).toFloat())
+            val sampleY = (py - shiftY).coerceIn(0f, (h - 1).toFloat())
+            val localX = (sampleX - patchLeft).coerceIn(0f, (patchWidth - 1).toFloat())
+            val localY = (sampleY - patchTop).coerceIn(0f, (patchHeight - 1).toFloat())
+            val x0 = localX.toInt()
+            val y0 = localY.toInt()
+            val x1 = min(patchWidth - 1, x0 + 1)
+            val y1 = min(patchHeight - 1, y0 + 1)
+            val fx = localX - x0
+            val fy = localY - y0
+            val c00 = sourcePatch[y0 * patchWidth + x0]
+            val c10 = sourcePatch[y0 * patchWidth + x1]
+            val c01 = sourcePatch[y1 * patchWidth + x0]
+            val c11 = sourcePatch[y1 * patchWidth + x1]
+            fun channel(extract: (Int) -> Int): Int {
+                val a = extract(c00) * (1f - fx) + extract(c10) * fx
+                val b = extract(c01) * (1f - fx) + extract(c11) * fx
+                return (a * (1f - fy) + b * fy).toInt().coerceIn(0, 255)
+            }
+            outputRow[px - left] = Color.argb(255, channel { Color.red(it) }, channel { Color.green(it) }, channel { Color.blue(it) })
+        }
+        output.setPixels(outputRow, 0, regionWidth, left, py, regionWidth, 1)
+    }
+    return output
 }
 
 internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bitmap {
@@ -104,91 +284,259 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
     for (i in points.indices) {
         val p = points[i]
         val previous = points.getOrNull(i - 1)
-        if (previous == null) centers.add(p) else {
+        if (previous == null) {
+            centers.add(p)
+        } else {
             val distance = kotlin.math.hypot(p.x - previous.x, p.y - previous.y)
-            val steps = max(1, (distance / spacing).toInt())
+            val steps = max(1, kotlin.math.ceil(distance / spacing).toInt())
             for (step in 1..steps) {
                 val t = step.toFloat() / steps
                 centers.add(Offset(previous.x + (p.x - previous.x) * t, previous.y + (p.y - previous.y) * t))
+                if (centers.size > MAX_BRUSH_CENTERS) {
+                    throw IllegalArgumentException("Слишком длинный мазок. Разделите ретушь на несколько коротких движений.")
+                }
             }
         }
     }
 
-    // Keep only two scanlines in memory instead of two full-photo IntArrays.
-    // The source bitmap remains untouched, so undo/history and clone sampling stay correct.
+    val outputLeft = max(0, centers.minOf { it.x.toInt() } - r.toInt())
+    val outputRight = min(w - 1, centers.maxOf { it.x.toInt() } + r.toInt())
+    val firstY = max(0, centers.minOf { it.y.toInt() } - r.toInt())
+    val lastY = min(h - 1, centers.maxOf { it.y.toInt() } + r.toInt())
+    if (outputLeft > outputRight || firstY > lastY) return source
+
+    // The clone source is read from the immutable original, never from pixels already
+    // retouched earlier in this stroke. This prevents smearing and order-dependent trails.
+    val offset = (r * 1.8f).toInt().coerceAtLeast(4)
+    val sampleLeft = max(0, outputLeft - offset)
+    val sampleRight = min(w - 1, outputRight + offset)
+    val sampleWidth = sampleRight - sampleLeft + 1
+    val outputWidth = outputRight - outputLeft + 1
+    val sourceRow = IntArray(sampleWidth)
+    val originalRow = IntArray(outputWidth)
+    val redAccum = FloatArray(outputWidth)
+    val greenAccum = FloatArray(outputWidth)
+    val blueAccum = FloatArray(outputWidth)
+    val weightAccum = FloatArray(outputWidth)
+
     val out = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate healing output bitmap")
-    val sourceRow = IntArray(w)
-    val outputRow = IntArray(w)
-    val offset = (r * 1.8f).toInt().coerceAtLeast(4)
 
-    for (py in 0 until h) {
-        source.getPixels(sourceRow, 0, w, 0, py, w, 1)
-        out.getPixels(outputRow, 0, w, 0, py, w, 1)
+    for (py in firstY..lastY) {
+        source.getPixels(sourceRow, 0, sampleWidth, sampleLeft, py, sampleWidth, 1)
+        source.getPixels(originalRow, 0, outputWidth, outputLeft, py, outputWidth, 1)
+        redAccum.fill(0f)
+        greenAccum.fill(0f)
+        blueAccum.fill(0f)
+        weightAccum.fill(0f)
+
         for (center in centers) {
             val cx = center.x.toInt().coerceIn(0, w - 1)
             val cy = center.y.toInt().coerceIn(0, h - 1)
             val dy = py - cy
             if (kotlin.math.abs(dy) >= r) continue
             val sx = if (cx + offset + r < w) cx + offset else (cx - offset).coerceAtLeast(0)
-            val left = max(0, cx - r.toInt())
-            val right = min(w - 1, cx + r.toInt())
+            val left = max(outputLeft, cx - r.toInt())
+            val right = min(outputRight, cx + r.toInt())
             for (px in left..right) {
                 val dx = px - cx
-                val d = sqrt((dx * dx + dy * dy).toFloat())
-                if (d >= r) continue
-                val feather = ((r - d) / (r * 0.28f)).coerceIn(0f, 1f)
+                val distance = sqrt((dx * dx + dy * dy).toFloat())
+                if (distance >= r) continue
+                val feather = ((r - distance) / (r * 0.28f)).coerceIn(0f, 1f)
                 val blend = feather * feather * (3f - 2f * feather)
-                val tx = (sx + dx).coerceIn(0, w - 1)
-                val target = outputRow[px]
-                val sample = sourceRow[tx]
-                val tr = Color.red(target); val tg = Color.green(target); val tb = Color.blue(target)
-                val sr = Color.red(sample); val sg = Color.green(sample); val sb = Color.blue(sample)
-                outputRow[px] = Color.argb(
-                    255,
-                    (tr + (sr - tr) * blend).toInt().coerceIn(0, 255),
-                    (tg + (sg - tg) * blend).toInt().coerceIn(0, 255),
-                    (tb + (sb - tb) * blend).toInt().coerceIn(0, 255)
-                )
+                if (blend <= 0f) continue
+
+                val sampleX = (sx + dx).coerceIn(0, w - 1)
+                val sample = sourceRow[sampleX - sampleLeft]
+                val index = px - outputLeft
+                redAccum[index] += Color.red(sample) * blend
+                greenAccum[index] += Color.green(sample) * blend
+                blueAccum[index] += Color.blue(sample) * blend
+                weightAccum[index] += blend
             }
         }
-        out.setPixels(outputRow, 0, w, 0, py, w, 1)
+
+        for (index in 0 until outputWidth) {
+            val totalWeight = weightAccum[index]
+            if (totalWeight <= 0f) continue
+            val original = originalRow[index]
+            val alpha = totalWeight.coerceIn(0f, 1f)
+            val sampleR = redAccum[index] / totalWeight
+            val sampleG = greenAccum[index] / totalWeight
+            val sampleB = blueAccum[index] / totalWeight
+            val outR = (Color.red(original) + (sampleR - Color.red(original)) * alpha).toInt().coerceIn(0, 255)
+            val outG = (Color.green(original) + (sampleG - Color.green(original)) * alpha).toInt().coerceIn(0, 255)
+            val outB = (Color.blue(original) + (sampleB - Color.blue(original)) * alpha).toInt().coerceIn(0, 255)
+            originalRow[index] = Color.argb(255, outR, outG, outB)
+        }
+        out.setPixels(originalRow, 0, outputWidth, outputLeft, py, outputWidth, 1)
     }
     return out
 }
 
 
-/** Subtle, hair-mask-limited polish: texture smoothing and highlight lift. */
+/** Restore pixels from the untouched source photo along a feathered brush path. */
+internal fun restoreStroke(
+    source: Bitmap,
+    original: Bitmap,
+    points: List<Offset>,
+    radius: Float,
+    strength: Float = 1f
+): Bitmap {
+    if (points.isEmpty() || source.width != original.width || source.height != original.height) return source
+    val w = source.width
+    val h = source.height
+    val r = radius.coerceIn(3f, 120f)
+    val amount = strength.coerceIn(0f, 1f)
+    val spacing = (r * 0.25f).coerceAtLeast(2f)
+    val centers = ArrayList<Offset>()
+    for (i in points.indices) {
+        val point = points[i]
+        val previous = points.getOrNull(i - 1)
+        if (previous == null) centers.add(point)
+        else {
+            val distance = kotlin.math.hypot(point.x - previous.x, point.y - previous.y)
+            val steps = max(1, kotlin.math.ceil(distance / spacing).toInt())
+            for (step in 1..steps) {
+                val t = step.toFloat() / steps
+                centers.add(Offset(previous.x + (point.x - previous.x) * t, previous.y + (point.y - previous.y) * t))
+                if (centers.size > MAX_BRUSH_CENTERS) {
+                    throw IllegalArgumentException("Слишком длинный мазок. Разделите восстановление на несколько коротких движений.")
+                }
+            }
+        }
+    }
+    if (centers.isEmpty()) return source
+
+    val left = max(0, centers.minOf { it.x.toInt() } - r.toInt())
+    val right = min(w - 1, centers.maxOf { it.x.toInt() } + r.toInt())
+    val top = max(0, centers.minOf { it.y.toInt() } - r.toInt())
+    val bottom = min(h - 1, centers.maxOf { it.y.toInt() } + r.toInt())
+    if (left > right || top > bottom) return source
+
+    val regionWidth = right - left + 1
+    val regionHeight = bottom - top + 1
+    val regionArea = regionWidth.toLong() * regionHeight.toLong()
+    if (regionArea > MAX_BRUSH_REGION_PIXELS) {
+        throw IllegalArgumentException("Область восстановления слишком большая. Разделите движение на несколько коротких мазков.")
+    }
+    val regionSize = regionArea.toInt()
+    val mask = FloatArray(regionSize)
+    val radiusInt = kotlin.math.ceil(r.toDouble()).toInt()
+    for (center in centers) {
+        val cx = center.x.toInt().coerceIn(0, w - 1)
+        val cy = center.y.toInt().coerceIn(0, h - 1)
+        val brushLeft = max(left, cx - radiusInt)
+        val brushRight = min(right, cx + radiusInt)
+        val brushTop = max(top, cy - radiusInt)
+        val brushBottom = min(bottom, cy + radiusInt)
+        for (py in brushTop..brushBottom) {
+            val dy = py - center.y
+            for (px in brushLeft..brushRight) {
+                val dx = px - center.x
+                val distance = sqrt(dx * dx + dy * dy)
+                if (distance >= r) continue
+                val feather = ((r - distance) / (r * 0.28f)).coerceIn(0f, 1f)
+                val blend = feather * feather * (3f - 2f * feather) * amount
+                val index = (py - top) * regionWidth + (px - left)
+                mask[index] = 1f - (1f - mask[index]) * (1f - blend)
+            }
+        }
+    }
+
+    val currentPixels = IntArray(regionSize)
+    val originalPixels = IntArray(regionSize)
+    source.getPixels(currentPixels, 0, regionWidth, left, top, regionWidth, regionHeight)
+    original.getPixels(originalPixels, 0, regionWidth, left, top, regionWidth, regionHeight)
+    for (i in 0 until regionSize) {
+        val alpha = mask[i]
+        if (alpha <= 0f) continue
+        val current = currentPixels[i]
+        val base = originalPixels[i]
+        currentPixels[i] = Color.argb(
+            255,
+            (Color.red(current) + (Color.red(base) - Color.red(current)) * alpha).toInt().coerceIn(0, 255),
+            (Color.green(current) + (Color.green(base) - Color.green(current)) * alpha).toInt().coerceIn(0, 255),
+            (Color.blue(current) + (Color.blue(base) - Color.blue(current)) * alpha).toInt().coerceIn(0, 255)
+        )
+    }
+    val output = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IllegalStateException("Unable to allocate eraser output bitmap")
+    output.setPixels(currentPixels, 0, regionWidth, left, top, regionWidth, regionHeight)
+    return output
+}
+
+/** Hair-mask-limited bilateral polish. Neighbour samples outside the hair mask are excluded,
+ * preventing background/skin colours from bleeding across the hair silhouette. */
 internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: Int, maskHeight: Int, smoothness: Float, shine: Float): Bitmap {
     if (categories.isEmpty() || maskWidth <= 0 || maskHeight <= 0 || (smoothness <= 0f && shine <= 0f)) return source
     val w = source.width
     val h = source.height
-    val input = IntArray(w * h)
-    source.getPixels(input, 0, w, 0, 0, w, h)
-    val output = input.copyOf()
-    val smooth = smoothness.coerceIn(0f, 1f) * 0.34f
+    if (w < 3 || h < 3) return source
+    val output = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IllegalStateException("Unable to allocate hair finish output bitmap")
+    val above = IntArray(w)
+    val current = IntArray(w)
+    val below = IntArray(w)
+    val outputRow = IntArray(w)
+    val smooth = smoothness.coerceIn(0f, 1f) * 0.38f
     val gloss = shine.coerceIn(0f, 1f) * 0.12f
-    for (y in 1 until h - 1) for (x in 1 until w - 1) {
-        val mx = (x.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
-        val my = (y.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
-        if (categories[my * maskWidth + mx].toInt() == 0) continue
-        val index = y * w + x
-        val center = input[index]
-        var rr = 0; var gg = 0; var bb = 0
-        for (oy in -1..1) for (ox in -1..1) {
-            val color = input[(y + oy) * w + x + ox]
-            rr += Color.red(color); gg += Color.green(color); bb += Color.blue(color)
-        }
-        val r = Color.red(center); val g = Color.green(center); val b = Color.blue(center)
-        val softenedR = r + ((rr / 9f - r) * smooth)
-        val softenedG = g + ((gg / 9f - g) * smooth)
-        val softenedB = b + ((bb / 9f - b) * smooth)
-        val luminance = (0.299f * r + 0.587f * g + 0.114f * b)
-        val highlight = ((luminance - 75f) / 180f).coerceIn(0f, 1f) * gloss * 255f
-        output[index] = Color.argb(255,
-            (softenedR + highlight).toInt().coerceIn(0, 255),
-            (softenedG + highlight).toInt().coerceIn(0, 255),
-            (softenedB + highlight).toInt().coerceIn(0, 255))
+
+    fun isHair(px: Int, py: Int): Boolean {
+        val mx = (px.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
+        val my = (py.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
+        return (categories[my * maskWidth + mx].toInt() and 0xFF) == 1
     }
-    return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(output, 0, w, 0, 0, w, h) }
+
+    for (y in 1 until h - 1) {
+        source.getPixels(above, 0, w, 0, y - 1, w, 1)
+        source.getPixels(current, 0, w, 0, y, w, 1)
+        source.getPixels(below, 0, w, 0, y + 1, w, 1)
+        current.copyInto(outputRow)
+        for (x in 1 until w - 1) {
+            if (!isHair(x, y)) continue
+            val center = current[x]
+            val red = Color.red(center).toFloat()
+            val green = Color.green(center).toFloat()
+            val blue = Color.blue(center).toFloat()
+            var sumR = 0f; var sumG = 0f; var sumB = 0f; var totalWeight = 0f
+            var hairNeighbours = 0
+            for (oy in -1..1) for (ox in -1..1) {
+                val nx = x + ox
+                val ny = y + oy
+                if (!isHair(nx, ny)) continue
+                hairNeighbours++
+                val row = when (oy) { -1 -> above; 0 -> current; else -> below }
+                val color = row[nx]
+                val nr = Color.red(color).toFloat()
+                val ng = Color.green(color).toFloat()
+                val nb = Color.blue(color).toFloat()
+                val dr = nr - red
+                val dg = ng - green
+                val db = nb - blue
+                val colorDistance = dr * dr + dg * dg + db * db
+                val spatial = if (ox == 0 && oy == 0) 4f else if (ox == 0 || oy == 0) 2f else 1f
+                val weight = spatial / (1f + colorDistance / 1500f)
+                sumR += nr * weight
+                sumG += ng * weight
+                sumB += nb * weight
+                totalWeight += weight
+            }
+            val edgeConfidence = (hairNeighbours / 9f).coerceIn(0f, 1f)
+            val soften = if (totalWeight > 0f) smooth * edgeConfidence else 0f
+            val softR = if (totalWeight > 0f) red + (sumR / totalWeight - red) * soften else red
+            val softG = if (totalWeight > 0f) green + (sumG / totalWeight - green) * soften else green
+            val softB = if (totalWeight > 0f) blue + (sumB / totalWeight - blue) * soften else blue
+            val luminance = 0.299f * red + 0.587f * green + 0.114f * blue
+            val highlight = ((luminance - 90f) / 165f).coerceIn(0f, 1f) * gloss * edgeConfidence * 255f
+            outputRow[x] = Color.argb(
+                255,
+                (softR + highlight).toInt().coerceIn(0, 255),
+                (softG + highlight).toInt().coerceIn(0, 255),
+                (softB + highlight).toInt().coerceIn(0, 255)
+            )
+        }
+        output.setPixels(outputRow, 0, w, 0, y, w, 1)
+    }
+    return output
 }

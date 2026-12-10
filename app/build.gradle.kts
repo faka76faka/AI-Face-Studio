@@ -12,8 +12,9 @@ android {
         applicationId = "com.example.aifacestudio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.9.0"
+        ndk { abiFilters += "arm64-v8a" }
+        versionCode = 34
+        versionName = "0.9.22"
     }
 
     buildFeatures { compose = true }
@@ -36,5 +37,6 @@ dependencies {
     implementation("com.google.mlkit:face-detection:16.1.7")
     implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
     implementation("com.google.mediapipe:tasks-vision:1.1.1")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
