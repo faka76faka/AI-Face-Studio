@@ -208,3 +208,9 @@ Performance and peak memory still need measurement on the target Android tablet;
 - The final generated bitmap is recycled after the MediaStore write completes or fails.
 - If a processing stage throws, the current generated intermediate is released before the error propagates.
 - This reduces peak memory from several simultaneously retained full-resolution intermediates. It does not reduce the memory required by each individual processing stage or the original image.
+
+
+## Gallery import failure handling
+
+- Gallery decoding is now wrapped in try/catch/finally so the global busy lock is always released after a failed or successful import.
+- A failed decode reports a localized error and leaves the previously opened photo intact instead of stranding the editor in a busy state.
