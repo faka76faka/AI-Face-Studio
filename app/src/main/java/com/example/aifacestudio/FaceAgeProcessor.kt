@@ -20,6 +20,7 @@ import kotlin.math.sqrt
  */
 internal class FaceAgeProcessor(context: Context) : AutoCloseable {
     private val environment = OrtEnvironment.getEnvironment()
+    private val sessionOptions = OrtSession.SessionOptions()
     private val session: OrtSession
     private val inputName: String
 
@@ -32,12 +33,10 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
             check(modelFile.length() == MODEL_BYTES) { "Файл модели возраста повреждён" }
         }
 
-        val options = OrtSession.SessionOptions()
-        options.setIntraOpNumThreads(max(1, min(4, Runtime.getRuntime().availableProcessors())))
-        options.setInterOpNumThreads(1)
-        options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-        session = environment.createSession(modelFile.absolutePath, options)
-        options.close()
+        sessionOptions.setIntraOpNumThreads(max(1, min(4, Runtime.getRuntime().availableProcessors())))
+        sessionOptions.setInterOpNumThreads(1)
+        sessionOptions.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        session = environment.createSession(modelFile.absolutePath, sessionOptions)
         inputName = session.inputNames.first()
     }
 
@@ -131,6 +130,7 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
 
     override fun close() {
         session.close()
+        sessionOptions.close()
     }
 
     private companion object {
