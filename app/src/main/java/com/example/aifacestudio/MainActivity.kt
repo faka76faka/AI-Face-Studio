@@ -599,11 +599,8 @@ private fun FaceStudioApp() {
                                                     tab == EditorTab.RETOUCH || (tab == EditorTab.HAIR && selectedHairTool == HairTool.FLYAWAYS) ->
                                                         healStroke(base, previewPoints, radius.coerceAtMost(24f / displayScale * previewFactor))
                                                     else -> {
-                                                        val p0 = previewPoints.first()
-                                                        val p1 = previewPoints.last()
-                                                        val delta = Offset((p1.x - p0.x) * brushStrength, (p1.y - p0.y) * brushStrength)
-                                                        if (tab == EditorTab.HAIR) liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, hairProtectionMask, hairMask?.width ?: 0, hairMask?.height ?: 0)
-                                                        else liquifyAt(base, p0, delta, radius * 2.4f, brushStrength, faceShapeMask, 256, 256)
+                                                        if (tab == EditorTab.HAIR) liquifyStroke(base, previewPoints, radius * 2.4f, brushStrength, hairProtectionMask, hairMask?.width ?: 0, hairMask?.height ?: 0)
+                                                        else liquifyStroke(base, previewPoints, radius * 2.4f, brushStrength, faceShapeMask, 256, 256)
                                                     }
                                                 }
                                             }
@@ -632,16 +629,10 @@ private fun FaceStudioApp() {
                                                             activeTab == EditorTab.RETOUCH || (activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS) ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale))
                                                             activeTab == EditorTab.HAIR -> {
-                                                                val p0 = points.first()
-                                                                val p1 = points.last()
-                                                                val delta = Offset((p1.x - p0.x) * activeBrushStrength, (p1.y - p0.y) * activeBrushStrength)
-                                                                liquifyAt(base, p0, delta, radius * 2.4f, activeBrushStrength, activeHairProtection, activeHairMask?.width ?: 0, activeHairMask?.height ?: 0)
+                                                                liquifyStroke(base, points, radius * 2.4f, activeBrushStrength, activeHairProtection, activeHairMask?.width ?: 0, activeHairMask?.height ?: 0)
                                                             }
                                                             else -> {
-                                                                val p0 = points.first()
-                                                                val p1 = points.last()
-                                                                val delta = Offset((p1.x - p0.x) * activeBrushStrength, (p1.y - p0.y) * activeBrushStrength)
-                                                                liquifyAt(base, p0, delta, radius * 2.4f, activeBrushStrength, activeFaceShapeMask, 256, 256)
+                                                                liquifyStroke(base, points, radius * 2.4f, activeBrushStrength, activeFaceShapeMask, 256, 256)
                                                             }
                                                         }
                                                     }
