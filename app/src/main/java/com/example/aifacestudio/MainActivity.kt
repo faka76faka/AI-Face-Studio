@@ -457,13 +457,24 @@ private fun FaceStudioApp() {
             try {
                 val result = withContext(Dispatchers.Default) {
                     val mpImage = BitmapImageBuilder(photo).build()
-                    val segmentation = activeSegmenter.segment(mpImage)
-                    val maskImage = segmentation.categoryMask().get()
-                    val buffer = ByteBufferExtractor.extract(maskImage)
-                    buffer.rewind()
-                    val categories = ByteArray(buffer.remaining())
-                    buffer.get(categories)
-                    HairMask(categories, maskImage.width, maskImage.height)
+                    try {
+                        val segmentation = activeSegmenter.segment(mpImage)
+                        val maskImage = segmentation.categoryMask().get()
+                        try {
+                            val buffer = ByteBufferExtractor.extract(maskImage)
+                            buffer.rewind()
+                            val categories = ByteArray(buffer.remaining())
+                            buffer.get(categories)
+                            HairMask(categories, maskImage.width, maskImage.height)
+                        } finally {
+                            // MediaPipe returns the category mask as a native-backed MPImage.
+                            // Release it immediately after copying the compact category bytes.
+                            maskImage.close()
+                        }
+                    } finally {
+                        // The task does not take ownership of the input MPImage.
+                        mpImage.close()
+                    }
                 }
                 if (original === photo) {
                     hairMask = result
