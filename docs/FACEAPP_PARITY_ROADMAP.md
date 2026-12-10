@@ -148,3 +148,10 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Age-model processing now shares the editor's busy-state guard with brush, segmentation, hair processing, and export actions. The age action is disabled during other heavy operations and rechecks the guards at launch.
 - The image preview now shows its processing indicator while the age model is running.
 - This prevents overlapping heavyweight image/model operations from competing for bitmap memory and CPU. Runtime behavior still needs device validation.
+
+
+## Cross-operation segmentation guard
+
+- Hair and portrait segmentation now refuse to start while age processing, brush edits, export, or the other segmentation task is active.
+- Both segmentation buttons reflect the same busy states, so the UI and action-level guards agree.
+- This closes a remaining overlap path that could allocate additional full-photo/model buffers while FRAN is processing. Target-device memory and responsiveness still require real-device tests.
