@@ -199,3 +199,12 @@ Performance and peak memory still need measurement on the target Android tablet;
 - The editor preserves the best sampled resolution within those limits; this is a memory-safety tradeoff and may reduce resolution for very large originals.
 - JPEG export now checks the Boolean result from Bitmap.compress. If insertion or writing fails, the partially created MediaStore item is deleted rather than leaving a broken image behind.
 - Gallery import now reads EXIF orientation and applies the standard rotate/flip transforms, including mirrored orientations, before editing. Device-side memory/performance profiling remains to be validated separately.
+
+
+## Export intermediate bitmap lifetime
+
+- The export pipeline now advances through preset, adjustments, face effects, background blur, hair color/finish, and detail enhancement while retaining only the current generated bitmap.
+- Each previous intermediate is recycled as soon as the next distinct bitmap is produced; the original editor source is never recycled by the pipeline.
+- The final generated bitmap is recycled after the MediaStore write completes or fails.
+- If a processing stage throws, the current generated intermediate is released before the error propagates.
+- This reduces peak memory from several simultaneously retained full-resolution intermediates. It does not reduce the memory required by each individual processing stage or the original image.
