@@ -752,19 +752,28 @@ private fun FaceStudioApp() {
                                                         while (true) {
                                                             val work = pendingPreview ?: break
                                                             pendingPreview = null
-                                                            val result = withContext(Dispatchers.Default) {
-                                                                when {
-                                                                    work.tab == EditorTab.RETOUCH && work.retouchMode == RetouchMode.ERASE ->
-                                                                        restoreStroke(work.bitmap, work.originalBitmap ?: work.bitmap, work.points, work.radius, work.strength)
-                                                                    work.tab == EditorTab.RETOUCH || (work.tab == EditorTab.HAIR && work.hairTool == HairTool.FLYAWAYS) ->
-                                                                        healStroke(work.bitmap, work.points, work.radius)
-                                                                    work.tab == EditorTab.HAIR ->
-                                                                        liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.hairProtection, work.hairMask?.width ?: 0, work.hairMask?.height ?: 0)
-                                                                    else ->
-                                                                        liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.faceMask, 256, 256)
+                                                            var generatedPreview: Bitmap? = null
+                                                            try {
+                                                                withContext(Dispatchers.Default) {
+                                                                    generatedPreview = when {
+                                                                        work.tab == EditorTab.RETOUCH && work.retouchMode == RetouchMode.ERASE ->
+                                                                            restoreStroke(work.bitmap, work.originalBitmap ?: work.bitmap, work.points, work.radius, work.strength)
+                                                                        work.tab == EditorTab.RETOUCH || (work.tab == EditorTab.HAIR && work.hairTool == HairTool.FLYAWAYS) ->
+                                                                            healStroke(work.bitmap, work.points, work.radius)
+                                                                        work.tab == EditorTab.HAIR ->
+                                                                            liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.hairProtection, work.hairMask?.width ?: 0, work.hairMask?.height ?: 0)
+                                                                        else ->
+                                                                            liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.faceMask, 256, 256)
+                                                                    }
                                                                 }
+                                                                val result = generatedPreview
+                                                                if (result != null && work.sequence == previewSequence) {
+                                                                    livePreview = result
+                                                                    generatedPreview = null
+                                                                }
+                                                            } finally {
+                                                                generatedPreview?.takeIf { it !== work.bitmap && !it.isRecycled }?.recycle()
                                                             }
-                                                            if (work.sequence == previewSequence) livePreview = result
                                                         }
                                                     }
                                                 }
@@ -1909,6 +1918,11 @@ private fun FaceSelector(bitmap: Bitmap?, faces: List<Face>, selectedIndex: Int,
                         val right = bounds.right.coerceIn(left + 1, bitmap.width)
                         val bottom = bounds.bottom.coerceIn(top + 1, bitmap.height)
                         Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top)
+                    }
+                }
+                DisposableEffect(thumbnail) {
+                    onDispose {
+                        thumbnail?.takeIf { !it.isRecycled }?.recycle()
                     }
                 }
                 FilterChip(
