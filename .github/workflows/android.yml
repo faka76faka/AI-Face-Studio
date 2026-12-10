@@ -52,7 +52,7 @@ jobs:
 
       - name: Smoke test FRAN ONNX model
         run: |
-          python -m pip install --disable-pip-version-check onnxruntime==1.20.1 numpy
+          python -m pip install --disable-pip-version-check onnxruntime==1.20.1 'numpy<2'
           python - <<'PY'
           import numpy as np
           import onnxruntime as ort
