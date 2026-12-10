@@ -135,9 +135,11 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
     for (i in points.indices) {
         val p = points[i]
         val previous = points.getOrNull(i - 1)
-        if (previous == null) centers.add(p) else {
+        if (previous == null) {
+            centers.add(p)
+        } else {
             val distance = kotlin.math.hypot(p.x - previous.x, p.y - previous.y)
-            val steps = max(1, (distance / spacing).toInt())
+            val steps = max(1, kotlin.math.ceil(distance / spacing).toInt())
             for (step in 1..steps) {
                 val t = step.toFloat() / steps
                 centers.add(Offset(previous.x + (p.x - previous.x) * t, previous.y + (p.y - previous.y) * t))
@@ -145,25 +147,37 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
         }
     }
 
-    // Restrict pixel reads/writes to the stroke bounds. A tiny retouch must not scan
-    // every row and column of a multi-megapixel photo.
-    val out = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Unable to allocate healing output bitmap")
-    val offset = (r * 1.8f).toInt().coerceAtLeast(4)
     val outputLeft = max(0, centers.minOf { it.x.toInt() } - r.toInt())
     val outputRight = min(w - 1, centers.maxOf { it.x.toInt() } + r.toInt())
     val firstY = max(0, centers.minOf { it.y.toInt() } - r.toInt())
     val lastY = min(h - 1, centers.maxOf { it.y.toInt() } + r.toInt())
+    if (outputLeft > outputRight || firstY > lastY) return source
+
+    // The clone source is read from the immutable original, never from pixels already
+    // retouched earlier in this stroke. This prevents smearing and order-dependent trails.
+    val offset = (r * 1.8f).toInt().coerceAtLeast(4)
     val sampleLeft = max(0, outputLeft - offset)
     val sampleRight = min(w - 1, outputRight + offset)
     val sampleWidth = sampleRight - sampleLeft + 1
     val outputWidth = outputRight - outputLeft + 1
     val sourceRow = IntArray(sampleWidth)
-    val outputRow = IntArray(outputWidth)
+    val originalRow = IntArray(outputWidth)
+    val redAccum = FloatArray(outputWidth)
+    val greenAccum = FloatArray(outputWidth)
+    val blueAccum = FloatArray(outputWidth)
+    val weightAccum = FloatArray(outputWidth)
+
+    val out = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IllegalStateException("Unable to allocate healing output bitmap")
 
     for (py in firstY..lastY) {
         source.getPixels(sourceRow, 0, sampleWidth, sampleLeft, py, sampleWidth, 1)
-        out.getPixels(outputRow, 0, outputWidth, outputLeft, py, outputWidth, 1)
+        source.getPixels(originalRow, 0, outputWidth, outputLeft, py, outputWidth, 1)
+        redAccum.fill(0f)
+        greenAccum.fill(0f)
+        blueAccum.fill(0f)
+        weightAccum.fill(0f)
+
         for (center in centers) {
             val cx = center.x.toInt().coerceIn(0, w - 1)
             val cy = center.y.toInt().coerceIn(0, h - 1)
@@ -174,24 +188,36 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
             val right = min(outputRight, cx + r.toInt())
             for (px in left..right) {
                 val dx = px - cx
-                val d = sqrt((dx * dx + dy * dy).toFloat())
-                if (d >= r) continue
-                val feather = ((r - d) / (r * 0.28f)).coerceIn(0f, 1f)
+                val distance = sqrt((dx * dx + dy * dy).toFloat())
+                if (distance >= r) continue
+                val feather = ((r - distance) / (r * 0.28f)).coerceIn(0f, 1f)
                 val blend = feather * feather * (3f - 2f * feather)
-                val tx = (sx + dx).coerceIn(0, w - 1)
-                val target = outputRow[px - outputLeft]
-                val sample = sourceRow[tx - sampleLeft]
-                val tr = Color.red(target); val tg = Color.green(target); val tb = Color.blue(target)
-                val sr = Color.red(sample); val sg = Color.green(sample); val sb = Color.blue(sample)
-                outputRow[px - outputLeft] = Color.argb(
-                    255,
-                    (tr + (sr - tr) * blend).toInt().coerceIn(0, 255),
-                    (tg + (sg - tg) * blend).toInt().coerceIn(0, 255),
-                    (tb + (sb - tb) * blend).toInt().coerceIn(0, 255)
-                )
+                if (blend <= 0f) continue
+
+                val sampleX = (sx + dx).coerceIn(0, w - 1)
+                val sample = sourceRow[sampleX - sampleLeft]
+                val index = px - outputLeft
+                redAccum[index] += Color.red(sample) * blend
+                greenAccum[index] += Color.green(sample) * blend
+                blueAccum[index] += Color.blue(sample) * blend
+                weightAccum[index] += blend
             }
         }
-        out.setPixels(outputRow, 0, outputWidth, outputLeft, py, outputWidth, 1)
+
+        for (index in 0 until outputWidth) {
+            val totalWeight = weightAccum[index]
+            if (totalWeight <= 0f) continue
+            val original = originalRow[index]
+            val alpha = totalWeight.coerceIn(0f, 1f)
+            val sampleR = redAccum[index] / totalWeight
+            val sampleG = greenAccum[index] / totalWeight
+            val sampleB = blueAccum[index] / totalWeight
+            val outR = (Color.red(original) + (sampleR - Color.red(original)) * alpha).toInt().coerceIn(0, 255)
+            val outG = (Color.green(original) + (sampleG - Color.green(original)) * alpha).toInt().coerceIn(0, 255)
+            val outB = (Color.blue(original) + (sampleB - Color.blue(original)) * alpha).toInt().coerceIn(0, 255)
+            originalRow[index] = Color.argb(255, outR, outG, outB)
+        }
+        out.setPixels(originalRow, 0, outputWidth, outputLeft, py, outputWidth, 1)
     }
     return out
 }
