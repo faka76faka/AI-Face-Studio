@@ -874,7 +874,7 @@ private fun FaceStudioApp() {
                         }
                     }
                     EditorTab.FILTERS -> {
-                        Text("ЦВЕТОВЫЕ ФИЛЬТРЫ", Modifier.fillMaxWidth(), color = Color.LightGray, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text("ЦВЕТОВЫЕ ФИЛЬТРЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(7.dp))
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Preset.entries.forEach { preset ->
@@ -1164,7 +1164,7 @@ private fun FaceStudioApp() {
                     EditorTab.AI -> {
                         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("AI-ИНСТРУМЕНТЫ", color = Color(0xFFFFC46B), fontWeight = FontWeight.Bold)
+                                Text("AI-ИНСТРУМЕНТЫ", color = Color(0xFFB07A24), fontWeight = FontWeight.Bold)
                                 Text("Детализация портрета", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
                                 AdjustmentSlider("Локальная резкость", portraitDetail, 0f..1f) { portraitDetail = it }
                                 Text("Это классическое улучшение деталей, не генеративная нейросеть. Оно не меняет черты лица.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
