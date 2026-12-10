@@ -53,10 +53,11 @@ jobs:
       - name: Build APK
         run: |
           for attempt in 1 2 3; do
-            if gradle --no-daemon assembleDebug; then
+            gradle --no-daemon assembleDebug
+            status=$?
+            if [ "$status" -eq 0 ]; then
               exit 0
             fi
-            status=$?
             if [ "$attempt" -eq 3 ]; then
               exit "$status"
             fi
