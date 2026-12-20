@@ -159,7 +159,8 @@ internal fun liquifyStroke(
     strength: Float,
     protectionMask: FloatArray? = null,
     maskWidth: Int = 0,
-    maskHeight: Int = 0
+    maskHeight: Int = 0,
+    checkCancelled: () -> Unit = {}
 ): Bitmap {
     if (points.size < 2) return source
     val w = source.width
@@ -170,6 +171,7 @@ internal fun liquifyStroke(
     val centers = ArrayList<Pair<Offset, Offset>>()
 
     for (i in 1 until points.size) {
+        if (i % 64 == 0) checkCancelled()
         val from = points[i - 1]
         val to = points[i]
         val dx = to.x - from.x
@@ -215,7 +217,9 @@ internal fun liquifyStroke(
 
     // Rasterize the local displacement field brush-by-brush. This avoids testing every
     // path sample against every pixel in a potentially large rectangular stroke region.
-    for ((center, shift) in centers) {
+    for ((centerIndex, pair) in centers.withIndex()) {
+        if (centerIndex % 16 == 0) checkCancelled()
+        val (center, shift) = pair
         val cx = center.x.toInt().coerceIn(0, w - 1)
         val cy = center.y.toInt().coerceIn(0, h - 1)
         val brushLeft = max(left, cx - radiusInt)
@@ -268,6 +272,7 @@ internal fun liquifyStroke(
             }
         } else null
         for (py in top..bottom) {
+            if ((py - top) % 8 == 0) checkCancelled()
             source.getPixels(outputRow, 0, regionWidth, left, py, regionWidth, 1)
             val localY = py - top
             for (px in left..right) {
@@ -318,7 +323,7 @@ internal fun liquifyStroke(
     }
 }
 
-internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bitmap {
+internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, checkCancelled: () -> Unit = {}): Bitmap {
     if (points.isEmpty()) return source
     val w = source.width
     val h = source.height
@@ -326,6 +331,7 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
     val spacing = (r * 0.30f).coerceAtLeast(2f)
     val centers = ArrayList<Offset>()
     for (i in points.indices) {
+        if (i % 64 == 0) checkCancelled()
         val p = points[i]
         val previous = points.getOrNull(i - 1)
         if (previous == null) {
@@ -373,6 +379,7 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
     val centerLefts = IntArray(centerCount)
     val centerRights = IntArray(centerCount)
     for (index in 0 until centerCount) {
+        if (index % 128 == 0) checkCancelled()
         val centerX = centers[index].x.toInt().coerceIn(0, w - 1)
         centerXs[index] = centerX
         centerYs[index] = centers[index].y.toInt().coerceIn(0, h - 1)
@@ -386,6 +393,7 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
 
     try {
         for (py in firstY..lastY) {
+            if ((py - firstY) % 8 == 0) checkCancelled()
             source.getPixels(sourceRow, 0, sampleWidth, sampleLeft, py, sampleWidth, 1)
             source.getPixels(originalRow, 0, outputWidth, outputLeft, py, outputWidth, 1)
             redAccum.fill(0f)
@@ -448,7 +456,8 @@ internal fun restoreStroke(
     original: Bitmap,
     points: List<Offset>,
     radius: Float,
-    strength: Float = 1f
+    strength: Float = 1f,
+    checkCancelled: () -> Unit = {}
 ): Bitmap {
     if (points.isEmpty() || source.width != original.width || source.height != original.height) return source
     val w = source.width
@@ -458,6 +467,7 @@ internal fun restoreStroke(
     val spacing = (r * 0.25f).coerceAtLeast(2f)
     val centers = ArrayList<Offset>()
     for (i in points.indices) {
+        if (i % 64 == 0) checkCancelled()
         val point = points[i]
         val previous = points.getOrNull(i - 1)
         if (previous == null) centers.add(point)
@@ -492,7 +502,8 @@ internal fun restoreStroke(
     val radiusInt = kotlin.math.ceil(r.toDouble()).toInt()
     val radiusSquared = r * r
     val featherWidth = r * 0.28f
-    for (center in centers) {
+    for ((centerIndex, center) in centers.withIndex()) {
+        if (centerIndex % 16 == 0) checkCancelled()
         val cx = center.x.toInt().coerceIn(0, w - 1)
         val cy = center.y.toInt().coerceIn(0, h - 1)
         val brushLeft = max(left, cx - radiusInt)
@@ -519,6 +530,7 @@ internal fun restoreStroke(
     source.getPixels(currentPixels, 0, regionWidth, left, top, regionWidth, regionHeight)
     original.getPixels(originalPixels, 0, regionWidth, left, top, regionWidth, regionHeight)
     for (i in 0 until regionSize) {
+        if (i % (regionWidth * 8).coerceAtLeast(1) == 0) checkCancelled()
         val alpha = mask[i]
         if (alpha <= 0f) continue
         val current = currentPixels[i]
