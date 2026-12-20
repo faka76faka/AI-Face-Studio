@@ -233,7 +233,7 @@ internal fun liquifyStroke(
 
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate liquify output bitmap")
-try {
+    try {
         val outputRow = IntArray(regionWidth)
         for (py in top..bottom) {
             source.getPixels(outputRow, 0, regionWidth, left, py, regionWidth, 1)
@@ -335,7 +335,7 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
             greenAccum.fill(0f)
             blueAccum.fill(0f)
             weightAccum.fill(0f)
-    
+
             for (center in centers) {
                 val cx = center.x.toInt().coerceIn(0, w - 1)
                 val cy = center.y.toInt().coerceIn(0, h - 1)
@@ -351,7 +351,7 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
                     val feather = ((r - distance) / (r * 0.28f)).coerceIn(0f, 1f)
                     val blend = feather * feather * (3f - 2f * feather)
                     if (blend <= 0f) continue
-    
+
                     val sampleX = (sx + dx).coerceIn(0, w - 1)
                     val sample = sourceRow[sampleX - sampleLeft]
                     val index = px - outputLeft
@@ -361,7 +361,7 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
                     weightAccum[index] += blend
                 }
             }
-    
+
             for (index in 0 until outputWidth) {
                 val totalWeight = weightAccum[index]
                 if (totalWeight <= 0f) continue
@@ -472,7 +472,7 @@ internal fun restoreStroke(
     }
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate eraser output bitmap")
-try {
+    try {
         output.setPixels(currentPixels, 0, regionWidth, left, top, regionWidth, regionHeight)
         return output
     } catch (error: Throwable) {
@@ -490,20 +490,20 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
     if (w < 3 || h < 3) return source
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate hair finish output bitmap")
-try {
+    try {
         val above = IntArray(w)
         val current = IntArray(w)
         val below = IntArray(w)
         val outputRow = IntArray(w)
         val smooth = smoothness.coerceIn(0f, 1f) * 0.38f
         val gloss = shine.coerceIn(0f, 1f) * 0.12f
-    
+
         fun isHair(px: Int, py: Int): Boolean {
             val mx = (px.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
             val my = (py.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
             return (categories[my * maskWidth + mx].toInt() and 0xFF) == 1
         }
-    
+
         for (y in 1 until h - 1) {
             source.getPixels(above, 0, w, 0, y - 1, w, 1)
             source.getPixels(current, 0, w, 0, y, w, 1)
