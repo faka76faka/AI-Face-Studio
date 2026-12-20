@@ -1463,25 +1463,35 @@ private fun AdjustmentSlider(label: String, value: Float, range: ClosedFloatingP
 
 private fun createFaceShapeMask(bitmap: Bitmap?, faces: List<Face>, selectedFaceIndex: Int, maskSize: Int = 256): FloatArray? {
     if (bitmap == null || faces.isEmpty()) return null
-    val scopedFaces = if (selectedFaceIndex in faces.indices) listOf(faces[selectedFaceIndex]) else faces
-    val mask = FloatArray(maskSize * maskSize)
-    val faceBounds = scopedFaces.map { face ->
-        val bounds = face.boundingBox
-        val cx = (bounds.left + bounds.right) / 2f
-        val cy = (bounds.top + bounds.bottom) / 2f
-        val rx = (bounds.width() * 0.54f).coerceAtLeast(1f)
-        val ry = (bounds.height() * 0.54f).coerceAtLeast(1f)
-        floatArrayOf(cx, cy, rx, ry)
+    val firstFace = if (selectedFaceIndex in faces.indices) selectedFaceIndex else 0
+    val lastFace = if (selectedFaceIndex in faces.indices) selectedFaceIndex + 1 else faces.size
+    val faceCount = lastFace - firstFace
+    val centersX = FloatArray(faceCount)
+    val centersY = FloatArray(faceCount)
+    val radiiX = FloatArray(faceCount)
+    val radiiY = FloatArray(faceCount)
+    for (index in 0 until faceCount) {
+        val bounds = faces[firstFace + index].boundingBox
+        centersX[index] = (bounds.left + bounds.right) / 2f
+        centersY[index] = (bounds.top + bounds.bottom) / 2f
+        radiiX[index] = (bounds.width() * 0.54f).coerceAtLeast(1f)
+        radiiY[index] = (bounds.height() * 0.54f).coerceAtLeast(1f)
     }
+    val mask = FloatArray(maskSize * maskSize)
     for (y in 0 until maskSize) {
         val sourceY = (y + 0.5f) / maskSize * bitmap.height
         for (x in 0 until maskSize) {
             val sourceX = (x + 0.5f) / maskSize * bitmap.width
-            if (faceBounds.any { bounds ->
-                val nx = (sourceX - bounds[0]) / bounds[2]
-                val ny = (sourceY - bounds[1]) / bounds[3]
-                nx * nx + ny * ny <= 1f
-            }) mask[y * maskSize + x] = 1f
+            var insideFace = false
+            for (index in 0 until faceCount) {
+                val nx = (sourceX - centersX[index]) / radiiX[index]
+                val ny = (sourceY - centersY[index]) / radiiY[index]
+                if (nx * nx + ny * ny <= 1f) {
+                    insideFace = true
+                    break
+                }
+            }
+            if (insideFace) mask[y * maskSize + x] = 1f
         }
     }
     return mask
