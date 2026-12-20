@@ -349,3 +349,11 @@ Performance and peak memory still need measurement on the target Android tablet;
 - This preserves the existing full-resolution preview pipeline and face-coordinate geometry; it does not introduce downscaled previews or change exported image quality.
 - The change is intended to reduce wasted render work during fast slider movement. Actual latency and frame-time improvements must still be measured on Xiaomi Pad 8 and Redmi Note 14.
 
+
+
+## Under-eye retouch allocation cleanup (December 2026)
+
+- Replaced the temporary two-item landmark list and `mapNotNull` allocation with direct left-eye and right-eye landmark lookups.
+- Moved the shared under-eye ellipse compositor into a small helper so each detected eye uses the same pixel math without creating a temporary collection.
+- The overlay color and ellipse geometry are calculated once per eye pass; the resulting pixels and visual strength are unchanged.
+- This removes short-lived collection/iterator allocations from the per-face retouch path. It is not a measured FPS claim; visual output and performance still require device validation.
