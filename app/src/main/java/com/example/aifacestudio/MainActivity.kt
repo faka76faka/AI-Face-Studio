@@ -1500,16 +1500,37 @@ private fun sampleBilinearPixel(pixels: IntArray, width: Int, height: Int, x: Fl
     val c10 = pixels[y0 * width + x1]
     val c01 = pixels[y1 * width + x0]
     val c11 = pixels[y1 * width + x1]
-    fun blend(shift: Int): Int {
-        val a = (c00 ushr shift) and 0xFF
-        val b = (c10 ushr shift) and 0xFF
-        val d = (c01 ushr shift) and 0xFF
-        val e = (c11 ushr shift) and 0xFF
-        val top = a + (b - a) * tx
-        val bottom = d + (e - d) * tx
-        return (top + (bottom - top) * ty).toInt().coerceIn(0, 255)
+    // Direct channel interpolation avoids allocating a capturing lambda for
+    // every warped pixel, which matters when several facial features are active.
+    val invTx = 1f - tx
+    val invTy = 1f - ty
+    val aA = (c00 ushr 24) and 0xFF
+    val aB = (c10 ushr 24) and 0xFF
+    val aC = (c01 ushr 24) and 0xFF
+    val aD = (c11 ushr 24) and 0xFF
+    val rA = (c00 ushr 16) and 0xFF
+    val rB = (c10 ushr 16) and 0xFF
+    val rC = (c01 ushr 16) and 0xFF
+    val rD = (c11 ushr 16) and 0xFF
+    val gA = (c00 ushr 8) and 0xFF
+    val gB = (c10 ushr 8) and 0xFF
+    val gC = (c01 ushr 8) and 0xFF
+    val gD = (c11 ushr 8) and 0xFF
+    val bA = c00 and 0xFF
+    val bB = c10 and 0xFF
+    val bC = c01 and 0xFF
+    val bD = c11 and 0xFF
+    fun interpolate(a: Int, b: Int, c: Int, d: Int): Int {
+        val top = a * invTx + b * tx
+        val bottom = c * invTx + d * tx
+        return (top * invTy + bottom * ty).toInt().coerceIn(0, 255)
     }
-    return android.graphics.Color.argb(blend(24), blend(16), blend(8), blend(0))
+    return android.graphics.Color.argb(
+        interpolate(aA, aB, aC, aD),
+        interpolate(rA, rB, rC, rD),
+        interpolate(gA, gB, gC, gD),
+        interpolate(bA, bB, bC, bD)
+    )
 }
 
 private fun pointInsidePolygon(x: Float, y: Float, polygon: List<android.graphics.PointF>): Boolean {
