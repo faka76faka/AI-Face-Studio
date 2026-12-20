@@ -304,3 +304,10 @@ Performance and peak memory still need measurement on the target Android tablet;
 - The source photo remains untouched and is never recycled by this cleanup.
 - Together with the existing liquify, restore/eraser, and hair-finish guards, all multi-row brush output paths now release their destination bitmap on processing failure.
 - This is a memory-safety improvement, not a claim of faster brush rendering; build and real-device validation remain required.
+
+## Liquify hot-loop optimization (December 2026)
+
+- Replaced per-pixel capturing channel lambdas in the bilinear sampling loop with direct RGB interpolation arithmetic, avoiding repeated short-lived function objects in the hottest part of the brush renderer.
+- Precomputed protection-mask X coordinates once per affected column and Y coordinates once per affected row, removing repeated floating-point coordinate division and clamping from each protected pixel.
+- The displacement field, interpolation method, mask threshold, and output pixels are otherwise preserved; this is intended to reduce CPU overhead and allocation churn, not a measured FPS claim.
+- Benchmarking and visual equivalence checks on Xiaomi Pad 8 and Redmi Note 14 remain outstanding.
