@@ -1793,6 +1793,8 @@ private fun applyFaceEffects(
             val hasRightEye = rightEye != null
             val hasMouthLeft = mouthLeft != null
             val hasMouthRight = mouthRight != null
+            val hasEyeLandmarks = hasLeftEye || hasRightEye
+            val hasMouthLandmarks = hasMouthLeft || hasMouthRight
             // Face bounds stay fixed during this render. Precompute normalized
             // coordinates once per axis instead of dividing for every pixel.
             val normalizedX = FloatArray(right - left + 1) { offset -> (left + offset - cx) / rx }
@@ -1804,18 +1806,14 @@ private fun applyFaceEffects(
                 for (x in left..right) {
                 val nx = normalizedX[x - left]
                 if (nx * nx + nySquared > 1f) continue
-                val leftEyeDx = x - leftEyeX
-                val leftEyeDy = y - leftEyeY
-                val rightEyeDx = x - rightEyeX
-                val rightEyeDy = y - rightEyeY
-                val nearEye = (hasLeftEye && leftEyeDx * leftEyeDx + leftEyeDy * leftEyeDy < eyeRadius2) ||
-                    (hasRightEye && rightEyeDx * rightEyeDx + rightEyeDy * rightEyeDy < eyeRadius2)
-                val mouthLeftDx = x - mouthLeftX
-                val mouthLeftDy = y - mouthLeftY
-                val mouthRightDx = x - mouthRightX
-                val mouthRightDy = y - mouthRightY
-                val nearMouth = (hasMouthLeft && mouthLeftDx * mouthLeftDx + mouthLeftDy * mouthLeftDy < mouthRadius2) ||
-                    (hasMouthRight && mouthRightDx * mouthRightDx + mouthRightDy * mouthRightDy < mouthRadius2)
+                val nearEye = hasEyeLandmarks && (
+                    (hasLeftEye && (x - leftEyeX) * (x - leftEyeX) + (y - leftEyeY) * (y - leftEyeY) < eyeRadius2) ||
+                        (hasRightEye && (x - rightEyeX) * (x - rightEyeX) + (y - rightEyeY) * (y - rightEyeY) < eyeRadius2)
+                    )
+                val nearMouth = hasMouthLandmarks && (
+                    (hasMouthLeft && (x - mouthLeftX) * (x - mouthLeftX) + (y - mouthLeftY) * (y - mouthLeftY) < mouthRadius2) ||
+                        (hasMouthRight && (x - mouthRightX) * (x - mouthRightX) + (y - mouthRightY) * (y - mouthRightY) < mouthRadius2)
+                    )
                 if (nearMouth) continue
                 val original = pixels[y * width + x]
                 val originalR = android.graphics.Color.red(original).toFloat()
