@@ -1660,7 +1660,8 @@ private fun applyUnderEyeBrightening(
     bounds: android.graphics.Rect,
     eyeX: Float,
     eyeY: Float,
-    amount: Float
+    amount: Float,
+    checkCancelled: () -> Unit = {}
 ) {
     val centerY = eyeY + bounds.height() * 0.045f
     val radiusX = (bounds.width() * 0.105f).coerceAtLeast(3f)
@@ -1670,7 +1671,9 @@ private fun applyUnderEyeBrightening(
     val y0 = (centerY - radiusY).toInt().coerceIn(0, height - 1)
     val y1 = (centerY + radiusY).toInt().coerceIn(0, height - 1)
     val overlayColor = android.graphics.Color.rgb(238, 219, 204)
-    for (y in y0..y1) for (x in x0..x1) {
+    for (y in y0..y1) {
+        if ((y - y0) % 8 == 0) checkCancelled()
+        for (x in x0..x1) {
         val nx = (x - eyeX) / radiusX
         val ny = (y - centerY) / radiusY
         val distance = nx * nx + ny * ny
@@ -1679,6 +1682,7 @@ private fun applyUnderEyeBrightening(
         val alpha = amount * falloff * falloff
         val offset = y * width + x
         pixels[offset] = blendOverlay(pixels[offset], overlayColor, alpha)
+        }
     }
 }
 
@@ -1689,7 +1693,8 @@ private fun applyCheekBlush(
     face: Face,
     contour: Int,
     bounds: android.graphics.Rect,
-    amount: Float
+    amount: Float,
+    checkCancelled: () -> Unit = {}
 ) {
     val points = face.getContour(contour)?.points ?: return
     if (points.size < 3) return
@@ -1702,7 +1707,9 @@ private fun applyCheekBlush(
     val y0 = (centerY - radiusY).toInt().coerceIn(0, height - 1)
     val y1 = (centerY + radiusY).toInt().coerceIn(0, height - 1)
     val blushColor = android.graphics.Color.rgb(224, 112, 132)
-    for (y in y0..y1) for (x in x0..x1) {
+    for (y in y0..y1) {
+        if ((y - y0) % 8 == 0) checkCancelled()
+        for (x in x0..x1) {
         val nx = (x - centerX) / radiusX
         val ny = (y - centerY) / radiusY
         val distance = nx * nx + ny * ny
@@ -1710,6 +1717,7 @@ private fun applyCheekBlush(
         val alpha = amount * (1f - distance) * (1f - distance)
         val offset = y * width + x
         pixels[offset] = blendOverlay(pixels[offset], blushColor, alpha)
+        }
     }
 }
 
@@ -1863,18 +1871,18 @@ private fun applyFaceEffects(
         val bounds = face.boundingBox
         val blushAmount = effect.blush.coerceIn(0f, 1f) * 0.34f
         if (blushAmount > 0f) {
-            applyCheekBlush(result, width, height, face, FaceContour.LEFT_CHEEK, bounds, blushAmount)
-            applyCheekBlush(result, width, height, face, FaceContour.RIGHT_CHEEK, bounds, blushAmount)
+            applyCheekBlush(result, width, height, face, FaceContour.LEFT_CHEEK, bounds, blushAmount, checkCancelled)
+            applyCheekBlush(result, width, height, face, FaceContour.RIGHT_CHEEK, bounds, blushAmount, checkCancelled)
         }
         val underEyeAmount = effect.underEyeBrightening.coerceIn(0f, 1f) * 0.32f
         if (underEyeAmount > 0f) {
             val leftEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE)?.position
             if (leftEye != null) {
-                applyUnderEyeBrightening(result, width, height, bounds, leftEye.x, leftEye.y, underEyeAmount)
+                applyUnderEyeBrightening(result, width, height, bounds, leftEye.x, leftEye.y, underEyeAmount, checkCancelled)
             }
             val rightEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE)?.position
             if (rightEye != null) {
-                applyUnderEyeBrightening(result, width, height, bounds, rightEye.x, rightEye.y, underEyeAmount)
+                applyUnderEyeBrightening(result, width, height, bounds, rightEye.x, rightEye.y, underEyeAmount, checkCancelled)
             }
         }
         val lipstickAmount = effect.lipstick.coerceIn(0f, 1f) * 0.58f
