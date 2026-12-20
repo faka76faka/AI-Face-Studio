@@ -1629,22 +1629,29 @@ private fun applyFaceEffects(
         val eyeAmount = effect.eyeBrightening.coerceIn(0f, 1f) * 0.28f
 
         if (smoothAmount > 0f || eyeAmount > 0f) {
-            val eyePoints = listOf(
-                com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE,
-                com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE
-            ).mapNotNull { face.getLandmark(it)?.position }
-            val mouthPoints = listOf(
-                com.google.mlkit.vision.face.FaceLandmark.MOUTH_LEFT,
-                com.google.mlkit.vision.face.FaceLandmark.MOUTH_RIGHT
-            ).mapNotNull { face.getLandmark(it)?.position }
+            val leftEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE)?.position
+            val rightEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE)?.position
+            val mouthLeft = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_LEFT)?.position
+            val mouthRight = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_RIGHT)?.position
             val eyeRadius2 = (rx * 0.13f) * (rx * 0.13f)
             val mouthRadius2 = (rx * 0.17f) * (rx * 0.17f)
             for (y in top..bottom) for (x in left..right) {
                 val nx = (x - cx) / rx
                 val ny = (y - cy) / ry
                 if (nx * nx + ny * ny > 1f) continue
-                val nearEye = eyePoints.any { (x - it.x) * (x - it.x) + (y - it.y) * (y - it.y) < eyeRadius2 }
-                if (mouthPoints.any { (x - it.x) * (x - it.x) + (y - it.y) * (y - it.y) < mouthRadius2 }) continue
+                val leftEyeDx = leftEye?.let { x - it.x } ?: Float.MAX_VALUE
+                val leftEyeDy = leftEye?.let { y - it.y } ?: Float.MAX_VALUE
+                val rightEyeDx = rightEye?.let { x - it.x } ?: Float.MAX_VALUE
+                val rightEyeDy = rightEye?.let { y - it.y } ?: Float.MAX_VALUE
+                val nearEye = (leftEye != null && leftEyeDx * leftEyeDx + leftEyeDy * leftEyeDy < eyeRadius2) ||
+                    (rightEye != null && rightEyeDx * rightEyeDx + rightEyeDy * rightEyeDy < eyeRadius2)
+                val mouthLeftDx = mouthLeft?.let { x - it.x } ?: Float.MAX_VALUE
+                val mouthLeftDy = mouthLeft?.let { y - it.y } ?: Float.MAX_VALUE
+                val mouthRightDx = mouthRight?.let { x - it.x } ?: Float.MAX_VALUE
+                val mouthRightDy = mouthRight?.let { y - it.y } ?: Float.MAX_VALUE
+                val nearMouth = (mouthLeft != null && mouthLeftDx * mouthLeftDx + mouthLeftDy * mouthLeftDy < mouthRadius2) ||
+                    (mouthRight != null && mouthRightDx * mouthRightDx + mouthRightDy * mouthRightDy < mouthRadius2)
+                if (nearMouth) continue
                 val original = pixels[y * width + x]
                 val originalR = android.graphics.Color.red(original).toFloat()
                 val originalG = android.graphics.Color.green(original).toFloat()
