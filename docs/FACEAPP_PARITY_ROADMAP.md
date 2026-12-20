@@ -329,3 +329,9 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Replaced temporary mapped lists and collection averaging for cheek, nose, lip, smile, and glasses landmark centers with direct scalar accumulation over the existing point lists.
 - The computed arithmetic mean is unchanged; the change removes short-lived intermediate collections from facial-effect setup and overlay geometry calculations.
 - This is a small allocation reduction outside the per-pixel image loops, not a claim of a measured frame-rate improvement. Android CI and real-device responsiveness/visual checks remain required.
+
+## Face-shape mask allocation cleanup (December 2026)
+
+- Face-shape mask generation now stores face centers and radii in primitive arrays and uses an indexed loop for pixel inclusion checks.
+- Removed the per-pixel collection predicate and its captured lambda, plus the mapped list of temporary per-face arrays. Mask geometry and the selected-face behavior are unchanged.
+- This reduces temporary allocations during mask regeneration; no frame-rate claim is made. Device-level latency and visual checks remain outstanding.
