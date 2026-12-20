@@ -822,6 +822,8 @@ private fun FaceStudioApp() {
                                             val activeHairMask = hairMask
                                             val activePortraitMask = portraitMask
                                             val activeFaceShapeMask = faceShapeMask
+                                            val previewBitmapToRelease = previewBase
+                                            val previewOriginalToRelease = previewOriginal
                                             val displayScale = minOf((previewSize.width - 14f) / photo.width, (previewSize.height - 14f) / photo.height).coerceAtLeast(0.001f)
                                             val radius = (activeBrushSize / displayScale).coerceIn(5f, photo.width * 0.22f)
                                             scope.launch {
@@ -848,6 +850,8 @@ private fun FaceStudioApp() {
                                                     Toast.makeText(context, "Ошибка обработки кисти: ${error.localizedMessage ?: "неизвестно"}", Toast.LENGTH_LONG).show()
                                                 } finally {
                                                     livePreview = null
+                                                    if (previewBitmapToRelease != null && previewBitmapToRelease !== base && !previewBitmapToRelease.isRecycled) previewBitmapToRelease.recycle()
+                                                    if (previewOriginalToRelease != null && previewOriginalToRelease !== photo && previewOriginalToRelease !== previewBitmapToRelease && !previewOriginalToRelease.isRecycled) previewOriginalToRelease.recycle()
                                                     previewBase = null
                                                     previewOriginal = null
                                                     strokeBase = null
@@ -863,12 +867,22 @@ private fun FaceStudioApp() {
                                     },
                                     onDragCancel = {
                                         pendingPreview = null
-                                        previewJob?.cancel()
+                                        val cancelledPreviewJob = previewJob
+                                        cancelledPreviewJob?.cancel()
                                         previewSequence++
-                                        livePreview = null
-                                        previewBase = null
-                                        previewOriginal = null
-                                        strokeBase = null
+                                        val previewBitmapToRelease = previewBase
+                                        val previewOriginalToRelease = previewOriginal
+                                        val sourceBitmap = strokeBase
+                                        val untouchedBitmap = original
+                                        scope.launch {
+                                            cancelledPreviewJob?.join()
+                                            if (previewBitmapToRelease != null && previewBitmapToRelease !== sourceBitmap && !previewBitmapToRelease.isRecycled) previewBitmapToRelease.recycle()
+                                            if (previewOriginalToRelease != null && previewOriginalToRelease !== untouchedBitmap && previewOriginalToRelease !== previewBitmapToRelease && !previewOriginalToRelease.isRecycled) previewOriginalToRelease.recycle()
+                                            livePreview = null
+                                            previewBase = null
+                                            previewOriginal = null
+                                            strokeBase = null
+                                        }
                                     }
                                 )
                             }
