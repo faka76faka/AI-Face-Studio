@@ -383,3 +383,11 @@ Performance and peak memory still need measurement on the target Android tablet;
 ### Cached natural-look filter list
 - Moved the visible preset selection into a single file-level list so Compose recompositions reuse the same filtered collection instead of allocating it repeatedly.
 - Kept the visible filter set unchanged: monochrome and cool-tint presets remain hidden.
+
+## Image-processing hot-loop cleanup (December 2026)
+
+- Portrait background blur now precomputes source-to-mask coordinates and reduced-image sampling coordinates once per axis, rather than repeating coordinate scaling and clamping for every full-resolution pixel.
+- Hair recoloring now precomputes the source-to-hair-mask coordinate mapping and uses direct 3×3 category checks, avoiding repeated float coordinate conversions and nested loop setup in the pixel hot path.
+- Portrait detail enhancement now reads the 3×3 neighborhood through explicit row-buffer accesses rather than selecting a row inside nested loops for every output pixel.
+- The blur interpolation, hair vote threshold, tint blend, and detail-enhancement arithmetic are preserved. These are CPU-overhead reductions only; they are not measured FPS claims.
+- The current CI build verifies compilation and APK packaging, not visual equivalence or runtime performance. Target-device checks on Xiaomi Pad 8 and Redmi Note 14 remain outstanding.
