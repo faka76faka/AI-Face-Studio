@@ -95,8 +95,10 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
     val patchBottom = min(h - 1, bottom + padY)
     val patchWidth = patchRight - patchLeft + 1
     val patchHeight = patchBottom - patchTop + 1
+    checkCancelled()
     val sourcePatch = IntArray(patchWidth * patchHeight)
     source.getPixels(sourcePatch, 0, patchWidth, patchLeft, patchTop, patchWidth, patchHeight)
+    checkCancelled()
 
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate liquify output bitmap")
@@ -227,11 +229,13 @@ internal fun liquifyStroke(
         val brushTop = max(top, cy - radiusInt)
         val brushBottom = min(bottom, cy + radiusInt)
         for (py in brushTop..brushBottom) {
+            if ((py - brushTop) % 8 == 0) checkCancelled()
             val dy = py - center.y
             for (px in brushLeft..brushRight) {
                 val dx = px - center.x
-                val distance = kotlin.math.sqrt(dx * dx + dy * dy)
-                if (distance >= r) continue
+                val distanceSquared = dx * dx + dy * dy
+                if (distanceSquared >= radiusSquared) continue
+                val distance = kotlin.math.sqrt(distanceSquared)
                 val falloff = 1f - distance / r
                 val weight = falloff * falloff
                 val index = (py - top) * regionWidth + (px - left)
