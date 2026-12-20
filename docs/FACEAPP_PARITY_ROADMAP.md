@@ -378,3 +378,8 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Removed the monochrome and cool-tint presets from the visible filter carousel.
 - The underlying preset definitions remain available internally, but users are no longer offered the explicitly unwanted black-and-white or cold looks in the editor.
 - Other photo-oriented looks and the original option remain unchanged. This UI change still requires the matching Android CI build and visual device validation.
+
+
+### Cached natural-look filter list
+- Moved the visible preset selection into a single file-level list so Compose recompositions reuse the same filtered collection instead of allocating it repeatedly.
+- Kept the visible filter set unchanged: monochrome and cool-tint presets remain hidden.
