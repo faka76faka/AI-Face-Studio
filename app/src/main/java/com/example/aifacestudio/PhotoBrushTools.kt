@@ -233,45 +233,50 @@ internal fun liquifyStroke(
 
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate liquify output bitmap")
-    val outputRow = IntArray(regionWidth)
-    for (py in top..bottom) {
-        source.getPixels(outputRow, 0, regionWidth, left, py, regionWidth, 1)
-        for (px in left..right) {
-            if (protectionMask != null && maskWidth > 0 && maskHeight > 0) {
-                val mx = (px.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
-                val my = (py.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
-                if (protectionMask[my * maskWidth + mx] < 0.30f) continue
+try {
+        val outputRow = IntArray(regionWidth)
+        for (py in top..bottom) {
+            source.getPixels(outputRow, 0, regionWidth, left, py, regionWidth, 1)
+            for (px in left..right) {
+                if (protectionMask != null && maskWidth > 0 && maskHeight > 0) {
+                    val mx = (px.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
+                    val my = (py.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
+                    if (protectionMask[my * maskWidth + mx] < 0.30f) continue
+                }
+                val index = (py - top) * regionWidth + (px - left)
+                val total = sumWeight[index]
+                if (total <= 0f) continue
+                val influence = total.coerceAtMost(1f)
+                val shiftX = (sumShiftX[index] / total) * influence
+                val shiftY = (sumShiftY[index] / total) * influence
+                val sampleX = (px - shiftX).coerceIn(0f, (w - 1).toFloat())
+                val sampleY = (py - shiftY).coerceIn(0f, (h - 1).toFloat())
+                val localX = (sampleX - patchLeft).coerceIn(0f, (patchWidth - 1).toFloat())
+                val localY = (sampleY - patchTop).coerceIn(0f, (patchHeight - 1).toFloat())
+                val x0 = localX.toInt()
+                val y0 = localY.toInt()
+                val x1 = min(patchWidth - 1, x0 + 1)
+                val y1 = min(patchHeight - 1, y0 + 1)
+                val fx = localX - x0
+                val fy = localY - y0
+                val c00 = sourcePatch[y0 * patchWidth + x0]
+                val c10 = sourcePatch[y0 * patchWidth + x1]
+                val c01 = sourcePatch[y1 * patchWidth + x0]
+                val c11 = sourcePatch[y1 * patchWidth + x1]
+                fun channel(extract: (Int) -> Int): Int {
+                    val a = extract(c00) * (1f - fx) + extract(c10) * fx
+                    val b = extract(c01) * (1f - fx) + extract(c11) * fx
+                    return (a * (1f - fy) + b * fy).toInt().coerceIn(0, 255)
+                }
+                outputRow[px - left] = Color.argb(255, channel { Color.red(it) }, channel { Color.green(it) }, channel { Color.blue(it) })
             }
-            val index = (py - top) * regionWidth + (px - left)
-            val total = sumWeight[index]
-            if (total <= 0f) continue
-            val influence = total.coerceAtMost(1f)
-            val shiftX = (sumShiftX[index] / total) * influence
-            val shiftY = (sumShiftY[index] / total) * influence
-            val sampleX = (px - shiftX).coerceIn(0f, (w - 1).toFloat())
-            val sampleY = (py - shiftY).coerceIn(0f, (h - 1).toFloat())
-            val localX = (sampleX - patchLeft).coerceIn(0f, (patchWidth - 1).toFloat())
-            val localY = (sampleY - patchTop).coerceIn(0f, (patchHeight - 1).toFloat())
-            val x0 = localX.toInt()
-            val y0 = localY.toInt()
-            val x1 = min(patchWidth - 1, x0 + 1)
-            val y1 = min(patchHeight - 1, y0 + 1)
-            val fx = localX - x0
-            val fy = localY - y0
-            val c00 = sourcePatch[y0 * patchWidth + x0]
-            val c10 = sourcePatch[y0 * patchWidth + x1]
-            val c01 = sourcePatch[y1 * patchWidth + x0]
-            val c11 = sourcePatch[y1 * patchWidth + x1]
-            fun channel(extract: (Int) -> Int): Int {
-                val a = extract(c00) * (1f - fx) + extract(c10) * fx
-                val b = extract(c01) * (1f - fx) + extract(c11) * fx
-                return (a * (1f - fy) + b * fy).toInt().coerceIn(0, 255)
-            }
-            outputRow[px - left] = Color.argb(255, channel { Color.red(it) }, channel { Color.green(it) }, channel { Color.blue(it) })
+            output.setPixels(outputRow, 0, regionWidth, left, py, regionWidth, 1)
         }
-        output.setPixels(outputRow, 0, regionWidth, left, py, regionWidth, 1)
+        return output
+    } catch (error: Throwable) {
+        if (!output.isRecycled) output.recycle()
+        throw error
     }
-    return output
 }
 
 internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bitmap {
@@ -462,8 +467,13 @@ internal fun restoreStroke(
     }
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate eraser output bitmap")
-    output.setPixels(currentPixels, 0, regionWidth, left, top, regionWidth, regionHeight)
-    return output
+try {
+        output.setPixels(currentPixels, 0, regionWidth, left, top, regionWidth, regionHeight)
+        return output
+    } catch (error: Throwable) {
+        if (!output.isRecycled) output.recycle()
+        throw error
+    }
 }
 
 /** Hair-mask-limited bilateral polish. Neighbour samples outside the hair mask are excluded,
@@ -475,68 +485,73 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
     if (w < 3 || h < 3) return source
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate hair finish output bitmap")
-    val above = IntArray(w)
-    val current = IntArray(w)
-    val below = IntArray(w)
-    val outputRow = IntArray(w)
-    val smooth = smoothness.coerceIn(0f, 1f) * 0.38f
-    val gloss = shine.coerceIn(0f, 1f) * 0.12f
-
-    fun isHair(px: Int, py: Int): Boolean {
-        val mx = (px.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
-        val my = (py.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
-        return (categories[my * maskWidth + mx].toInt() and 0xFF) == 1
-    }
-
-    for (y in 1 until h - 1) {
-        source.getPixels(above, 0, w, 0, y - 1, w, 1)
-        source.getPixels(current, 0, w, 0, y, w, 1)
-        source.getPixels(below, 0, w, 0, y + 1, w, 1)
-        current.copyInto(outputRow)
-        for (x in 1 until w - 1) {
-            if (!isHair(x, y)) continue
-            val center = current[x]
-            val red = Color.red(center).toFloat()
-            val green = Color.green(center).toFloat()
-            val blue = Color.blue(center).toFloat()
-            var sumR = 0f; var sumG = 0f; var sumB = 0f; var totalWeight = 0f
-            var hairNeighbours = 0
-            for (oy in -1..1) for (ox in -1..1) {
-                val nx = x + ox
-                val ny = y + oy
-                if (!isHair(nx, ny)) continue
-                hairNeighbours++
-                val row = when (oy) { -1 -> above; 0 -> current; else -> below }
-                val color = row[nx]
-                val nr = Color.red(color).toFloat()
-                val ng = Color.green(color).toFloat()
-                val nb = Color.blue(color).toFloat()
-                val dr = nr - red
-                val dg = ng - green
-                val db = nb - blue
-                val colorDistance = dr * dr + dg * dg + db * db
-                val spatial = if (ox == 0 && oy == 0) 4f else if (ox == 0 || oy == 0) 2f else 1f
-                val weight = spatial / (1f + colorDistance / 1500f)
-                sumR += nr * weight
-                sumG += ng * weight
-                sumB += nb * weight
-                totalWeight += weight
-            }
-            val edgeConfidence = (hairNeighbours / 9f).coerceIn(0f, 1f)
-            val soften = if (totalWeight > 0f) smooth * edgeConfidence else 0f
-            val softR = if (totalWeight > 0f) red + (sumR / totalWeight - red) * soften else red
-            val softG = if (totalWeight > 0f) green + (sumG / totalWeight - green) * soften else green
-            val softB = if (totalWeight > 0f) blue + (sumB / totalWeight - blue) * soften else blue
-            val luminance = 0.299f * red + 0.587f * green + 0.114f * blue
-            val highlight = ((luminance - 90f) / 165f).coerceIn(0f, 1f) * gloss * edgeConfidence * 255f
-            outputRow[x] = Color.argb(
-                255,
-                (softR + highlight).toInt().coerceIn(0, 255),
-                (softG + highlight).toInt().coerceIn(0, 255),
-                (softB + highlight).toInt().coerceIn(0, 255)
-            )
+try {
+        val above = IntArray(w)
+        val current = IntArray(w)
+        val below = IntArray(w)
+        val outputRow = IntArray(w)
+        val smooth = smoothness.coerceIn(0f, 1f) * 0.38f
+        val gloss = shine.coerceIn(0f, 1f) * 0.12f
+    
+        fun isHair(px: Int, py: Int): Boolean {
+            val mx = (px.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
+            val my = (py.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
+            return (categories[my * maskWidth + mx].toInt() and 0xFF) == 1
         }
-        output.setPixels(outputRow, 0, w, 0, y, w, 1)
+    
+        for (y in 1 until h - 1) {
+            source.getPixels(above, 0, w, 0, y - 1, w, 1)
+            source.getPixels(current, 0, w, 0, y, w, 1)
+            source.getPixels(below, 0, w, 0, y + 1, w, 1)
+            current.copyInto(outputRow)
+            for (x in 1 until w - 1) {
+                if (!isHair(x, y)) continue
+                val center = current[x]
+                val red = Color.red(center).toFloat()
+                val green = Color.green(center).toFloat()
+                val blue = Color.blue(center).toFloat()
+                var sumR = 0f; var sumG = 0f; var sumB = 0f; var totalWeight = 0f
+                var hairNeighbours = 0
+                for (oy in -1..1) for (ox in -1..1) {
+                    val nx = x + ox
+                    val ny = y + oy
+                    if (!isHair(nx, ny)) continue
+                    hairNeighbours++
+                    val row = when (oy) { -1 -> above; 0 -> current; else -> below }
+                    val color = row[nx]
+                    val nr = Color.red(color).toFloat()
+                    val ng = Color.green(color).toFloat()
+                    val nb = Color.blue(color).toFloat()
+                    val dr = nr - red
+                    val dg = ng - green
+                    val db = nb - blue
+                    val colorDistance = dr * dr + dg * dg + db * db
+                    val spatial = if (ox == 0 && oy == 0) 4f else if (ox == 0 || oy == 0) 2f else 1f
+                    val weight = spatial / (1f + colorDistance / 1500f)
+                    sumR += nr * weight
+                    sumG += ng * weight
+                    sumB += nb * weight
+                    totalWeight += weight
+                }
+                val edgeConfidence = (hairNeighbours / 9f).coerceIn(0f, 1f)
+                val soften = if (totalWeight > 0f) smooth * edgeConfidence else 0f
+                val softR = if (totalWeight > 0f) red + (sumR / totalWeight - red) * soften else red
+                val softG = if (totalWeight > 0f) green + (sumG / totalWeight - green) * soften else green
+                val softB = if (totalWeight > 0f) blue + (sumB / totalWeight - blue) * soften else blue
+                val luminance = 0.299f * red + 0.587f * green + 0.114f * blue
+                val highlight = ((luminance - 90f) / 165f).coerceIn(0f, 1f) * gloss * edgeConfidence * 255f
+                outputRow[x] = Color.argb(
+                    255,
+                    (softR + highlight).toInt().coerceIn(0, 255),
+                    (softG + highlight).toInt().coerceIn(0, 255),
+                    (softB + highlight).toInt().coerceIn(0, 255)
+                )
+            }
+            output.setPixels(outputRow, 0, w, 0, y, w, 1)
+        }
+        return output
+    } catch (error: Throwable) {
+        if (!output.isRecycled) output.recycle()
+        throw error
     }
-    return output
 }
