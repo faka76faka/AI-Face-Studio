@@ -127,6 +127,8 @@ private enum class Preset(val title: String, val matrix: FloatArray?) {
     ))
 }
 
+private val VISIBLE_PRESETS = Preset.entries.filter { it != Preset.MONO && it != Preset.COOL }
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -1012,7 +1014,7 @@ private fun FaceStudioApp() {
                         Text("ЦВЕТОВЫЕ ФИЛЬТРЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(7.dp))
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Preset.entries.filter { it != Preset.MONO && it != Preset.COOL }.forEach { preset ->
+                            VISIBLE_PRESETS.forEach { preset ->
                                 FilterChip(selected = selected == preset, onClick = { selected = preset }, label = { Text(preset.title) })
                             }
                         }
