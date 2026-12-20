@@ -1520,17 +1520,19 @@ private fun sampleBilinearPixel(pixels: IntArray, width: Int, height: Int, x: Fl
     val bB = c10 and 0xFF
     val bC = c01 and 0xFF
     val bD = c11 and 0xFF
-    fun interpolate(a: Int, b: Int, c: Int, d: Int): Int {
-        val top = a * invTx + b * tx
-        val bottom = c * invTx + d * tx
-        return (top * invTy + bottom * ty).toInt().coerceIn(0, 255)
-    }
-    return android.graphics.Color.argb(
-        interpolate(aA, aB, aC, aD),
-        interpolate(rA, rB, rC, rD),
-        interpolate(gA, gB, gC, gD),
-        interpolate(bA, bB, bC, bD)
-    )
+    val alphaTop = aA * invTx + aB * tx
+    val alphaBottom = aC * invTx + aD * tx
+    val redTop = rA * invTx + rB * tx
+    val redBottom = rC * invTx + rD * tx
+    val greenTop = gA * invTx + gB * tx
+    val greenBottom = gC * invTx + gD * tx
+    val blueTop = bA * invTx + bB * tx
+    val blueBottom = bC * invTx + bD * tx
+    val alpha = (alphaTop * invTy + alphaBottom * ty).toInt().coerceIn(0, 255)
+    val red = (redTop * invTy + redBottom * ty).toInt().coerceIn(0, 255)
+    val green = (greenTop * invTy + greenBottom * ty).toInt().coerceIn(0, 255)
+    val blue = (blueTop * invTy + blueBottom * ty).toInt().coerceIn(0, 255)
+    return android.graphics.Color.argb(alpha, red, green, blue)
 }
 
 private fun pointInsidePolygon(x: Float, y: Float, polygon: List<android.graphics.PointF>): Boolean {
