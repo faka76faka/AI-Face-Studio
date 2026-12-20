@@ -790,15 +790,16 @@ private fun FaceStudioApp() {
                                                             var generatedPreview: Bitmap? = null
                                                             try {
                                                                 withContext(Dispatchers.Default) {
+                                                                    val renderContext = currentCoroutineContext()
                                                                     generatedPreview = when {
                                                                         work.tab == EditorTab.RETOUCH && work.retouchMode == RetouchMode.ERASE ->
-                                                                            restoreStroke(work.bitmap, work.originalBitmap ?: work.bitmap, work.points, work.radius, work.strength)
+                                                                            restoreStroke(work.bitmap, work.originalBitmap ?: work.bitmap, work.points, work.radius, work.strength, checkCancelled = { renderContext.ensureActive() })
                                                                         work.tab == EditorTab.RETOUCH || (work.tab == EditorTab.HAIR && work.hairTool == HairTool.FLYAWAYS) ->
-                                                                            healStroke(work.bitmap, work.points, work.radius)
+                                                                            healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() })
                                                                         work.tab == EditorTab.HAIR ->
-                                                                            liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.hairProtection, work.hairMask?.width ?: 0, work.hairMask?.height ?: 0)
+                                                                            liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.hairProtection, work.hairMask?.width ?: 0, work.hairMask?.height ?: 0, checkCancelled = { renderContext.ensureActive() })
                                                                         else ->
-                                                                            liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.faceMask, 256, 256)
+                                                                            liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.faceMask, 256, 256, checkCancelled = { renderContext.ensureActive() })
                                                                     }
                                                                 }
                                                                 val result = generatedPreview
@@ -848,16 +849,17 @@ private fun FaceStudioApp() {
                                                 try {
                                                     previewToJoin?.join()
                                                     val result = withContext(Dispatchers.Default) {
+                                                        val renderContext = currentCoroutineContext()
                                                         when {
                                                             activeTab == EditorTab.RETOUCH && activeRetouchMode == RetouchMode.ERASE ->
-                                                                restoreStroke(base, photo, points, radius.coerceAtMost(24f / displayScale), activeBrushStrength)
+                                                                restoreStroke(base, photo, points, radius.coerceAtMost(24f / displayScale), activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.RETOUCH || (activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS) ->
-                                                                healStroke(base, points, radius.coerceAtMost(24f / displayScale))
+                                                                healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.HAIR -> {
-                                                                liquifyStroke(base, points, radius * 2.4f, activeBrushStrength, activeHairProtection, activeHairMask?.width ?: 0, activeHairMask?.height ?: 0)
+                                                                liquifyStroke(base, points, radius * 2.4f, activeBrushStrength, activeHairProtection, activeHairMask?.width ?: 0, activeHairMask?.height ?: 0, checkCancelled = { renderContext.ensureActive() })
                                                             }
                                                             else -> {
-                                                                liquifyStroke(base, points, radius * 2.4f, activeBrushStrength, activeFaceShapeMask, 256, 256)
+                                                                liquifyStroke(base, points, radius * 2.4f, activeBrushStrength, activeFaceShapeMask, 256, 256, checkCancelled = { renderContext.ensureActive() })
                                                             }
                                                         }
                                                     }
