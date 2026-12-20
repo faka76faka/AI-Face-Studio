@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.text.style.TextAlign
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.Face
@@ -915,6 +916,9 @@ private fun FaceStudioApp() {
                                 rendered = photo
                                 renderedForPhoto = photo
                             }
+                            // Coalesce rapid slider updates into the next display frame.
+                            // LaunchedEffect cancellation then discards superseded renders before CPU work starts.
+                            withFrameNanos { }
                             if (showOriginal) {
                                 rendered = photo
                             } else {
