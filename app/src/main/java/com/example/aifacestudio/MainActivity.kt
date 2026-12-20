@@ -1012,7 +1012,7 @@ private fun FaceStudioApp() {
                         Text("ЦВЕТОВЫЕ ФИЛЬТРЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(7.dp))
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Preset.entries.forEach { preset ->
+                            Preset.entries.filter { it != Preset.MONO && it != Preset.COOL }.forEach { preset ->
                                 FilterChip(selected = selected == preset, onClick = { selected = preset }, label = { Text(preset.title) })
                             }
                         }
