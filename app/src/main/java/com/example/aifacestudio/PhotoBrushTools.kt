@@ -263,12 +263,20 @@ internal fun liquifyStroke(
                 val c10 = sourcePatch[y0 * patchWidth + x1]
                 val c01 = sourcePatch[y1 * patchWidth + x0]
                 val c11 = sourcePatch[y1 * patchWidth + x1]
-                fun channel(extract: (Int) -> Int): Int {
-                    val a = extract(c00) * (1f - fx) + extract(c10) * fx
-                    val b = extract(c01) * (1f - fx) + extract(c11) * fx
-                    return (a * (1f - fy) + b * fy).toInt().coerceIn(0, 255)
-                }
-                outputRow[px - left] = Color.argb(255, channel { Color.red(it) }, channel { Color.green(it) }, channel { Color.blue(it) })
+                // Keep the hot pixel loop allocation-free: avoid three capturing
+                // channel lambdas for every pixel in a full-resolution brush stroke.
+                val invFx = 1f - fx
+                val invFy = 1f - fy
+                val redTop = Color.red(c00) * invFx + Color.red(c10) * fx
+                val redBottom = Color.red(c01) * invFx + Color.red(c11) * fx
+                val greenTop = Color.green(c00) * invFx + Color.green(c10) * fx
+                val greenBottom = Color.green(c01) * invFx + Color.green(c11) * fx
+                val blueTop = Color.blue(c00) * invFx + Color.blue(c10) * fx
+                val blueBottom = Color.blue(c01) * invFx + Color.blue(c11) * fx
+                val red = (redTop * invFy + redBottom * fy).toInt().coerceIn(0, 255)
+                val green = (greenTop * invFy + greenBottom * fy).toInt().coerceIn(0, 255)
+                val blue = (blueTop * invFy + blueBottom * fy).toInt().coerceIn(0, 255)
+                outputRow[px - left] = Color.argb(255, red, green, blue)
             }
             output.setPixels(outputRow, 0, regionWidth, left, py, regionWidth, 1)
         }
