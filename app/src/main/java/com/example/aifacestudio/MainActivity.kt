@@ -942,11 +942,12 @@ private fun FaceStudioApp() {
                                 var pendingBitmap: Bitmap? = null
                                 try {
                                     val result = withContext(Dispatchers.Default) {
+                                        val renderContext = currentCoroutineContext()
                                         renderExportBitmap(
                                             renderSource, selected, brightness, saturation, warmth,
                                             renderFaces, faceSettings, portraitMask, backgroundBlur, hairMask,
                                             selectedHairColor, hairSmoothness, hairShine, portraitDetail
-                                        ).also { pendingBitmap = it }
+                                        ) { renderContext.ensureActive() }.also { pendingBitmap = it }
                                     }
                                     currentCoroutineContext().ensureActive()
                                     rendered = result
@@ -1728,7 +1729,8 @@ private fun applyCheekLift(
 private fun applyFaceEffects(
     source: Bitmap,
     faces: List<Face>,
-    settings: List<FaceEffectSettings>
+    settings: List<FaceEffectSettings>,
+    checkCancelled: () -> Unit = {}
 ): Bitmap {
     if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.glassesStyle >= 0 }) return source
     val width = source.width
@@ -1778,6 +1780,7 @@ private fun applyFaceEffects(
             val normalizedX = FloatArray(right - left + 1) { offset -> (left + offset - cx) / rx }
             val normalizedY = FloatArray(bottom - top + 1) { offset -> (top + offset - cy) / ry }
             for (y in top..bottom) {
+                if ((y - top) % 8 == 0) checkCancelled()
                 val ny = normalizedY[y - top]
                 val nySquared = ny * ny
                 for (x in left..right) {
@@ -1875,10 +1878,13 @@ private fun applyFaceEffects(
                 val maxX = lipPolygon.maxOf { it.x }.toInt().coerceIn(0, width - 1)
                 val minY = lipPolygon.minOf { it.y }.toInt().coerceIn(0, height - 1)
                 val maxY = lipPolygon.maxOf { it.y }.toInt().coerceIn(0, height - 1)
-                for (y in minY..maxY) for (x in minX..maxX) {
+                for (y in minY..maxY) {
+                    if ((y - minY) % 8 == 0) checkCancelled()
+                    for (x in minX..maxX) {
                     if (!pointInsidePolygon(x + 0.5f, y + 0.5f, lipPolygon)) continue
                     val offset = y * width + x
                     result[offset] = blendOverlay(result[offset], android.graphics.Color.rgb(176, 48, 82), lipstickAmount)
+                    }
                 }
             }
         }
@@ -2167,7 +2173,8 @@ private fun renderExportBitmap(
     hairColor: Int?,
     hairSmoothness: Float,
     hairShine: Float,
-    detail: Float
+    detail: Float,
+    checkCancelled: () -> Unit = {}
 ): Bitmap {
     var current = source
     fun advance(next: Bitmap) {
@@ -2177,17 +2184,24 @@ private fun renderExportBitmap(
         }
     }
     try {
+        checkCancelled()
         advance(applyPreset(current, preset))
+        checkCancelled()
         advance(applyAdjustments(current, brightness, saturation, warmth))
-        advance(applyFaceEffects(current, faces, faceSettings))
+        checkCancelled()
+        advance(applyFaceEffects(current, faces, faceSettings, checkCancelled))
+        checkCancelled()
         if (portraitMask != null && backgroundBlur > 0f) {
-            advance(applyPortraitBlur(current, portraitMask, backgroundBlur))
+            advance(applyPortraitBlur(current, portraitMask, backgroundBlur, checkCancelled))
         }
+        checkCancelled()
         if (hairMask != null) {
-            if (hairColor != null) advance(applyHairColor(current, hairMask, hairColor))
-            advance(applyHairFinish(current, hairMask.categories, hairMask.width, hairMask.height, hairSmoothness, hairShine))
+            if (hairColor != null) advance(applyHairColor(current, hairMask, hairColor, checkCancelled))
+            advance(applyHairFinish(current, hairMask.categories, hairMask.width, hairMask.height, hairSmoothness, hairShine, checkCancelled))
         }
-        advance(applyDetailEnhancement(current, detail))
+        checkCancelled()
+        advance(applyDetailEnhancement(current, detail, checkCancelled))
+        checkCancelled()
         return current
     } catch (error: Throwable) {
         if (current !== source && !current.isRecycled) current.recycle()
@@ -2415,7 +2429,7 @@ private fun FaceDetectionPanel(bitmap: Bitmap) {
 }
 
 
-private fun applyDetailEnhancement(source: Bitmap, amount: Float): Bitmap {
+private fun applyDetailEnhancement(source: Bitmap, amount: Float, checkCancelled: () -> Unit = {}): Bitmap {
     val strength = amount.coerceIn(0f, 1f)
     if (strength <= 0.001f || source.width < 3 || source.height < 3) return source
     val width = source.width
@@ -2428,6 +2442,7 @@ private fun applyDetailEnhancement(source: Bitmap, amount: Float): Bitmap {
     val outputRow = IntArray(width)
     val mix = strength * 0.72f
     for (y in 1 until height - 1) {
+        if (y % 4 == 0) checkCancelled()
         source.getPixels(above, 0, width, 0, y - 1, width, 1)
         source.getPixels(current, 0, width, 0, y, width, 1)
         source.getPixels(below, 0, width, 0, y + 1, width, 1)
@@ -2471,7 +2486,7 @@ private fun applyDetailEnhancement(source: Bitmap, amount: Float): Bitmap {
     return output
 }
 
-private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int): Bitmap {
+private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int, checkCancelled: () -> Unit = {}): Bitmap {
     if (mask.width <= 0 || mask.height <= 0 || mask.categories.isEmpty()) return source
     val width = source.width
     val height = source.height
@@ -2487,6 +2502,7 @@ private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int): Bitmap {
     val maskX = IntArray(width) { x -> (x.toFloat() / width * mask.width).toInt().coerceIn(0, mask.width - 1) }
     val maskY = IntArray(height) { y -> (y.toFloat() / height * mask.height).toInt().coerceIn(0, mask.height - 1) }
     for (y in 1 until height - 1) {
+        if (y % 4 == 0) checkCancelled()
         source.getPixels(row, 0, width, 0, y, width, 1)
         val maskRowAbove = (maskY[y - 1]) * mask.width
         val maskRow = maskY[y] * mask.width
@@ -2522,7 +2538,7 @@ private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int): Bitmap {
     return output
 }
 
-private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float): Bitmap {
+private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float, checkCancelled: () -> Unit = {}): Bitmap {
     val strength = amount.coerceIn(0f, 1f)
     if (strength <= 0f || mask.width <= 0 || mask.height <= 0) return source
     val width = source.width
@@ -2541,6 +2557,7 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float)
         val tinyPixels = IntArray(scaledPixels.size)
         val kernel = intArrayOf(1, 4, 6, 4, 1)
         for (y in 0 until smallHeight) {
+            if (y % 8 == 0) checkCancelled()
             val rowOffset = y * smallWidth
             for (x in 0 until smallWidth) {
                 var red = 0
@@ -2557,6 +2574,7 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float)
             }
         }
         for (y in 0 until smallHeight) {
+            if (y % 8 == 0) checkCancelled()
             for (x in 0 until smallWidth) {
                 var red = 0
                 var green = 0
@@ -2591,6 +2609,7 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float)
         }
 
         for (y in 0 until height) {
+            if (y % 4 == 0) checkCancelled()
             source.getPixels(originalRow, 0, width, 0, y, width, 1)
             originalRow.copyInto(outputRow)
             val maskRow = maskY[y] * mask.width
