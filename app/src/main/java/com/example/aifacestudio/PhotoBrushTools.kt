@@ -543,7 +543,7 @@ internal fun restoreStroke(
 
 /** Hair-mask-limited bilateral polish. Neighbour samples outside the hair mask are excluded,
  * preventing background/skin colours from bleeding across the hair silhouette. */
-internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: Int, maskHeight: Int, smoothness: Float, shine: Float): Bitmap {
+internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: Int, maskHeight: Int, smoothness: Float, shine: Float, checkCancelled: () -> Unit = {}): Bitmap {
     if (categories.isEmpty() || maskWidth <= 0 || maskHeight <= 0 || (smoothness <= 0f && shine <= 0f)) return source
     val w = source.width
     val h = source.height
@@ -565,6 +565,7 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
         }
 
         for (y in 1 until h - 1) {
+            if (y % 4 == 0) checkCancelled()
             source.getPixels(above, 0, w, 0, y - 1, w, 1)
             source.getPixels(current, 0, w, 0, y, w, 1)
             source.getPixels(below, 0, w, 0, y + 1, w, 1)
