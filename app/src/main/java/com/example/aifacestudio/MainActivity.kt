@@ -1773,10 +1773,16 @@ private fun applyFaceEffects(
             val hasRightEye = rightEye != null
             val hasMouthLeft = mouthLeft != null
             val hasMouthRight = mouthRight != null
-            for (y in top..bottom) for (x in left..right) {
-                val nx = (x - cx) / rx
-                val ny = (y - cy) / ry
-                if (nx * nx + ny * ny > 1f) continue
+            // Face bounds stay fixed during this render. Precompute normalized
+            // coordinates once per axis instead of dividing for every pixel.
+            val normalizedX = FloatArray(right - left + 1) { offset -> (left + offset - cx) / rx }
+            val normalizedY = FloatArray(bottom - top + 1) { offset -> (top + offset - cy) / ry }
+            for (y in top..bottom) {
+                val ny = normalizedY[y - top]
+                val nySquared = ny * ny
+                for (x in left..right) {
+                val nx = normalizedX[x - left]
+                if (nx * nx + nySquared > 1f) continue
                 val leftEyeDx = x - leftEyeX
                 val leftEyeDy = y - leftEyeY
                 val rightEyeDx = x - rightEyeX
@@ -1833,6 +1839,7 @@ private fun applyFaceEffects(
                     b += (255f - b) * eyeAmount
                 }
                 result[y * width + x] = android.graphics.Color.rgb(r.toInt().coerceIn(0, 255), g.toInt().coerceIn(0, 255), b.toInt().coerceIn(0, 255))
+                }
             }
         }
     }
