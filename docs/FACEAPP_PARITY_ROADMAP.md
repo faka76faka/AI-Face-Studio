@@ -341,3 +341,11 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Facial effects now allocate a separate immutable source pixel buffer only when skin smoothing or eye brightening needs to sample original neighboring pixels.
 - For overlays and geometry-only effects, the working result reuses the single pixel array instead of eagerly copying the full image buffer. Output behavior is unchanged because those stages do not read the original pixel array after mutation.
 - This reduces one full-resolution integer-array copy for common face-effect combinations. CI and real-device visual/performance validation are still required.
+
+## Frame-aligned editor preview scheduling (December 2026)
+
+- The editor preview effect now waits for the next Compose display frame before starting a full-resolution render.
+- Rapid state changes arriving within the same frame cancel the previous effect before its CPU render begins, coalescing slider-driven updates instead of immediately launching redundant work for every intermediate value.
+- This preserves the existing full-resolution preview pipeline and face-coordinate geometry; it does not introduce downscaled previews or change exported image quality.
+- The change is intended to reduce wasted render work during fast slider movement. Actual latency and frame-time improvements must still be measured on Xiaomi Pad 8 and Redmi Note 14.
+
