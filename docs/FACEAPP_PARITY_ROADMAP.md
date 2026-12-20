@@ -317,3 +317,9 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Removed per-pixel channel-extraction lambdas from bilinear sampling used by local facial feature warps.
 - RGB and alpha interpolation now uses direct scalar arithmetic, matching the existing bilinear interpolation order and clamping behavior.
 - This reduces short-lived allocation pressure in smile, nose, lip, and cheek deformation paths. No device FPS or visual-equivalence benchmark is claimed; both remain validation tasks.
+
+## Skin-retouch landmark hot-loop optimization (December 2026)
+
+- Face landmark coordinates and availability flags are now read once per face before the per-pixel skin-retouch loop.
+- Replaced per-pixel scans over temporary eye/mouth landmark lists with direct squared-distance checks against the cached coordinates.
+- The eye-protection and mouth-exclusion radii and their strict comparison thresholds are unchanged. This is a CPU-work reduction only; no device benchmark or quality claim is made.
