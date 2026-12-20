@@ -860,6 +860,12 @@ private fun FaceStudioApp() {
                                             }
                                         } else {
                                             livePreview = null
+                                            val previewBitmapToRelease = previewBase
+                                            val previewOriginalToRelease = previewOriginal
+                                            val sourceBitmap = strokeBase
+                                            val untouchedBitmap = original
+                                            if (previewBitmapToRelease != null && previewBitmapToRelease !== sourceBitmap && !previewBitmapToRelease.isRecycled) previewBitmapToRelease.recycle()
+                                            if (previewOriginalToRelease != null && previewOriginalToRelease !== untouchedBitmap && previewOriginalToRelease !== previewBitmapToRelease && !previewOriginalToRelease.isRecycled) previewOriginalToRelease.recycle()
                                             previewBase = null
                                             previewOriginal = null
                                             strokeBase = null
