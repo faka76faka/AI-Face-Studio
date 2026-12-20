@@ -34,15 +34,20 @@ internal fun healAt(source: Bitmap, x: Float, y: Float, radius: Float): Bitmap {
     val bottom = min(h - 1, cy + r.toInt())
     val rowWidth = right - left + 1
     val outputRow = IntArray(rowWidth)
+    val radiusSquared = r * r
+    val featherWidth = r * 0.28f
     for (py in top..bottom) {
         val rowStart = py * w + left
         srcPixels.copyInto(outputRow, 0, rowStart, rowStart + rowWidth)
         for (px in left..right) {
             val dx = px - cx
             val dy = py - cy
-            val d = sqrt((dx * dx + dy * dy).toFloat())
-            if (d >= r) continue
-            val feather = ((r - d) / (r * 0.28f)).coerceIn(0f, 1f)
+            val distanceSquared = dx * dx + dy * dy
+            if (distanceSquared >= radiusSquared) continue
+            // Most pixels in the rectangular brush bounds are outside the circle.
+            // Reject them with squared distance before paying for sqrt().
+            val d = sqrt(distanceSquared.toFloat())
+            val feather = ((r - d) / featherWidth).coerceIn(0f, 1f)
             val blend = feather * feather * (3f - 2f * feather)
             val tx = (sx + dx).coerceIn(0, w - 1)
             val ty = (sy + dy).coerceIn(0, h - 1)
