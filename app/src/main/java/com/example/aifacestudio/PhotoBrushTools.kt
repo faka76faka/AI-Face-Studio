@@ -357,6 +357,22 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
     val greenAccum = FloatArray(outputWidth)
     val blueAccum = FloatArray(outputWidth)
     val weightAccum = FloatArray(outputWidth)
+    // Convert path centers once. The row renderer visits every center for every
+    // output row, so keep integer coordinates and clone-source offsets out of that loop.
+    val centerCount = centers.size
+    val centerXs = IntArray(centerCount)
+    val centerYs = IntArray(centerCount)
+    val sampleXs = IntArray(centerCount)
+    val centerLefts = IntArray(centerCount)
+    val centerRights = IntArray(centerCount)
+    for (index in 0 until centerCount) {
+        val centerX = centers[index].x.toInt().coerceIn(0, w - 1)
+        centerXs[index] = centerX
+        centerYs[index] = centers[index].y.toInt().coerceIn(0, h - 1)
+        sampleXs[index] = if (centerX + offset + r < w) centerX + offset else (centerX - offset).coerceAtLeast(0)
+        centerLefts[index] = max(outputLeft, centerX - r.toInt())
+        centerRights[index] = min(outputRight, centerX + r.toInt())
+    }
 
     val out = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate healing output bitmap")
@@ -370,14 +386,13 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
             blueAccum.fill(0f)
             weightAccum.fill(0f)
 
-            for (center in centers) {
-                val cx = center.x.toInt().coerceIn(0, w - 1)
-                val cy = center.y.toInt().coerceIn(0, h - 1)
-                val dy = py - cy
+            for (centerIndex in 0 until centerCount) {
+                val cx = centerXs[centerIndex]
+                val dy = py - centerYs[centerIndex]
                 if (kotlin.math.abs(dy) >= r) continue
-                val sx = if (cx + offset + r < w) cx + offset else (cx - offset).coerceAtLeast(0)
-                val left = max(outputLeft, cx - r.toInt())
-                val right = min(outputRight, cx + r.toInt())
+                val sx = sampleXs[centerIndex]
+                val left = centerLefts[centerIndex]
+                val right = centerRights[centerIndex]
                 for (px in left..right) {
                     val dx = px - cx
                     val distance = sqrt((dx * dx + dy * dy).toFloat())
