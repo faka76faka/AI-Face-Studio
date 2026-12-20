@@ -1630,6 +1630,35 @@ private fun averagePointY(points: List<android.graphics.PointF>): Float {
     return total / points.size
 }
 
+private fun applyUnderEyeBrightening(
+    pixels: IntArray,
+    width: Int,
+    height: Int,
+    bounds: android.graphics.Rect,
+    eyeX: Float,
+    eyeY: Float,
+    amount: Float
+) {
+    val centerY = eyeY + bounds.height() * 0.045f
+    val radiusX = (bounds.width() * 0.105f).coerceAtLeast(3f)
+    val radiusY = (bounds.height() * 0.045f).coerceAtLeast(3f)
+    val x0 = (eyeX - radiusX).toInt().coerceIn(0, width - 1)
+    val x1 = (eyeX + radiusX).toInt().coerceIn(0, width - 1)
+    val y0 = (centerY - radiusY).toInt().coerceIn(0, height - 1)
+    val y1 = (centerY + radiusY).toInt().coerceIn(0, height - 1)
+    val overlayColor = android.graphics.Color.rgb(238, 219, 204)
+    for (y in y0..y1) for (x in x0..x1) {
+        val nx = (x - eyeX) / radiusX
+        val ny = (y - centerY) / radiusY
+        val distance = nx * nx + ny * ny
+        if (distance >= 1f) continue
+        val falloff = 1f - distance
+        val alpha = amount * falloff * falloff
+        val offset = y * width + x
+        pixels[offset] = blendOverlay(pixels[offset], overlayColor, alpha)
+    }
+}
+
 private fun applyFaceEffects(
     source: Bitmap,
     faces: List<Face>,
@@ -1774,28 +1803,13 @@ private fun applyFaceEffects(
         }
         val underEyeAmount = effect.underEyeBrightening.coerceIn(0f, 1f) * 0.32f
         if (underEyeAmount > 0f) {
-            val eyePoints = listOf(
-                com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE,
-                com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE
-            ).mapNotNull { face.getLandmark(it)?.position }
-            eyePoints.forEach { eye ->
-                val centerX = eye.x
-                val centerY = eye.y + bounds.height() * 0.045f
-                val radiusX = (bounds.width() * 0.105f).coerceAtLeast(3f)
-                val radiusY = (bounds.height() * 0.045f).coerceAtLeast(3f)
-                val x0 = (centerX - radiusX).toInt().coerceIn(0, width - 1)
-                val x1 = (centerX + radiusX).toInt().coerceIn(0, width - 1)
-                val y0 = (centerY - radiusY).toInt().coerceIn(0, height - 1)
-                val y1 = (centerY + radiusY).toInt().coerceIn(0, height - 1)
-                for (y in y0..y1) for (x in x0..x1) {
-                    val nx = (x - centerX) / radiusX
-                    val ny = (y - centerY) / radiusY
-                    val distance = nx * nx + ny * ny
-                    if (distance >= 1f) continue
-                    val alpha = underEyeAmount * (1f - distance) * (1f - distance)
-                    val offset = y * width + x
-                    result[offset] = blendOverlay(result[offset], android.graphics.Color.rgb(238, 219, 204), alpha)
-                }
+            val leftEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE)?.position
+            if (leftEye != null) {
+                applyUnderEyeBrightening(result, width, height, bounds, leftEye.x, leftEye.y, underEyeAmount)
+            }
+            val rightEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE)?.position
+            if (rightEye != null) {
+                applyUnderEyeBrightening(result, width, height, bounds, rightEye.x, rightEye.y, underEyeAmount)
             }
         }
         val lipstickAmount = effect.lipstick.coerceIn(0f, 1f) * 0.58f
