@@ -323,3 +323,9 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Face landmark coordinates and availability flags are now read once per face before the per-pixel skin-retouch loop.
 - Replaced per-pixel scans over temporary eye/mouth landmark lists with direct squared-distance checks against the cached coordinates.
 - The eye-protection and mouth-exclusion radii and their strict comparison thresholds are unchanged. This is a CPU-work reduction only; no device benchmark or quality claim is made.
+
+## Facial landmark aggregation allocation cleanup (December 2026)
+
+- Replaced temporary mapped lists and collection averaging for cheek, nose, lip, smile, and glasses landmark centers with direct scalar accumulation over the existing point lists.
+- The computed arithmetic mean is unchanged; the change removes short-lived intermediate collections from facial-effect setup and overlay geometry calculations.
+- This is a small allocation reduction outside the per-pixel image loops, not a claim of a measured frame-rate improvement. Android CI and real-device responsiveness/visual checks remain required.
