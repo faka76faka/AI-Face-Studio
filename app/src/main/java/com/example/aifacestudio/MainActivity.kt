@@ -1996,13 +1996,19 @@ private fun applyFaceEffects(
         }
         output.setPixels(result, 0, width, 0, 0, width, height)
     }
-    drawGlassesOverlay(output, faces, settings)
+    drawGlassesOverlay(output, faces, settings, checkCancelled)
     return output
 }
 
-private fun drawGlassesOverlay(output: Bitmap, faces: List<Face>, settings: List<FaceEffectSettings>) {
+private fun drawGlassesOverlay(
+    output: Bitmap,
+    faces: List<Face>,
+    settings: List<FaceEffectSettings>,
+    checkCancelled: () -> Unit = {}
+) {
     val canvas = android.graphics.Canvas(output)
     faces.forEachIndexed { index, face ->
+        checkCancelled()
         val style = settings.getOrNull(index)?.glassesStyle ?: -1
         if (style !in 0..3) return@forEachIndexed
         val leftEye = face.getContour(FaceContour.LEFT_EYE)?.points.orEmpty()
