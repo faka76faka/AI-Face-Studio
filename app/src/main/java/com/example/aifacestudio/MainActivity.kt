@@ -1942,10 +1942,9 @@ private fun applyFaceEffects(
         }
     }
 
-    val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    output.setPixels(result, 0, width, 0, 0, width, height)
     if (settings.any { it.smile > 0f }) {
         faces.forEachIndexed { index, face ->
+            checkCancelled()
             val amount = (settings.getOrNull(index)?.smile ?: 0f).coerceIn(0f, 1f)
             if (amount <= 0f) return@forEachIndexed
             val upper = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty()
@@ -1994,8 +1993,12 @@ private fun applyFaceEffects(
                 }
             }
         }
-        output.setPixels(result, 0, width, 0, 0, width, height)
     }
+    // Upload the fully composed pixel buffer once. Smile warping operates on
+    // the same array, so creating the bitmap earlier caused a redundant full-frame upload.
+    checkCancelled()
+    val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    output.setPixels(result, 0, width, 0, 0, width, height)
     drawGlassesOverlay(output, faces, settings, checkCancelled)
     return output
 }
