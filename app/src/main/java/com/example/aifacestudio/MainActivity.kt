@@ -2035,6 +2035,9 @@ private fun FaceSelector(bitmap: Bitmap?, faces: List<Face>, selectedIndex: Int,
 }
 
 private fun applyAdjustments(source: Bitmap, brightness: Float, saturation: Float, warmth: Float): Bitmap {
+    // Avoid a full-resolution identity copy on every preview render when the
+    // user has not changed the light/color controls.
+    if (brightness == 0f && saturation == 1f && warmth == 0f) return source
     val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
     val b = brightness * 255f
     val r = 1f + warmth
