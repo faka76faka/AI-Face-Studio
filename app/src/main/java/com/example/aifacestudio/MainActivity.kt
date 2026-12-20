@@ -945,7 +945,7 @@ private fun FaceStudioApp() {
                                 try {
                                     val result = withContext(Dispatchers.Default) {
                                         val renderContext = currentCoroutineContext()
-                                        renderExportBitmap(
+                                        renderPreviewBitmap(
                                             renderSource, selected, brightness, saturation, warmth,
                                             renderFaces, faceSettings, portraitMask, backgroundBlur, hairMask,
                                             selectedHairColor, hairSmoothness, hairShine, portraitDetail
@@ -2204,6 +2204,66 @@ private fun applyPreset(
         return output
     } catch (error: Throwable) {
         if (!output.isRecycled) output.recycle()
+        throw error
+    }
+}
+
+/**
+ * Render an editor preview at a bounded resolution when no face geometry effect
+ * needs the original ML Kit landmark coordinates. Export always uses the full
+ * resolution renderer below.
+ */
+private fun renderPreviewBitmap(
+    source: Bitmap,
+    preset: Preset,
+    brightness: Float,
+    saturation: Float,
+    warmth: Float,
+    faces: List<Face>,
+    faceSettings: List<FaceEffectSettings>,
+    portraitMask: PortraitMask?,
+    backgroundBlur: Float,
+    hairMask: HairMask?,
+    hairColor: Int?,
+    hairSmoothness: Float,
+    hairShine: Float,
+    detail: Float,
+    checkCancelled: () -> Unit = {}
+): Bitmap {
+    val hasActiveFaceEffects = faceSettings.any {
+        it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f ||
+            it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f ||
+            it.lipPlump > 0f || it.cheekLift > 0f ||
+            it.underEyeBrightening > 0f || it.glassesStyle >= 0
+    }
+    val maxPreviewDimension = 1280
+    val scale = if (hasActiveFaceEffects) 1f else
+        minOf(1f, maxPreviewDimension / maxOf(source.width, source.height).toFloat())
+    if (scale >= 1f) {
+        return renderExportBitmap(
+            source, preset, brightness, saturation, warmth, faces, faceSettings,
+            portraitMask, backgroundBlur, hairMask, hairColor, hairSmoothness, hairShine,
+            detail, checkCancelled
+        )
+    }
+
+    checkCancelled()
+    val previewSource = Bitmap.createScaledBitmap(
+        source,
+        (source.width * scale).toInt().coerceAtLeast(1),
+        (source.height * scale).toInt().coerceAtLeast(1),
+        true
+    )
+    try {
+        val result = renderExportBitmap(
+            previewSource, preset, brightness, saturation, warmth, emptyList(), faceSettings,
+            portraitMask, backgroundBlur, hairMask, hairColor, hairSmoothness, hairShine,
+            detail, checkCancelled
+        )
+        if (result !== previewSource && !previewSource.isRecycled) previewSource.recycle()
+        return result
+    } catch (error: Throwable) {
+        if (!previewSource.isRecycled) previewSource.recycle()
         throw error
     }
 }
