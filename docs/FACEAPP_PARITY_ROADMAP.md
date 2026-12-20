@@ -290,3 +290,10 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Successful results are returned unchanged; the input/source bitmap is never recycled by these failure handlers.
 - This prevents abandoned full-resolution destination bitmaps from remaining allocated after an exceptional processing path. It does not change effect appearance or replace on-device memory testing.
 - The Android module currently declares version 0.9.22 (versionCode 34). The most recent verified Android CI build before this brush cleanup passed; this new commit must pass CI independently before being called build-verified.
+
+## Scaled brush preview bitmap lifecycle (December 2026)
+
+- The downscaled preview source and the optional downscaled original used by erase/restore are now released after a completed brush stroke, including the empty-stroke path.
+- On gesture cancellation, preview rendering is cancelled and joined before its source bitmaps are recycled, avoiding a use-after-recycle race with the CPU renderer.
+- Full-resolution source photos are excluded from cleanup; only temporary scaled copies are released.
+- This addresses repeated-stroke memory retention on large photos. It does not claim a measured frame-rate improvement; device stress testing remains required.
