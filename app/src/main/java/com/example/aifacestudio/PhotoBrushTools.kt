@@ -68,7 +68,7 @@ internal fun healAt(source: Bitmap, x: Float, y: Float, radius: Float): Bitmap {
 }
 
 /** Local liquify warp. Drag inward to gently pull a contour toward the finger. */
-internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Float, strength: Float, protectionMask: FloatArray? = null, maskWidth: Int = 0, maskHeight: Int = 0): Bitmap {
+internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Float, strength: Float, protectionMask: FloatArray? = null, maskWidth: Int = 0, maskHeight: Int = 0, checkCancelled: () -> Unit = {}): Bitmap {
     val w = source.width
     val h = source.height
     val r = radius.coerceIn(8f, 240f)
@@ -216,6 +216,7 @@ internal fun liquifyStroke(
     val sumShiftY = FloatArray(regionSize)
     val sumWeight = FloatArray(regionSize)
     val radiusInt = kotlin.math.ceil(r.toDouble()).toInt()
+    val radiusSquared = r * r
 
     // Rasterize the local displacement field brush-by-brush. This avoids testing every
     // path sample against every pixel in a potentially large rectangular stroke region.
