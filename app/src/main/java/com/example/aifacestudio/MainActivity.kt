@@ -1743,6 +1743,7 @@ private fun applyFaceEffects(
     val result = if (needsImmutableSourcePixels) pixels.copyOf() else pixels
 
     faces.forEachIndexed { index, face ->
+        checkCancelled()
         val effect = settings.getOrNull(index) ?: FaceEffectSettings()
         val bounds = face.boundingBox
         val left = bounds.left.coerceIn(1, width - 2)
@@ -1850,6 +1851,7 @@ private fun applyFaceEffects(
     // The immutable source pixel buffer is no longer needed after smoothing/eye processing.
 
     faces.forEachIndexed { index, face ->
+        checkCancelled()
         val effect = settings.getOrNull(index) ?: FaceEffectSettings()
         val bounds = face.boundingBox
         val blushAmount = effect.blush.coerceIn(0f, 1f) * 0.34f
@@ -1958,9 +1960,12 @@ private fun applyFaceEffects(
             val patchHeight = patchBottom - patchTop + 1
             val mouthPatch = IntArray(patchWidth * patchHeight)
             for (row in 0 until patchHeight) {
+                if (row % 8 == 0) checkCancelled()
                 System.arraycopy(result, (patchTop + row) * width + patchLeft, mouthPatch, row * patchWidth, patchWidth)
             }
-            for (y in y0..y1) for (x in x0..x1) {
+            for (y in y0..y1) {
+                if ((y - y0) % 8 == 0) checkCancelled()
+                for (x in x0..x1) {
                 val nx = (x - centerX) / radiusX
                 val ny = (y - centerY) / radiusY
                 val distance = nx * nx + ny * ny
@@ -1969,6 +1974,7 @@ private fun applyFaceEffects(
                 val sourceX = centerX + (x - centerX) / (1f + 0.12f * amount * weight)
                 val sourceY = y + nx * nx * lift * weight * 2f
                 result[y * width + x] = sampleBilinearPixel(mouthPatch, patchWidth, patchHeight, sourceX - patchLeft, sourceY - patchTop)
+                }
             }
         }
         output.setPixels(result, 0, width, 0, 0, width, height)
