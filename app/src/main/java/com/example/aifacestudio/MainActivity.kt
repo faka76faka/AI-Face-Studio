@@ -2453,15 +2453,26 @@ private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int): Bitmap {
     val tintB = android.graphics.Color.blue(tint).toFloat()
     val tintLuma = (0.299f * tintR + 0.587f * tintG + 0.114f * tintB).coerceAtLeast(1f)
     val row = IntArray(width)
+    // Map source coordinates to the segmentation grid once, not nine times per pixel.
+    val maskX = IntArray(width) { x -> (x.toFloat() / width * mask.width).toInt().coerceIn(0, mask.width - 1) }
+    val maskY = IntArray(height) { y -> (y.toFloat() / height * mask.height).toInt().coerceIn(0, mask.height - 1) }
     for (y in 1 until height - 1) {
         source.getPixels(row, 0, width, 0, y, width, 1)
+        val maskRowAbove = (maskY[y - 1]) * mask.width
+        val maskRow = maskY[y] * mask.width
+        val maskRowBelow = (maskY[y + 1]) * mask.width
         for (x in 1 until width - 1) {
             var hairVotes = 0
-            for (dy in -1..1) for (dx in -1..1) {
-                val sx = ((x + dx).toFloat() / width * mask.width).toInt().coerceIn(0, mask.width - 1)
-                val sy = ((y + dy).toFloat() / height * mask.height).toInt().coerceIn(0, mask.height - 1)
-                if ((mask.categories[sy * mask.width + sx].toInt() and 0xFF) == 1) hairVotes++
-            }
+            val mx = maskX[x]
+            if ((mask.categories[maskRowAbove + maskX[x - 1]].toInt() and 0xFF) == 1) hairVotes++
+            if ((mask.categories[maskRowAbove + mx].toInt() and 0xFF) == 1) hairVotes++
+            if ((mask.categories[maskRowAbove + maskX[x + 1]].toInt() and 0xFF) == 1) hairVotes++
+            if ((mask.categories[maskRow + maskX[x - 1]].toInt() and 0xFF) == 1) hairVotes++
+            if ((mask.categories[maskRow + mx].toInt() and 0xFF) == 1) hairVotes++
+            if ((mask.categories[maskRow + maskX[x + 1]].toInt() and 0xFF) == 1) hairVotes++
+            if ((mask.categories[maskRowBelow + maskX[x - 1]].toInt() and 0xFF) == 1) hairVotes++
+            if ((mask.categories[maskRowBelow + mx].toInt() and 0xFF) == 1) hairVotes++
+            if ((mask.categories[maskRowBelow + maskX[x + 1]].toInt() and 0xFF) == 1) hairVotes++
             if (hairVotes < 4) continue
             val original = row[x]
             val red = android.graphics.Color.red(original).toFloat()
