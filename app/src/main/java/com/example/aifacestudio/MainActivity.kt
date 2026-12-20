@@ -752,8 +752,13 @@ private fun FaceStudioApp() {
                                                 val stride = kotlin.math.ceil(path.size / 48f).toInt()
                                                 path.filterIndexed { index, _ -> index % stride == 0 || index == path.lastIndex }
                                             } else path
-                                            val previewPoints = livePath.mapNotNull { mapPreviewPoint(it, previewSize, photo) }
-                                                .map { Offset(it.x * previewFactor, it.y * previewFactor) }
+                                            // Convert pointer samples in one pass instead of allocating the
+                                            // intermediate mapNotNull list and then mapping it a second time.
+                                            val previewPoints = ArrayList<Offset>(livePath.size)
+                                            for (point in livePath) {
+                                                val mapped = mapPreviewPoint(point, previewSize, photo) ?: continue
+                                                previewPoints.add(Offset(mapped.x * previewFactor, mapped.y * previewFactor))
+                                            }
                                             if (previewPoints.isNotEmpty()) {
                                                 val displayScale = minOf((previewSize.width - 14f) / photo.width, (previewSize.height - 14f) / photo.height).coerceAtLeast(0.001f)
                                                 val radius = (brushSize / displayScale * previewFactor).coerceIn(3f, base.width * 0.22f)
@@ -817,7 +822,13 @@ private fun FaceStudioApp() {
                                         previewSequence++
                                         val photo = original
                                         val base = strokeBase
-                                        val points = if (photo != null) path.mapNotNull { mapPreviewPoint(it, previewSize, photo) } else emptyList()
+                                        val points = if (photo != null) {
+                                            val mappedPoints = ArrayList<Offset>(path.size)
+                                            for (point in path) {
+                                                mapPreviewPoint(point, previewSize, photo)?.let(mappedPoints::add)
+                                            }
+                                            mappedPoints
+                                        } else emptyList()
                                         if (photo != null && base != null && points.isNotEmpty()) {
                                             brushBusy = true
                                             val activeTab = tab
