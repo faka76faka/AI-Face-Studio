@@ -2187,14 +2187,25 @@ private fun applyAdjustments(
     return output
 }
 
-private fun applyPreset(source: Bitmap, preset: Preset): Bitmap {
+private fun applyPreset(
+    source: Bitmap,
+    preset: Preset,
+    checkCancelled: () -> Unit = {}
+): Bitmap {
+    checkCancelled()
     val matrix = preset.matrix ?: return source
     val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        colorFilter = ColorMatrixColorFilter(ColorMatrix(matrix))
+    try {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(ColorMatrix(matrix))
+        }
+        AndroidCanvas(output).drawBitmap(source, 0f, 0f, paint)
+        checkCancelled()
+        return output
+    } catch (error: Throwable) {
+        if (!output.isRecycled) output.recycle()
+        throw error
     }
-    AndroidCanvas(output).drawBitmap(source, 0f, 0f, paint)
-    return output
 }
 
 /** Render export stages while retaining only the current working bitmap. */
@@ -2224,7 +2235,7 @@ private fun renderExportBitmap(
     }
     try {
         checkCancelled()
-        advance(applyPreset(current, preset))
+        advance(applyPreset(current, preset, checkCancelled))
         checkCancelled()
         advance(applyAdjustments(current, brightness, saturation, warmth, checkCancelled))
         checkCancelled()
