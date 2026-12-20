@@ -357,3 +357,10 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Moved the shared under-eye ellipse compositor into a small helper so each detected eye uses the same pixel math without creating a temporary collection.
 - The overlay color and ellipse geometry are calculated once per eye pass; the resulting pixels and visual strength are unchanged.
 - This removes short-lived collection/iterator allocations from the per-face retouch path. It is not a measured FPS claim; visual output and performance still require device validation.
+
+
+## Hair protection-mask conversion cleanup (December 2026)
+
+- Replaced the `map { ... }.toFloatArray()` conversion with a single pre-sized `FloatArray` populated directly from the compact hair categories.
+- The mask is still recomputed only when the source hair mask changes; zero/nonzero category semantics are unchanged.
+- This removes an intermediate boxed/list-backed conversion during segmentation updates. It is a small allocation cleanup, not a measured rendering-speed claim.
