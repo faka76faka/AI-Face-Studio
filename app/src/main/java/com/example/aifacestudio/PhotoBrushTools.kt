@@ -23,35 +23,42 @@ internal fun healAt(source: Bitmap, x: Float, y: Float, radius: Float): Bitmap {
     val sx = if (cx + offset + r < w) cx + offset else (cx - offset).coerceAtLeast(0)
     val sy = cy.coerceIn(0, h - 1)
     val out = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IllegalStateException("Unable to allocate healing brush output bitmap")
+    // Keep one immutable source pixel buffer. The output bitmap already holds
+    // the untouched image, so a second full-size destination IntArray is unnecessary.
     val srcPixels = IntArray(w * h)
-    val dstPixels = IntArray(w * h)
     source.getPixels(srcPixels, 0, w, 0, 0, w, h)
-    source.getPixels(dstPixels, 0, w, 0, 0, w, h)
     val left = max(0, cx - r.toInt())
     val right = min(w - 1, cx + r.toInt())
     val top = max(0, cy - r.toInt())
     val bottom = min(h - 1, cy + r.toInt())
-    for (py in top..bottom) for (px in left..right) {
-        val dx = px - cx
-        val dy = py - cy
-        val d = sqrt((dx * dx + dy * dy).toFloat())
-        if (d >= r) continue
-        val feather = ((r - d) / (r * 0.28f)).coerceIn(0f, 1f)
-        val blend = feather * feather * (3f - 2f * feather)
-        val tx = (sx + dx).coerceIn(0, w - 1)
-        val ty = (sy + dy).coerceIn(0, h - 1)
-        val target = srcPixels[py * w + px]
-        val sample = srcPixels[ty * w + tx]
-        val tr = Color.red(target); val tg = Color.green(target); val tb = Color.blue(target)
-        val sr = Color.red(sample); val sg = Color.green(sample); val sb = Color.blue(sample)
-        dstPixels[py * w + px] = Color.argb(
-            255,
-            (tr + (sr - tr) * blend).toInt().coerceIn(0, 255),
-            (tg + (sg - tg) * blend).toInt().coerceIn(0, 255),
-            (tb + (sb - tb) * blend).toInt().coerceIn(0, 255)
-        )
+    val rowWidth = right - left + 1
+    val outputRow = IntArray(rowWidth)
+    for (py in top..bottom) {
+        val rowStart = py * w + left
+        srcPixels.copyInto(outputRow, 0, rowStart, rowStart + rowWidth)
+        for (px in left..right) {
+            val dx = px - cx
+            val dy = py - cy
+            val d = sqrt((dx * dx + dy * dy).toFloat())
+            if (d >= r) continue
+            val feather = ((r - d) / (r * 0.28f)).coerceIn(0f, 1f)
+            val blend = feather * feather * (3f - 2f * feather)
+            val tx = (sx + dx).coerceIn(0, w - 1)
+            val ty = (sy + dy).coerceIn(0, h - 1)
+            val target = srcPixels[rowStart + px - left]
+            val sample = srcPixels[ty * w + tx]
+            val tr = Color.red(target); val tg = Color.green(target); val tb = Color.blue(target)
+            val sr = Color.red(sample); val sg = Color.green(sample); val sb = Color.blue(sample)
+            outputRow[px - left] = Color.argb(
+                255,
+                (tr + (sr - tr) * blend).toInt().coerceIn(0, 255),
+                (tg + (sg - tg) * blend).toInt().coerceIn(0, 255),
+                (tb + (sb - tb) * blend).toInt().coerceIn(0, 255)
+            )
+        }
+        out.setPixels(outputRow, 0, rowWidth, left, py, rowWidth, 1)
     }
-    out.setPixels(dstPixels, 0, w, 0, 0, w, h)
     return out
 }
 
