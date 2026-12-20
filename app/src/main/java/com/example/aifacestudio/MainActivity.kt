@@ -2126,9 +2126,16 @@ private fun FaceSelector(bitmap: Bitmap?, faces: List<Face>, selectedIndex: Int,
     }
 }
 
-private fun applyAdjustments(source: Bitmap, brightness: Float, saturation: Float, warmth: Float): Bitmap {
+private fun applyAdjustments(
+    source: Bitmap,
+    brightness: Float,
+    saturation: Float,
+    warmth: Float,
+    checkCancelled: () -> Unit = {}
+): Bitmap {
     // Avoid a full-resolution identity copy on every preview render when the
     // user has not changed the light/color controls.
+    checkCancelled()
     if (brightness == 0f && saturation == 1f && warmth == 0f) return source
     val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
     val b = brightness * 255f
@@ -2145,6 +2152,7 @@ private fun applyAdjustments(source: Bitmap, brightness: Float, saturation: Floa
     }
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { colorFilter = ColorMatrixColorFilter(matrix) }
     AndroidCanvas(output).drawBitmap(source, 0f, 0f, paint)
+    checkCancelled()
     return output
 }
 
@@ -2187,7 +2195,7 @@ private fun renderExportBitmap(
         checkCancelled()
         advance(applyPreset(current, preset))
         checkCancelled()
-        advance(applyAdjustments(current, brightness, saturation, warmth))
+        advance(applyAdjustments(current, brightness, saturation, warmth, checkCancelled))
         checkCancelled()
         advance(applyFaceEffects(current, faces, faceSettings, checkCancelled))
         checkCancelled()
