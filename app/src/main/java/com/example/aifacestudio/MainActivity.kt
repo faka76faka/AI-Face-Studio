@@ -1634,9 +1634,12 @@ private fun applyFaceEffects(
     if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.glassesStyle >= 0 }) return source
     val width = source.width
     val height = source.height
-    var pixels = IntArray(width * height)
+    val needsImmutableSourcePixels = settings.any { it.smoothing > 0f || it.eyeBrightening > 0f }
+    val pixels = IntArray(width * height)
     source.getPixels(pixels, 0, width, 0, 0, width, height)
-    val result = pixels.copyOf()
+    // Only smoothing/eye brightening read neighboring pixels from an immutable
+    // source buffer. Other effects can safely modify the sole pixel array.
+    val result = if (needsImmutableSourcePixels) pixels.copyOf() else pixels
 
     faces.forEachIndexed { index, face ->
         val effect = settings.getOrNull(index) ?: FaceEffectSettings()
@@ -1735,9 +1738,7 @@ private fun applyFaceEffects(
         }
     }
 
-    // The immutable source pixel buffer is only needed for smoothing/eye processing.
-    // Release its large backing array before allocating the output bitmap and mouth patches.
-    pixels = IntArray(0)
+    // The immutable source pixel buffer is no longer needed after smoothing/eye processing.
 
     faces.forEachIndexed { index, face ->
         val effect = settings.getOrNull(index) ?: FaceEffectSettings()
