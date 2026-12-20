@@ -1602,6 +1602,20 @@ private fun warpFaceFeature(
     }
 }
 
+private fun averagePointX(points: List<android.graphics.PointF>): Float {
+    if (points.isEmpty()) return 0f
+    var total = 0f
+    for (point in points) total += point.x
+    return total / points.size
+}
+
+private fun averagePointY(points: List<android.graphics.PointF>): Float {
+    if (points.isEmpty()) return 0f
+    var total = 0f
+    for (point in points) total += point.y
+    return total / points.size
+}
+
 private fun applyFaceEffects(
     source: Bitmap,
     faces: List<Face>,
@@ -1723,8 +1737,8 @@ private fun applyFaceEffects(
             listOf(FaceContour.LEFT_CHEEK, FaceContour.RIGHT_CHEEK).forEach { contour ->
                 val cheekPoints = face.getContour(contour)?.points.orEmpty()
                 if (cheekPoints.size >= 3) {
-                    val centerX = cheekPoints.map { it.x }.average().toFloat()
-                    val centerY = cheekPoints.map { it.y }.average().toFloat()
+                    val centerX = averagePointX(cheekPoints)
+                    val centerY = averagePointY(cheekPoints)
                     val radiusX = (bounds.width() * 0.14f).coerceAtLeast(3f)
                     val radiusY = (bounds.height() * 0.075f).coerceAtLeast(3f)
                     val x0 = (centerX - radiusX).toInt().coerceIn(0, width - 1)
@@ -1790,8 +1804,8 @@ private fun applyFaceEffects(
             val nosePoints = face.getContour(FaceContour.NOSE_BRIDGE)?.points.orEmpty() +
                 face.getContour(FaceContour.NOSE_BOTTOM)?.points.orEmpty()
             if (nosePoints.size >= 2) {
-                val centerX = nosePoints.map { it.x }.average().toFloat()
-                val centerY = nosePoints.map { it.y }.average().toFloat()
+                val centerX = averagePointX(nosePoints)
+                val centerY = averagePointY(nosePoints)
                 warpFaceFeature(
                     result, width, height, centerX, centerY,
                     bounds.width() * 0.15f, bounds.height() * 0.18f,
@@ -1803,8 +1817,8 @@ private fun applyFaceEffects(
             val lipPoints = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty() +
                 face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
             if (lipPoints.size >= 4) {
-                val centerX = lipPoints.map { it.x }.average().toFloat()
-                val centerY = lipPoints.map { it.y }.average().toFloat()
+                val centerX = averagePointX(lipPoints)
+                val centerY = averagePointY(lipPoints)
                 val leftX = lipPoints.minOf { it.x }
                 val rightX = lipPoints.maxOf { it.x }
                 warpFaceFeature(
@@ -1819,8 +1833,8 @@ private fun applyFaceEffects(
             listOf(FaceContour.LEFT_CHEEK, FaceContour.RIGHT_CHEEK).forEach { contour ->
                 val points = face.getContour(contour)?.points.orEmpty()
                 if (points.size >= 3) {
-                    val centerX = points.map { it.x }.average().toFloat()
-                    val centerY = points.map { it.y }.average().toFloat()
+                    val centerX = averagePointX(points)
+                    val centerY = averagePointY(points)
                     warpFaceFeature(
                         result, width, height, centerX, centerY,
                         bounds.width() * 0.17f, bounds.height() * 0.12f,
@@ -1847,7 +1861,7 @@ private fun applyFaceEffects(
             val rightX = (rightLandmark?.x ?: mouthPoints.maxOf { it.x }).coerceIn(1f, (width - 2).toFloat())
             if (rightX - leftX < 4f) return@forEachIndexed
             val centerX = (leftX + rightX) / 2f
-            val centerY = mouthPoints.map { it.y }.average().toFloat()
+            val centerY = averagePointY(mouthPoints)
             val bounds = face.boundingBox
             val radiusX = ((rightX - leftX) * 0.78f).coerceAtLeast(6f)
             val radiusY = (bounds.height() * 0.105f).coerceAtLeast(5f)
@@ -1919,7 +1933,7 @@ private fun drawGlassesOverlay(output: Bitmap, faces: List<Face>, settings: List
         }
 
         fun eyeCenter(points: List<android.graphics.PointF>) =
-            android.graphics.PointF(points.map { it.x }.average().toFloat(), points.map { it.y }.average().toFloat())
+            android.graphics.PointF(averagePointX(points), averagePointY(points))
 
         fun lensPath(points: List<android.graphics.PointF>): android.graphics.Path {
             val center = eyeCenter(points)
