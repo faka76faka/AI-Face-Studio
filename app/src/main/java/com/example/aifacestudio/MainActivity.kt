@@ -2536,31 +2536,6 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float)
         val originalRow = IntArray(width)
         val outputRow = IntArray(width)
 
-        fun sampleTiny(sxValue: Float, syValue: Float): Int {
-            val sx = sxValue.coerceIn(0f, (smallWidth - 1).toFloat())
-            val sy = syValue.coerceIn(0f, (smallHeight - 1).toFloat())
-            val x0 = sx.toInt()
-            val y0 = sy.toInt()
-            val x1 = (x0 + 1).coerceAtMost(smallWidth - 1)
-            val y1 = (y0 + 1).coerceAtMost(smallHeight - 1)
-            val fx = sx - x0
-            val fy = sy - y0
-            val c00 = tinyPixels[y0 * smallWidth + x0]
-            val c10 = tinyPixels[y0 * smallWidth + x1]
-            val c01 = tinyPixels[y1 * smallWidth + x0]
-            val c11 = tinyPixels[y1 * smallWidth + x1]
-            fun blendChannel(a0: Int, a1: Int, b0: Int, b1: Int): Int {
-                val top = a0 * (1f - fx) + a1 * fx
-                val bottom = b0 * (1f - fx) + b1 * fx
-                return (top * (1f - fy) + bottom * fy).toInt().coerceIn(0, 255)
-            }
-            return android.graphics.Color.rgb(
-                blendChannel(android.graphics.Color.red(c00), android.graphics.Color.red(c10), android.graphics.Color.red(c01), android.graphics.Color.red(c11)),
-                blendChannel(android.graphics.Color.green(c00), android.graphics.Color.green(c10), android.graphics.Color.green(c01), android.graphics.Color.green(c11)),
-                blendChannel(android.graphics.Color.blue(c00), android.graphics.Color.blue(c10), android.graphics.Color.blue(c01), android.graphics.Color.blue(c11))
-            )
-        }
-
         for (y in 0 until height) {
             source.getPixels(originalRow, 0, width, 0, y, width, 1)
             originalRow.copyInto(outputRow)
@@ -2572,12 +2547,40 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float)
                 val foreground = ((confidence - 0.32f) / 0.36f).coerceIn(0f, 1f)
                 val blurMix = (1f - foreground) * strength
                 if (blurMix <= 0.001f) continue
-                val blurredPixel = sampleTiny((x + 0.5f) * smallWidth / width - 0.5f, sy)
+                val sx = ((x + 0.5f) * smallWidth / width - 0.5f).coerceIn(0f, (smallWidth - 1).toFloat())
+                val sampleY = sy.coerceIn(0f, (smallHeight - 1).toFloat())
+                val x0 = sx.toInt()
+                val y0 = sampleY.toInt()
+                val x1 = (x0 + 1).coerceAtMost(smallWidth - 1)
+                val y1 = (y0 + 1).coerceAtMost(smallHeight - 1)
+                val fx = sx - x0
+                val fy = sampleY - y0
+                val topLeft = tinyPixels[y0 * smallWidth + x0]
+                val topRight = tinyPixels[y0 * smallWidth + x1]
+                val bottomLeft = tinyPixels[y1 * smallWidth + x0]
+                val bottomRight = tinyPixels[y1 * smallWidth + x1]
+                val invX = 1f - fx
+                val invY = 1f - fy
                 val originalPixel = originalRow[x]
+                val originalRed = android.graphics.Color.red(originalPixel)
+                val originalGreen = android.graphics.Color.green(originalPixel)
+                val originalBlue = android.graphics.Color.blue(originalPixel)
+                val blurredRed = (
+                    (android.graphics.Color.red(topLeft) * invX + android.graphics.Color.red(topRight) * fx) * invY +
+                        (android.graphics.Color.red(bottomLeft) * invX + android.graphics.Color.red(bottomRight) * fx) * fy
+                    ).toInt().coerceIn(0, 255)
+                val blurredGreen = (
+                    (android.graphics.Color.green(topLeft) * invX + android.graphics.Color.green(topRight) * fx) * invY +
+                        (android.graphics.Color.green(bottomLeft) * invX + android.graphics.Color.green(bottomRight) * fx) * fy
+                    ).toInt().coerceIn(0, 255)
+                val blurredBlue = (
+                    (android.graphics.Color.blue(topLeft) * invX + android.graphics.Color.blue(topRight) * fx) * invY +
+                        (android.graphics.Color.blue(bottomLeft) * invX + android.graphics.Color.blue(bottomRight) * fx) * fy
+                    ).toInt().coerceIn(0, 255)
                 outputRow[x] = android.graphics.Color.rgb(
-                    (android.graphics.Color.red(originalPixel) * (1f - blurMix) + android.graphics.Color.red(blurredPixel) * blurMix).toInt().coerceIn(0, 255),
-                    (android.graphics.Color.green(originalPixel) * (1f - blurMix) + android.graphics.Color.green(blurredPixel) * blurMix).toInt().coerceIn(0, 255),
-                    (android.graphics.Color.blue(originalPixel) * (1f - blurMix) + android.graphics.Color.blue(blurredPixel) * blurMix).toInt().coerceIn(0, 255)
+                    (originalRed * (1f - blurMix) + blurredRed * blurMix).toInt().coerceIn(0, 255),
+                    (originalGreen * (1f - blurMix) + blurredGreen * blurMix).toInt().coerceIn(0, 255),
+                    (originalBlue * (1f - blurMix) + blurredBlue * blurMix).toInt().coerceIn(0, 255)
                 )
             }
             output.setPixels(outputRow, 0, width, 0, y, width, 1)
