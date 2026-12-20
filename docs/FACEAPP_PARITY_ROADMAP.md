@@ -391,3 +391,5 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Portrait detail enhancement now reads the 3×3 neighborhood through explicit row-buffer accesses rather than selecting a row inside nested loops for every output pixel.
 - The blur interpolation, hair vote threshold, tint blend, and detail-enhancement arithmetic are preserved. These are CPU-overhead reductions only; they are not measured FPS claims.
 - The current CI build verifies compilation and APK packaging, not visual equivalence or runtime performance. Target-device checks on Xiaomi Pad 8 and Redmi Note 14 remain outstanding.
+
+- The local healing brush now keeps one immutable full-image pixel buffer and writes only the affected brush rows into its output bitmap. This removes a redundant second full-resolution IntArray allocation while preserving the original-source sampling used for the clone/heal blend.
