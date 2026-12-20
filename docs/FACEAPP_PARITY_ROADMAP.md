@@ -364,3 +364,10 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Replaced the `map { ... }.toFloatArray()` conversion with a single pre-sized `FloatArray` populated directly from the compact hair categories.
 - The mask is still recomputed only when the source hair mask changes; zero/nonzero category semantics are unchanged.
 - This removes an intermediate boxed/list-backed conversion during segmentation updates. It is a small allocation cleanup, not a measured rendering-speed claim.
+
+
+## Cheek-effect contour allocation cleanup (December 2026)
+
+- Replaced temporary two-element contour lists and their iterator/lambda chains in blush and cheek-lift processing with direct left/right cheek helper calls.
+- The helpers preserve the same contour selection, center calculation, ellipse dimensions, overlay color/strength, and cheek-warp parameters.
+- This removes small temporary collection allocations from face-effect setup. It does not claim measured FPS gains; CI and real-device visual/performance validation remain required.
