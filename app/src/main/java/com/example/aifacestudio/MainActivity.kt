@@ -1663,6 +1663,55 @@ private fun applyUnderEyeBrightening(
     }
 }
 
+private fun applyCheekBlush(
+    pixels: IntArray,
+    width: Int,
+    height: Int,
+    face: Face,
+    contour: Int,
+    bounds: android.graphics.Rect,
+    amount: Float
+) {
+    val points = face.getContour(contour)?.points ?: return
+    if (points.size < 3) return
+    val centerX = averagePointX(points)
+    val centerY = averagePointY(points)
+    val radiusX = (bounds.width() * 0.14f).coerceAtLeast(3f)
+    val radiusY = (bounds.height() * 0.075f).coerceAtLeast(3f)
+    val x0 = (centerX - radiusX).toInt().coerceIn(0, width - 1)
+    val x1 = (centerX + radiusX).toInt().coerceIn(0, width - 1)
+    val y0 = (centerY - radiusY).toInt().coerceIn(0, height - 1)
+    val y1 = (centerY + radiusY).toInt().coerceIn(0, height - 1)
+    val blushColor = android.graphics.Color.rgb(224, 112, 132)
+    for (y in y0..y1) for (x in x0..x1) {
+        val nx = (x - centerX) / radiusX
+        val ny = (y - centerY) / radiusY
+        val distance = nx * nx + ny * ny
+        if (distance >= 1f) continue
+        val alpha = amount * (1f - distance) * (1f - distance)
+        val offset = y * width + x
+        pixels[offset] = blendOverlay(pixels[offset], blushColor, alpha)
+    }
+}
+
+private fun applyCheekLift(
+    pixels: IntArray,
+    width: Int,
+    height: Int,
+    face: Face,
+    contour: Int,
+    bounds: android.graphics.Rect,
+    amount: Float
+) {
+    val points = face.getContour(contour)?.points ?: return
+    if (points.size < 3) return
+    warpFaceFeature(
+        pixels, width, height, averagePointX(points), averagePointY(points),
+        bounds.width() * 0.17f, bounds.height() * 0.12f,
+        1f, 1f, bounds.height() * 0.025f * amount.coerceIn(0f, 1f)
+    )
+}
+
 private fun applyFaceEffects(
     source: Bitmap,
     faces: List<Face>,
@@ -1782,28 +1831,8 @@ private fun applyFaceEffects(
         val bounds = face.boundingBox
         val blushAmount = effect.blush.coerceIn(0f, 1f) * 0.34f
         if (blushAmount > 0f) {
-            listOf(FaceContour.LEFT_CHEEK, FaceContour.RIGHT_CHEEK).forEach { contour ->
-                val cheekPoints = face.getContour(contour)?.points.orEmpty()
-                if (cheekPoints.size >= 3) {
-                    val centerX = averagePointX(cheekPoints)
-                    val centerY = averagePointY(cheekPoints)
-                    val radiusX = (bounds.width() * 0.14f).coerceAtLeast(3f)
-                    val radiusY = (bounds.height() * 0.075f).coerceAtLeast(3f)
-                    val x0 = (centerX - radiusX).toInt().coerceIn(0, width - 1)
-                    val x1 = (centerX + radiusX).toInt().coerceIn(0, width - 1)
-                    val y0 = (centerY - radiusY).toInt().coerceIn(0, height - 1)
-                    val y1 = (centerY + radiusY).toInt().coerceIn(0, height - 1)
-                    for (y in y0..y1) for (x in x0..x1) {
-                        val nx = (x - centerX) / radiusX
-                        val ny = (y - centerY) / radiusY
-                        val distance = nx * nx + ny * ny
-                        if (distance >= 1f) continue
-                        val alpha = blushAmount * (1f - distance) * (1f - distance)
-                        val offset = y * width + x
-                        result[offset] = blendOverlay(result[offset], android.graphics.Color.rgb(224, 112, 132), alpha)
-                    }
-                }
-            }
+            applyCheekBlush(result, width, height, face, FaceContour.LEFT_CHEEK, bounds, blushAmount)
+            applyCheekBlush(result, width, height, face, FaceContour.RIGHT_CHEEK, bounds, blushAmount)
         }
         val underEyeAmount = effect.underEyeBrightening.coerceIn(0f, 1f) * 0.32f
         if (underEyeAmount > 0f) {
@@ -1863,18 +1892,8 @@ private fun applyFaceEffects(
             }
         }
         if (effect.cheekLift > 0f) {
-            listOf(FaceContour.LEFT_CHEEK, FaceContour.RIGHT_CHEEK).forEach { contour ->
-                val points = face.getContour(contour)?.points.orEmpty()
-                if (points.size >= 3) {
-                    val centerX = averagePointX(points)
-                    val centerY = averagePointY(points)
-                    warpFaceFeature(
-                        result, width, height, centerX, centerY,
-                        bounds.width() * 0.17f, bounds.height() * 0.12f,
-                        1f, 1f, bounds.height() * 0.025f * effect.cheekLift.coerceIn(0f, 1f)
-                    )
-                }
-            }
+            applyCheekLift(result, width, height, face, FaceContour.LEFT_CHEEK, bounds, effect.cheekLift)
+            applyCheekLift(result, width, height, face, FaceContour.RIGHT_CHEEK, bounds, effect.cheekLift)
         }
     }
 
