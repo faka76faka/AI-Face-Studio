@@ -365,6 +365,8 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
     // Convert path centers once. The row renderer visits every center for every
     // output row, so keep integer coordinates and clone-source offsets out of that loop.
     val centerCount = centers.size
+    val radiusSquared = r * r
+    val featherWidth = r * 0.28f
     val centerXs = IntArray(centerCount)
     val centerYs = IntArray(centerCount)
     val sampleXs = IntArray(centerCount)
@@ -400,9 +402,10 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float): Bi
                 val right = centerRights[centerIndex]
                 for (px in left..right) {
                     val dx = px - cx
-                    val distance = sqrt((dx * dx + dy * dy).toFloat())
-                    if (distance >= r) continue
-                    val feather = ((r - distance) / (r * 0.28f)).coerceIn(0f, 1f)
+                    val distanceSquared = dx * dx + dy * dy
+                    if (distanceSquared >= radiusSquared) continue
+                    val distance = sqrt(distanceSquared.toFloat())
+                    val feather = ((r - distance) / featherWidth).coerceIn(0f, 1f)
                     val blend = feather * feather * (3f - 2f * feather)
                     if (blend <= 0f) continue
 
@@ -487,6 +490,8 @@ internal fun restoreStroke(
     val regionSize = regionArea.toInt()
     val mask = FloatArray(regionSize)
     val radiusInt = kotlin.math.ceil(r.toDouble()).toInt()
+    val radiusSquared = r * r
+    val featherWidth = r * 0.28f
     for (center in centers) {
         val cx = center.x.toInt().coerceIn(0, w - 1)
         val cy = center.y.toInt().coerceIn(0, h - 1)
@@ -498,9 +503,10 @@ internal fun restoreStroke(
             val dy = py - center.y
             for (px in brushLeft..brushRight) {
                 val dx = px - center.x
-                val distance = sqrt(dx * dx + dy * dy)
-                if (distance >= r) continue
-                val feather = ((r - distance) / (r * 0.28f)).coerceIn(0f, 1f)
+                val distanceSquared = dx * dx + dy * dy
+                if (distanceSquared >= radiusSquared) continue
+                val distance = sqrt(distanceSquared)
+                val feather = ((r - distance) / featherWidth).coerceIn(0f, 1f)
                 val blend = feather * feather * (3f - 2f * feather) * amount
                 val index = (py - top) * regionWidth + (px - left)
                 mask[index] = 1f - (1f - mask[index]) * (1f - blend)
