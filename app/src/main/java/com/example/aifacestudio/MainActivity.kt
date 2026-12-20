@@ -2583,13 +2583,12 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float)
                 val blurMix = (1f - foreground) * strength
                 if (blurMix <= 0.001f) continue
                 val sx = sampleX[x]
-                val sampleY = sy
                 val x0 = sx.toInt()
-                val y0 = sampleY.toInt()
+                val y0 = sy.toInt()
                 val x1 = (x0 + 1).coerceAtMost(smallWidth - 1)
                 val y1 = (y0 + 1).coerceAtMost(smallHeight - 1)
                 val fx = sx - x0
-                val fy = sampleY - y0
+                val fy = sy - y0
                 val topLeft = tinyPixels[y0 * smallWidth + x0]
                 val topRight = tinyPixels[y0 * smallWidth + x1]
                 val bottomLeft = tinyPixels[y1 * smallWidth + x0]
