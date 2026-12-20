@@ -311,3 +311,9 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Precomputed protection-mask X coordinates once per affected column and Y coordinates once per affected row, removing repeated floating-point coordinate division and clamping from each protected pixel.
 - The displacement field, interpolation method, mask threshold, and output pixels are otherwise preserved; this is intended to reduce CPU overhead and allocation churn, not a measured FPS claim.
 - Benchmarking and visual equivalence checks on Xiaomi Pad 8 and Redmi Note 14 remain outstanding.
+
+## Facial warp sampling optimization (December 2026)
+
+- Removed per-pixel channel-extraction lambdas from bilinear sampling used by local facial feature warps.
+- RGB and alpha interpolation now uses direct scalar arithmetic, matching the existing bilinear interpolation order and clamping behavior.
+- This reduces short-lived allocation pressure in smile, nose, lip, and cheek deformation paths. No device FPS or visual-equivalence benchmark is claimed; both remain validation tasks.
