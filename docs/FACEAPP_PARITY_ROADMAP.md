@@ -335,3 +335,9 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Face-shape mask generation now stores face centers and radii in primitive arrays and uses an indexed loop for pixel inclusion checks.
 - Removed the per-pixel collection predicate and its captured lambda, plus the mapped list of temporary per-face arrays. Mask geometry and the selected-face behavior are unchanged.
 - This reduces temporary allocations during mask regeneration; no frame-rate claim is made. Device-level latency and visual checks remain outstanding.
+
+## Facial pixel-buffer copy reduction (December 2026)
+
+- Facial effects now allocate a separate immutable source pixel buffer only when skin smoothing or eye brightening needs to sample original neighboring pixels.
+- For overlays and geometry-only effects, the working result reuses the single pixel array instead of eagerly copying the full image buffer. Output behavior is unchanged because those stages do not read the original pixel array after mutation.
+- This reduces one full-resolution integer-array copy for common face-effect combinations. CI and real-device visual/performance validation are still required.
