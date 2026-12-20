@@ -235,13 +235,24 @@ internal fun liquifyStroke(
         ?: throw IllegalStateException("Unable to allocate liquify output bitmap")
     try {
         val outputRow = IntArray(regionWidth)
+        // Precompute mask coordinates once per row/column instead of repeating
+        // floating-point division and clamping for every pixel in the hot loop.
+        val maskX = if (protectionMask != null && maskWidth > 0 && maskHeight > 0) {
+            IntArray(regionWidth) { index ->
+                ((left + index).toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
+            }
+        } else null
+        val maskY = if (maskX != null) {
+            IntArray(regionHeight) { index ->
+                ((top + index).toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
+            }
+        } else null
         for (py in top..bottom) {
             source.getPixels(outputRow, 0, regionWidth, left, py, regionWidth, 1)
+            val localY = py - top
             for (px in left..right) {
-                if (protectionMask != null && maskWidth > 0 && maskHeight > 0) {
-                    val mx = (px.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
-                    val my = (py.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
-                    if (protectionMask[my * maskWidth + mx] < 0.30f) continue
+                if (protectionMask != null && maskX != null && maskY != null) {
+                    if (protectionMask[maskY[localY] * maskWidth + maskX[px - left]] < 0.30f) continue
                 }
                 val index = (py - top) * regionWidth + (px - left)
                 val total = sumWeight[index]
