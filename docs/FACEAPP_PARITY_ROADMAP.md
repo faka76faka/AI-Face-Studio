@@ -283,3 +283,10 @@ Performance and peak memory still need measurement on the target Android tablet;
 - If processor initialization fails while validating/copying the model or creating the ONNX session, session options are now closed before the exception is rethrown.
 - If full-resolution age-effect compositing fails after allocating its output bitmap, that bitmap is recycled before propagating the error.
 - This is a native-resource and failure-path hardening change. It does not change the age model, effect quality, or measured runtime; the latest commit still requires CI and device validation.
+
+## Brush output failure-path cleanup (December 2026)
+
+- Liquify stroke, erase/restore stroke, and hair-finish operations now recycle their newly allocated destination bitmap if pixel processing throws before the bitmap can be returned to the editor.
+- Successful results are returned unchanged; the input/source bitmap is never recycled by these failure handlers.
+- This prevents abandoned full-resolution destination bitmaps from remaining allocated after an exceptional processing path. It does not change effect appearance or replace on-device memory testing.
+- The Android module currently declares version 0.9.22 (versionCode 34). The most recent verified Android CI build before this brush cleanup passed; this new commit must pass CI independently before being called build-verified.
