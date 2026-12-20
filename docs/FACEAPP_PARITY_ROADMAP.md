@@ -297,3 +297,10 @@ Performance and peak memory still need measurement on the target Android tablet;
 - On gesture cancellation, preview rendering is cancelled and joined before its source bitmaps are recycled, avoiding a use-after-recycle race with the CPU renderer.
 - Full-resolution source photos are excluded from cleanup; only temporary scaled copies are released.
 - This addresses repeated-stroke memory retention on large photos. It does not claim a measured frame-rate improvement; device stress testing remains required.
+
+## Healing brush failure-path cleanup (December 2026)
+
+- The full-resolution healing/blemish brush now recycles its destination bitmap if row processing or pixel compositing throws before returning a result.
+- The source photo remains untouched and is never recycled by this cleanup.
+- Together with the existing liquify, restore/eraser, and hair-finish guards, all multi-row brush output paths now release their destination bitmap on processing failure.
+- This is a memory-safety improvement, not a claim of faster brush rendering; build and real-device validation remain required.
