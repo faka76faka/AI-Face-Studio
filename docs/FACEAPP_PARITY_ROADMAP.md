@@ -371,3 +371,10 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Replaced temporary two-element contour lists and their iterator/lambda chains in blush and cheek-lift processing with direct left/right cheek helper calls.
 - The helpers preserve the same contour selection, center calculation, ellipse dimensions, overlay color/strength, and cheek-warp parameters.
 - This removes small temporary collection allocations from face-effect setup. It does not claim measured FPS gains; CI and real-device visual/performance validation remain required.
+
+
+## Natural-look filter selection cleanup (December 2026)
+
+- Removed the monochrome and cool-tint presets from the visible filter carousel.
+- The underlying preset definitions remain available internally, but users are no longer offered the explicitly unwanted black-and-white or cold looks in the editor.
+- Other photo-oriented looks and the original option remain unchanged. This UI change still requires the matching Android CI build and visual device validation.
