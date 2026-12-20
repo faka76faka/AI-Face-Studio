@@ -2419,14 +2419,26 @@ private fun applyDetailEnhancement(source: Bitmap, amount: Float): Bitmap {
             val cR = android.graphics.Color.red(center)
             val cG = android.graphics.Color.green(center)
             val cB = android.graphics.Color.blue(center)
-            var sumR = 0; var sumG = 0; var sumB = 0
-            for (dy in -1..1) for (dx in -1..1) {
-                val row = when (dy) { -1 -> above; 0 -> current; else -> below }
-                val pixel = row[x + dx]
-                sumR += android.graphics.Color.red(pixel)
-                sumG += android.graphics.Color.green(pixel)
-                sumB += android.graphics.Color.blue(pixel)
-            }
+            val leftX = x - 1
+            val rightX = x + 1
+            val p00 = above[leftX]
+            val p01 = above[x]
+            val p02 = above[rightX]
+            val p10 = current[leftX]
+            val p11 = current[x]
+            val p12 = current[rightX]
+            val p20 = below[leftX]
+            val p21 = below[x]
+            val p22 = below[rightX]
+            val sumR = android.graphics.Color.red(p00) + android.graphics.Color.red(p01) + android.graphics.Color.red(p02) +
+                android.graphics.Color.red(p10) + android.graphics.Color.red(p11) + android.graphics.Color.red(p12) +
+                android.graphics.Color.red(p20) + android.graphics.Color.red(p21) + android.graphics.Color.red(p22)
+            val sumG = android.graphics.Color.green(p00) + android.graphics.Color.green(p01) + android.graphics.Color.green(p02) +
+                android.graphics.Color.green(p10) + android.graphics.Color.green(p11) + android.graphics.Color.green(p12) +
+                android.graphics.Color.green(p20) + android.graphics.Color.green(p21) + android.graphics.Color.green(p22)
+            val sumB = android.graphics.Color.blue(p00) + android.graphics.Color.blue(p01) + android.graphics.Color.blue(p02) +
+                android.graphics.Color.blue(p10) + android.graphics.Color.blue(p11) + android.graphics.Color.blue(p12) +
+                android.graphics.Color.blue(p20) + android.graphics.Color.blue(p21) + android.graphics.Color.blue(p22)
             val blurR = sumR / 9f
             val blurG = sumG / 9f
             val blurB = sumB / 9f
