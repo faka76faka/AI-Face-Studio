@@ -1602,7 +1602,8 @@ private fun warpFaceFeature(
     radiusY: Float,
     scaleX: Float,
     scaleY: Float,
-    offsetY: Float = 0f
+    offsetY: Float = 0f,
+    checkCancelled: () -> Unit = {}
 ) {
     val rx = radiusX.coerceAtLeast(4f)
     val ry = radiusY.coerceAtLeast(4f)
@@ -1620,9 +1621,12 @@ private fun warpFaceFeature(
     val patchHeight = patchBottom - patchTop + 1
     val patch = IntArray(patchWidth * patchHeight)
     for (row in 0 until patchHeight) {
+        if (row % 8 == 0) checkCancelled()
         System.arraycopy(pixels, (patchTop + row) * width + patchLeft, patch, row * patchWidth, patchWidth)
     }
-    for (y in y0..y1) for (x in x0..x1) {
+    for (y in y0..y1) {
+        if ((y - y0) % 8 == 0) checkCancelled()
+        for (x in x0..x1) {
         val nx = (x - centerX) / rx
         val ny = (y - centerY) / ry
         val distance = nx * nx + ny * ny
@@ -1631,6 +1635,7 @@ private fun warpFaceFeature(
         val sourceX = centerX + (x - centerX) * (1f + (scaleX - 1f) * weight)
         val sourceY = centerY + (y - centerY) * (1f + (scaleY - 1f) * weight) + offsetY * weight
         pixels[y * width + x] = sampleBilinearPixel(patch, patchWidth, patchHeight, sourceX - patchLeft, sourceY - patchTop)
+        }
     }
 }
 
@@ -1715,14 +1720,16 @@ private fun applyCheekLift(
     face: Face,
     contour: Int,
     bounds: android.graphics.Rect,
-    amount: Float
+    amount: Float,
+    checkCancelled: () -> Unit = {}
 ) {
     val points = face.getContour(contour)?.points ?: return
     if (points.size < 3) return
     warpFaceFeature(
         pixels, width, height, averagePointX(points), averagePointY(points),
         bounds.width() * 0.17f, bounds.height() * 0.12f,
-        1f, 1f, bounds.height() * 0.025f * amount.coerceIn(0f, 1f)
+        1f, 1f, bounds.height() * 0.025f * amount.coerceIn(0f, 1f),
+        checkCancelled = checkCancelled
     )
 }
 
@@ -1899,7 +1906,8 @@ private fun applyFaceEffects(
                 warpFaceFeature(
                     result, width, height, centerX, centerY,
                     bounds.width() * 0.15f, bounds.height() * 0.18f,
-                    1f + effect.noseSlimming.coerceIn(0f, 1f) * 0.16f, 1.01f
+                    1f + effect.noseSlimming.coerceIn(0f, 1f) * 0.16f, 1.01f,
+                    checkCancelled = checkCancelled
                 )
             }
         }
@@ -1915,13 +1923,14 @@ private fun applyFaceEffects(
                     result, width, height, centerX, centerY,
                     (rightX - leftX) * 0.78f, bounds.height() * 0.095f,
                     1f - effect.lipPlump.coerceIn(0f, 1f) * 0.06f,
-                    1f - effect.lipPlump.coerceIn(0f, 1f) * 0.18f
+                    1f - effect.lipPlump.coerceIn(0f, 1f) * 0.18f,
+                    checkCancelled = checkCancelled
                 )
             }
         }
         if (effect.cheekLift > 0f) {
-            applyCheekLift(result, width, height, face, FaceContour.LEFT_CHEEK, bounds, effect.cheekLift)
-            applyCheekLift(result, width, height, face, FaceContour.RIGHT_CHEEK, bounds, effect.cheekLift)
+            applyCheekLift(result, width, height, face, FaceContour.LEFT_CHEEK, bounds, effect.cheekLift, checkCancelled)
+            applyCheekLift(result, width, height, face, FaceContour.RIGHT_CHEEK, bounds, effect.cheekLift, checkCancelled)
         }
     }
 
