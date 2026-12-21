@@ -359,7 +359,7 @@ private fun FaceStudioApp() {
     var hairShine by remember { mutableFloatStateOf(0f) }
     val hairProtectionMask = remember(hairMask) {
         hairMask?.categories?.let { categories ->
-            FloatArray(categories.size) { index -> if (categories[index].toInt() == 0) 0f else 1f }
+            FloatArray(categories.size) { index -> if ((categories[index].toInt() and 0xFF) == 1) 1f else 0f }
         }
     }
     val faceShapeMask = remember(original, detectedFaces, selectedFaceIndex) { createFaceShapeMask(original, detectedFaces, selectedFaceIndex) }
