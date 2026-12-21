@@ -745,6 +745,16 @@ private fun FaceStudioApp() {
                                     onDrag = { change, _ ->
                                         change.consume()
                                         path.add(change.position)
+                                        // Keep very long brush gestures bounded in memory. Preserve the
+                                        // first and latest samples while thinning intermediate pointer events.
+                                        if (path.size > 8192) {
+                                            val stride = kotlin.math.ceil(path.size / 4096f).toInt()
+                                            val compacted = ArrayList<Offset>(4097)
+                                            for (index in path.indices step stride) compacted.add(path[index])
+                                            if (compacted.lastOrNull() != path.last()) compacted.add(path.last())
+                                            path.clear()
+                                            path.addAll(compacted)
+                                        }
                                         val photo = original
                                         val base = previewBase
                                         if (photo != null && base != null) {
