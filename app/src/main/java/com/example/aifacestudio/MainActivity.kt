@@ -139,6 +139,7 @@ class MainActivity : ComponentActivity() {
 private data class PortraitMask(val confidence: FloatArray, val width: Int, val height: Int)
 private data class HairMask(val categories: ByteArray, val width: Int, val height: Int)
 private enum class RetouchMode { HEAL, ERASE }
+private enum class SkinTool { HEAL, SMOOTH }
 private data class BrushPreviewWork(
     val sequence: Long,
     val bitmap: Bitmap,
@@ -146,6 +147,7 @@ private data class BrushPreviewWork(
     val radius: Float,
     val tab: EditorTab,
     val hairTool: HairTool,
+    val skinTool: SkinTool,
     val strength: Float,
     val hairProtection: FloatArray?,
     val hairMask: HairMask?,
@@ -417,6 +419,7 @@ private fun FaceStudioApp() {
     var appliedRedo by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
     var brushSize by remember { mutableFloatStateOf(28f) }
     var brushStrength by remember { mutableFloatStateOf(0.55f) }
+    var selectedSkinTool by remember { mutableStateOf(SkinTool.HEAL) }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
     LaunchedEffect(context) {
         try {
@@ -747,7 +750,7 @@ private fun FaceStudioApp() {
                     Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp, bottom = 10.dp)
                         .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
                         .onSizeChanged { previewSize = it }
-                        .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, hairMask, hairProtectionMask, portraitMask, faceShapeMask, brushBusy, ageBusy, retouchMode) {
+                        .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, selectedSkinTool, hairMask, hairProtectionMask, portraitMask, faceShapeMask, brushBusy, ageBusy, retouchMode) {
                             if (!brushBusy && !ageBusy && (tab == EditorTab.RETOUCH || (tab == EditorTab.SKIN && faceShapeMask != null) || (tab == EditorTab.SHAPE && portraitMask != null && faceShapeMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS || selectedHairTool == HairTool.POLISH)))) {
                                 val path = mutableListOf<Offset>()
                                 var strokeBase: Bitmap? = null
@@ -811,6 +814,7 @@ private fun FaceStudioApp() {
                                                 val radius = (brushSize / displayScale * previewFactor).coerceIn(3f, base.width * 0.22f)
                                                 val activeTab = tab
                                                 val activeHairTool = selectedHairTool
+                                                val activeSkinTool = selectedSkinTool
                                                 val activeStrength = brushStrength
                                                 val activeHairMask = hairMask
                                                 val activeHairProtection = hairProtectionMask
@@ -826,7 +830,7 @@ private fun FaceStudioApp() {
                                                         radius.coerceAtMost(24f / displayScale * previewFactor)
                                                     else if (activeTab == EditorTab.HAIR && activeHairTool == HairTool.POLISH) radius
                                                     else radius * 2.4f,
-                                                    activeTab, activeHairTool, activeStrength,
+                                                    activeTab, activeHairTool, activeSkinTool, activeStrength,
                                                     activeHairProtection, activeHairMask, activeFaceMask,
                                                     activeRetouchMode, activeOriginal
                                                 )
@@ -844,6 +848,8 @@ private fun FaceStudioApp() {
                                                                             restoreStroke(work.bitmap, work.originalBitmap ?: work.bitmap, work.points, work.radius, work.strength, checkCancelled = { renderContext.ensureActive() })
                                                                         work.tab == EditorTab.RETOUCH ->
                                                                             healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() }, strength = work.strength)
+                                                                        work.tab == EditorTab.SKIN && work.skinTool == SkinTool.SMOOTH && work.faceMask != null ->
+                                                                            smoothSkinStroke(work.bitmap, work.faceMask, 256, 256, work.points, work.radius, work.strength, checkCancelled = { renderContext.ensureActive() })
                                                                         work.tab == EditorTab.SKIN ->
                                                                             healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() }, faceProtectionMask = work.faceMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = work.strength)
                                                                         work.tab == EditorTab.HAIR && work.hairTool == HairTool.FLYAWAYS ->
@@ -909,6 +915,8 @@ private fun FaceStudioApp() {
                                                                 restoreStroke(base, photo, points, radius.coerceAtMost(24f / displayScale), activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.RETOUCH ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, strength = activeBrushStrength)
+                                                            activeTab == EditorTab.SKIN && selectedSkinTool == SkinTool.SMOOTH && activeFaceShapeMask != null ->
+                                                                smoothSkinStroke(base, activeFaceShapeMask, 256, 256, points, radius, activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.SKIN ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, faceProtectionMask = activeFaceShapeMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = activeBrushStrength)
                                                             activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS ->
@@ -1225,10 +1233,14 @@ private fun FaceStudioApp() {
                             }
                             Text(if (selectedFaceIndex == -1) "Настройка применяется ко всем найденным лицам." else "Настройка применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Divider(color = Color(0xFFE8EAF1))
-                            Text("Локальное удаление дефектов", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text("Проводи пальцем по небольшим прыщикам и пятнам. Источник текстуры и область обработки ограничены зоной распознанного лица, чтобы не задеть фон.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                            AdjustmentSlider("Размер кисти ретуши", brushSize, 8f..64f) { brushSize = it }
-                            AdjustmentSlider("Сила удаления дефектов", brushStrength, 0.15f..1f) { brushStrength = it }
+                            Text("Локальная кисть", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(selected = selectedSkinTool == SkinTool.HEAL, onClick = { selectedSkinTool = SkinTool.HEAL }, label = { Text("Удалить дефекты") })
+                                FilterChip(selected = selectedSkinTool == SkinTool.SMOOTH, onClick = { selectedSkinTool = SkinTool.SMOOTH }, label = { Text("Сгладить текстуру") })
+                            }
+                            Text(if (selectedSkinTool == SkinTool.SMOOTH) "Мягко сглаживай мелкую текстуру кожи движением пальца. Кисть работает только внутри маски лица и старается сохранять контуры." else "Проводи пальцем по небольшим прыщикам и пятнам. Источник текстуры и область обработки ограничены зоной распознанного лица, чтобы не задеть фон.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            AdjustmentSlider("Размер кисти", brushSize, 8f..64f) { brushSize = it }
+                            AdjustmentSlider(if (selectedSkinTool == SkinTool.SMOOTH) "Сила сглаживания" else "Сила удаления дефектов", brushStrength, 0.15f..1f) { brushStrength = it }
                         }
                     }
                     EditorTab.MAKEUP -> {
