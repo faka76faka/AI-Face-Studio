@@ -11,6 +11,15 @@ private const val MAX_LIQUIFY_CENTERS = 2048
 private const val MAX_LIQUIFY_REGION_PIXELS = 2_500_000L
 private const val MAX_BRUSH_CENTERS = 4096
 private const val MAX_BRUSH_REGION_PIXELS = 2_500_000L
+/** Keep finite pointer coordinates inside the bitmap before converting them to Int. */
+private fun clampBrushPoints(points: List<Offset>, width: Int, height: Int): List<Offset> =
+    points.map { point ->
+        Offset(
+            point.x.coerceIn(0f, (width - 1).coerceAtLeast(0).toFloat()),
+            point.y.coerceIn(0f, (height - 1).coerceAtLeast(0).toFloat())
+        )
+    }
+
 
 /** Feathered local clone/heal brush for small skin imperfections. */
 internal fun healAt(source: Bitmap, x: Float, y: Float, radius: Float): Bitmap {
@@ -224,15 +233,16 @@ internal fun liquifyStroke(
         return source
     }
     if (points.any { !it.x.isFinite() || !it.y.isFinite() }) return source
+    val safePoints = clampBrushPoints(points, w, h)
     val r = radius.coerceIn(8f, 240f)
     val amount = strength.coerceIn(0.05f, 1f)
     val spacing = (r * 0.22f).coerceAtLeast(2f)
     val centers = ArrayList<Pair<Offset, Offset>>()
 
-    for (i in 1 until points.size) {
+    for (i in 1 until safePoints.size) {
         if (i % 64 == 0) checkCancelled()
-        val from = points[i - 1]
-        val to = points[i]
+        val from = safePoints[i - 1]
+        val to = safePoints[i]
         // Promote before subtraction: finite Float endpoints can still overflow
         // when they have opposite signs. Double keeps the distance calculation valid.
         val dx = to.x.toDouble() - from.x.toDouble()
@@ -411,13 +421,14 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
     if (points.any { !it.x.isFinite() || !it.y.isFinite() }) return source
     val w = source.width
     val h = source.height
+    val safePoints = clampBrushPoints(points, w, h)
     val r = radius.coerceIn(3f, 90f)
     val spacing = (r * 0.30f).coerceAtLeast(2f)
     val centers = ArrayList<Offset>()
-    for (i in points.indices) {
+    for (i in safePoints.indices) {
         if (i % 64 == 0) checkCancelled()
-        val p = points[i]
-        val previous = points.getOrNull(i - 1)
+        val p = safePoints[i]
+        val previous = safePoints.getOrNull(i - 1)
         if (previous == null) {
             centers.add(p)
         } else {
@@ -573,14 +584,15 @@ internal fun restoreStroke(
     if (points.any { !it.x.isFinite() || !it.y.isFinite() }) return source
     val w = source.width
     val h = source.height
+    val safePoints = clampBrushPoints(points, w, h)
     val r = radius.coerceIn(3f, 120f)
     val amount = strength.coerceIn(0f, 1f)
     val spacing = (r * 0.25f).coerceAtLeast(2f)
     val centers = ArrayList<Offset>()
-    for (i in points.indices) {
+    for (i in safePoints.indices) {
         if (i % 64 == 0) checkCancelled()
-        val point = points[i]
-        val previous = points.getOrNull(i - 1)
+        val point = safePoints[i]
+        val previous = safePoints.getOrNull(i - 1)
         if (previous == null) {
             centers.add(point)
             if (centers.size > MAX_BRUSH_CENTERS) {
