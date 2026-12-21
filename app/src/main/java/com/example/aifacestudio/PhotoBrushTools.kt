@@ -814,20 +814,25 @@ internal fun polishHairStroke(
 
     val sourcePatch = IntArray(regionSize)
     source.getPixels(sourcePatch, 0, rw, left, top, rw, rh)
-    // Precompute the segmentation lookup for this local region. The 3x3
-    // edge-aware filter checks up to nine neighbours per pixel, so doing
-    // integer division and coordinate mapping inside that hot loop is wasteful.
+    // Materialize the segmentation once for this bounded brush region.
+    // The 3x3 filter can then test center and neighbour pixels with a single
+    // byte lookup instead of repeatedly mapping image coordinates to the model grid.
+    val hairPixels = ByteArray(regionSize)
     val maskX = IntArray(rw) { index ->
         ((left + index).toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1)
     }
     val maskY = IntArray(rh) { index ->
         ((top + index).toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1)
     }
-    fun isHairLocal(x: Int, y: Int): Boolean {
-        if (x < left || x > right || y < top || y > bottom) return false
-        val mx = maskX[x - left]
-        val my = maskY[y - top]
-        return (categories[my * maskWidth + mx].toInt() and 0xFF) == 1
+    for (localY in 0 until rh) {
+        checkCancelled()
+        val maskRow = maskY[localY] * maskWidth
+        val rowOffset = localY * rw
+        for (localX in 0 until rw) {
+            if ((categories[maskRow + maskX[localX]].toInt() and 0xFF) == 1) {
+                hairPixels[rowOffset + localX] = 1
+            }
+        }
     }
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate hair polish output bitmap")
@@ -839,7 +844,7 @@ internal fun polishHairStroke(
                 val index = (y - top) * rw + x - left
                 val brushAlpha = brush[index]
                 val center = sourcePatch[index]
-                if (brushAlpha <= 0f || !isHairLocal(x, y)) {
+                if (brushAlpha <= 0f || hairPixels[index].toInt() == 0) {
                     row[x - left] = center
                     continue
                 }
@@ -849,10 +854,12 @@ internal fun polishHairStroke(
                 var sumR = 0f; var sumG = 0f; var sumB = 0f; var total = 0f
                 var neighbours = 0
                 for (oy in -1..1) for (ox in -1..1) {
-                    val nx = x + ox
-                    val ny = y + oy
-                    if (nx < 0 || nx >= w || ny < 0 || ny >= h || nx < left || nx > right || ny < top || ny > bottom || !isHairLocal(nx, ny)) continue
-                    val sample = sourcePatch[(ny - top) * rw + nx - left]
+                    val localX = x - left + ox
+                    val localY = y - top + oy
+                    if (localX < 0 || localX >= rw || localY < 0 || localY >= rh) continue
+                    val neighbourIndex = localY * rw + localX
+                    if (hairPixels[neighbourIndex].toInt() == 0) continue
+                    val sample = sourcePatch[neighbourIndex]
                     val nr = Color.red(sample).toFloat()
                     val ng = Color.green(sample).toFloat()
                     val nb = Color.blue(sample).toFloat()
