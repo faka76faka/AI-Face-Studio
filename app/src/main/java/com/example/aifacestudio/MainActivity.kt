@@ -167,7 +167,7 @@ private val hairColors = listOf(
     "Фиолетовый" to android.graphics.Color.rgb(120, 70, 165)
 )
 
-private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val glassesStyle: Int = -1)
+private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val faceSlimming: Float = 0f, val jawSlimming: Float = 0f, val glassesStyle: Int = -1)
 
 private data class EditorSnapshot(
     val preset: Preset,
@@ -1337,6 +1337,12 @@ private fun FaceStudioApp() {
                         Text("КОРРЕКЦИЯ ФОРМЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
                         if (detectedFaces.isNotEmpty()) {
+                            AdjustmentSlider("Сузить лицо", activeSettings.faceSlimming, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(faceSlimming = value.coerceIn(0f, 1f)) }
+                            }
+                            AdjustmentSlider("Сузить линию челюсти", activeSettings.jawSlimming, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(jawSlimming = value.coerceIn(0f, 1f)) }
+                            }
                             AdjustmentSlider("Сузить нос", activeSettings.noseSlimming, 0f..1f) { value ->
                                 updateFaceSetting { settings -> settings.copy(noseSlimming = value.coerceIn(0f, 1f)) }
                             }
@@ -1806,7 +1812,7 @@ private fun applyFaceEffects(
     settings: List<FaceEffectSettings>,
     checkCancelled: () -> Unit = {}
 ): Bitmap {
-    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.glassesStyle >= 0 }) return source
+    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.faceSlimming > 0f || it.jawSlimming > 0f || it.glassesStyle >= 0 }) return source
     val width = source.width
     val height = source.height
     val needsImmutableSourcePixels = settings.any { it.smoothing > 0f || it.eyeBrightening > 0f }
@@ -1960,6 +1966,29 @@ private fun applyFaceEffects(
                     result[offset] = blendOverlay(result[offset], android.graphics.Color.rgb(176, 48, 82), lipstickAmount)
                     }
                 }
+            }
+        }
+        if (effect.faceSlimming > 0f) {
+            val faceOval = face.getContour(FaceContour.FACE)?.points.orEmpty()
+            if (faceOval.size >= 8) {
+                warpFaceFeature(
+                    result, width, height, averagePointX(faceOval), averagePointY(faceOval),
+                    bounds.width() * 0.47f, bounds.height() * 0.47f,
+                    1f + effect.faceSlimming.coerceIn(0f, 1f) * 0.14f, 1f,
+                    checkCancelled = checkCancelled
+                )
+            }
+        }
+        if (effect.jawSlimming > 0f) {
+            val lowerFacePoints = face.getContour(FaceContour.FACE)?.points.orEmpty()
+                .filter { it.y >= bounds.top + bounds.height() * 0.56f }
+            if (lowerFacePoints.size >= 4) {
+                warpFaceFeature(
+                    result, width, height, averagePointX(lowerFacePoints), averagePointY(lowerFacePoints),
+                    bounds.width() * 0.36f, bounds.height() * 0.22f,
+                    1f + effect.jawSlimming.coerceIn(0f, 1f) * 0.12f, 1f,
+                    checkCancelled = checkCancelled
+                )
             }
         }
         if (effect.noseSlimming > 0f) {
@@ -2292,7 +2321,8 @@ private fun renderPreviewBitmap(
         it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f ||
             it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f ||
             it.lipPlump > 0f || it.cheekLift > 0f ||
-            it.underEyeBrightening > 0f || it.glassesStyle >= 0
+            it.underEyeBrightening > 0f || it.faceSlimming > 0f ||
+            it.jawSlimming > 0f || it.glassesStyle >= 0
     }
     val maxPreviewDimension = 1280
     val scale = if (hasActiveFaceEffects) 1f else
