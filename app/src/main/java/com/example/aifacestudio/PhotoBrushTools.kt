@@ -105,6 +105,18 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
     try {
         val rowWidth = right - left + 1
         val outputRow = IntArray(rowWidth)
+        // Precompute protection-mask coordinates once per axis instead of
+        // dividing and clamping for every pixel in the brush's hot loop.
+        val maskX = if (protectionMask != null && maskWidth > 0 && maskHeight > 0) {
+            IntArray(rowWidth) { index ->
+                ((left + index).toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
+            }
+        } else null
+        val maskY = if (maskX != null) {
+            IntArray(bottom - top + 1) { index ->
+                ((top + index).toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
+            }
+        } else null
         for (py in top..bottom) {
             if ((py - top) % 8 == 0) checkCancelled()
             source.getPixels(outputRow, 0, rowWidth, left, py, rowWidth, 1)
@@ -113,10 +125,8 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
             val dy = py - cy
             val dist = sqrt(dx * dx + dy * dy)
             if (dist >= r) continue
-            if (protectionMask != null && maskWidth > 0 && maskHeight > 0) {
-                val mx = (px.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
-                val my = (py.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
-                if (protectionMask[my * maskWidth + mx] < 0.30f) continue
+            if (protectionMask != null && maskX != null && maskY != null) {
+                if (protectionMask[maskY[py - top] * maskWidth + maskX[px - left]] < 0.30f) continue
             }
             val weight = 1f - dist / r
             val influence = weight * weight * amount
