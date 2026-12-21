@@ -1841,8 +1841,8 @@ private fun applyFaceEffects(
     val needsImmutableSourcePixels = settings.any { it.smoothing > 0f || it.wrinkleReduction > 0f || it.eyeBrightening > 0f }
     val pixels = IntArray(width * height)
     source.getPixels(pixels, 0, width, 0, 0, width, height)
-    // Only smoothing/eye brightening read neighboring pixels from an immutable
-    // source buffer. Other effects can safely modify the sole pixel array.
+    // Smoothing, wrinkle reduction and eye brightening read neighboring pixels
+    // from an immutable source buffer. Other effects can safely modify the result array.
     val result = if (needsImmutableSourcePixels) pixels.copyOf() else pixels
 
     faces.forEachIndexed { index, face ->
@@ -1914,7 +1914,9 @@ private fun applyFaceEffects(
                 if (smoothAmount > 0f && !nearEye) {
                     var sumR = 0f; var sumG = 0f; var sumB = 0f; var totalWeight = 0f
                     for (dy in -1..1) for (dx in -1..1) {
-                        val neighbor = pixels[(y + dy) * width + x + dx]
+                        val neighborX = (x + dx).coerceIn(0, width - 1)
+                        val neighborY = (y + dy).coerceIn(0, height - 1)
+                        val neighbor = pixels[neighborY * width + neighborX]
                         val nr = android.graphics.Color.red(neighbor).toFloat()
                         val ng = android.graphics.Color.green(neighbor).toFloat()
                         val nb = android.graphics.Color.blue(neighbor).toFloat()
@@ -1943,7 +1945,9 @@ private fun applyFaceEffects(
                 if (wrinkleAmount > 0f && !nearEye) {
                     var creaseR = 0f; var creaseG = 0f; var creaseB = 0f; var creaseWeight = 0f
                     for (dy in -2..2) for (dx in -2..2) {
-                        val neighbor = pixels[(y + dy) * width + (x + dx)]
+                        val neighborX = (x + dx).coerceIn(0, width - 1)
+                        val neighborY = (y + dy).coerceIn(0, height - 1)
+                        val neighbor = pixels[neighborY * width + neighborX]
                         val nr = android.graphics.Color.red(neighbor).toFloat()
                         val ng = android.graphics.Color.green(neighbor).toFloat()
                         val nb = android.graphics.Color.blue(neighbor).toFloat()
@@ -1971,7 +1975,7 @@ private fun applyFaceEffects(
         }
     }
 
-    // The immutable source pixel buffer is no longer needed after smoothing/eye processing.
+    // The immutable source pixel buffer is no longer needed after skin and eye processing.
 
     faces.forEachIndexed { index, face ->
         checkCancelled()
