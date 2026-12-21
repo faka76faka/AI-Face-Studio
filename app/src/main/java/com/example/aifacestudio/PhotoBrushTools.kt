@@ -440,13 +440,15 @@ internal fun liquifyStroke(
     }
 }
 
-internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, checkCancelled: () -> Unit = {}, hairCategories: ByteArray? = null, hairMaskWidth: Int = 0, hairMaskHeight: Int = 0): Bitmap {
+internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, checkCancelled: () -> Unit = {}, hairCategories: ByteArray? = null, hairMaskWidth: Int = 0, hairMaskHeight: Int = 0, faceProtectionMask: FloatArray? = null, faceMaskWidth: Int = 0, faceMaskHeight: Int = 0): Bitmap {
     if (points.isEmpty() || !radius.isFinite()) return source
     if (points.any { !it.x.isFinite() || !it.y.isFinite() }) return source
     val w = source.width
     val h = source.height
     if (hairCategories != null && (hairMaskWidth <= 0 || hairMaskHeight <= 0 ||
         hairCategories.size.toLong() < hairMaskWidth.toLong() * hairMaskHeight.toLong())) return source
+    if (faceProtectionMask != null && (faceMaskWidth <= 0 || faceMaskHeight <= 0 ||
+        faceProtectionMask.size.toLong() < faceMaskWidth.toLong() * faceMaskHeight.toLong())) return source
     val safePoints = clampBrushPoints(points, w, h)
     val r = radius.coerceIn(3f, 90f)
     val spacing = (r * 0.30f).coerceAtLeast(2f)
@@ -519,6 +521,12 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
     val sampleMaskX = if (hairCategories != null) IntArray(sampleWidth) { index ->
         ((sampleLeft + index).toLong() * hairMaskWidth / w).toInt().coerceIn(0, hairMaskWidth - 1)
     } else null
+    val faceOutputMaskX = if (faceProtectionMask != null) IntArray(outputWidth) { index ->
+        ((outputLeft + index).toLong() * faceMaskWidth / w).toInt().coerceIn(0, faceMaskWidth - 1)
+    } else null
+    val faceSampleMaskX = if (faceProtectionMask != null) IntArray(sampleWidth) { index ->
+        ((sampleLeft + index).toLong() * faceMaskWidth / w).toInt().coerceIn(0, faceMaskWidth - 1)
+    } else null
     // Convert path centers once. The row renderer visits every center for every
     // output row, so keep integer coordinates and clone-source offsets out of that loop.
     val centerCount = centers.size
@@ -549,6 +557,10 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
                 (py.toLong() * hairMaskHeight / h).toInt().coerceIn(0, hairMaskHeight - 1)
             } else 0
             val hairMaskRow = hairMaskY * hairMaskWidth
+            val faceMaskY = if (faceProtectionMask != null) {
+                (py.toLong() * faceMaskHeight / h).toInt().coerceIn(0, faceMaskHeight - 1)
+            } else 0
+            val faceMaskRow = faceMaskY * faceMaskWidth
             source.getPixels(sourceRow, 0, sampleWidth, sampleLeft, py, sampleWidth, 1)
             source.getPixels(originalRow, 0, outputWidth, outputLeft, py, outputWidth, 1)
             redAccum.fill(0f)
@@ -577,6 +589,12 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
                     if (blend <= 0f) continue
 
                     val sampleX = (sx + dx).coerceIn(0, w - 1)
+                    if (faceProtectionMask != null && faceOutputMaskX != null && faceSampleMaskX != null) {
+                        val destinationMaskIndex = faceMaskRow + faceOutputMaskX[px - outputLeft]
+                        val sampleMaskY = (py.toLong() * faceMaskHeight / h).toInt().coerceIn(0, faceMaskHeight - 1)
+                        val sampleMaskIndex = sampleMaskY * faceMaskWidth + faceSampleMaskX[sampleX - sampleLeft]
+                        if (faceProtectionMask[destinationMaskIndex] < 0.5f || faceProtectionMask[sampleMaskIndex] < 0.5f) continue
+                    }
                     // Flyaway strands can sit just outside the model's hair silhouette.
                     // Allow a one-cell destination halo so the brush can cover those
                     // wisps, but only clone texture from pixels classified as hair.
