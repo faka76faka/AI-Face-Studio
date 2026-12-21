@@ -196,6 +196,14 @@ internal fun liquifyStroke(
     if (points.size < 2) return source
     val w = source.width
     val h = source.height
+    // A malformed or stale mask must never turn a protected edit into an
+    // unmasked deformation, nor may it index beyond the supplied pixel grid.
+    if (protectionMask != null &&
+        (maskWidth <= 0 || maskHeight <= 0 ||
+            protectionMask.size.toLong() < maskWidth.toLong() * maskHeight.toLong())) {
+        return source
+    }
+    if (points.any { !it.x.isFinite() || !it.y.isFinite() }) return source
     val r = radius.coerceIn(8f, 240f)
     val amount = strength.coerceIn(0.05f, 1f)
     val spacing = (r * 0.22f).coerceAtLeast(2f)
