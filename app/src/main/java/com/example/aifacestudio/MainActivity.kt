@@ -1593,6 +1593,7 @@ private fun createFaceShapeMask(bitmap: Bitmap?, faces: List<Face>, selectedFace
     val mask = FloatArray(maskSize * maskSize)
     val scaleX = bitmap.width.toFloat() / maskSize
     val scaleY = bitmap.height.toFloat() / maskSize
+    val subpixelOffsets = floatArrayOf(0.25f, 0.75f)
 
     for (faceIndex in firstFace until lastFace) {
         val face = faces[faceIndex]
@@ -1622,25 +1623,30 @@ private fun createFaceShapeMask(bitmap: Bitmap?, faces: List<Face>, selectedFace
         val maxY = ((bounds.bottom + bounds.height() * 0.08f) / scaleY).toInt().coerceIn(0, maskSize - 1)
 
         for (y in minY..maxY) {
-            val sourceY = (y + 0.5f) * scaleY
             for (x in minX..maxX) {
-                val sourceX = (x + 0.5f) * scaleX
-                val inside = if (hasOval) {
-                    pointInsidePolygon(sourceX, sourceY, oval)
-                } else {
-                    val nx = (sourceX - centerX) / radiusX
-                    val ny = (sourceY - centerY) / radiusY
-                    nx * nx + ny * ny <= 1f
-                }
-                if (!inside) continue
+                var coverage = 0
+                for (oy in subpixelOffsets) for (ox in subpixelOffsets) {
+                    val sourceX = (x + ox) * scaleX
+                    val sourceY = (y + oy) * scaleY
+                    val inside = if (hasOval) {
+                        pointInsidePolygon(sourceX, sourceY, oval)
+                    } else {
+                        val nx = (sourceX - centerX) / radiusX
+                        val ny = (sourceY - centerY) / radiusY
+                        nx * nx + ny * ny <= 1f
+                    }
+                    if (!inside) continue
 
-                // Keep the eyes, lips and central nose details untouched by skin brushes.
-                val insideEye = eyePolygons.any { pointInsidePolygon(sourceX, sourceY, it) }
-                val insideLips = lipPolygon.isNotEmpty() && pointInsidePolygon(sourceX, sourceY, lipPolygon)
-                val nx = (sourceX - noseX) / noseRadiusX.coerceAtLeast(1f)
-                val ny = (sourceY - noseY) / noseRadiusY.coerceAtLeast(1f)
-                val insideNose = nx * nx + ny * ny <= 1f
-                if (!insideEye && !insideLips && !insideNose) mask[y * maskSize + x] = 1f
+                    // Keep the eyes, lips and central nose details untouched by skin brushes.
+                    val insideEye = eyePolygons.any { pointInsidePolygon(sourceX, sourceY, it) }
+                    val insideLips = lipPolygon.isNotEmpty() && pointInsidePolygon(sourceX, sourceY, lipPolygon)
+                    val nx = (sourceX - noseX) / noseRadiusX.coerceAtLeast(1f)
+                    val ny = (sourceY - noseY) / noseRadiusY.coerceAtLeast(1f)
+                    val insideNose = nx * nx + ny * ny <= 1f
+                    if (!insideEye && !insideLips && !insideNose) coverage++
+                }
+                val index = y * maskSize + x
+                mask[index] = maxOf(mask[index], coverage / 4f)
             }
         }
     }
