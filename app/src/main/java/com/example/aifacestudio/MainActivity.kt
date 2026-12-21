@@ -306,26 +306,61 @@ private fun mapPreviewPoint(point: Offset, size: IntSize, bitmap: Bitmap): Offse
     return if (x in 0f..(bitmap.width - 1).toFloat() && y in 0f..(bitmap.height - 1).toFloat()) Offset(x, y) else null
 }
 
+// Primary categories follow the FaceApp-style editing flow. Technical tools stay at the end.
 private enum class EditorTab(val title: String, val icon: String) {
-    LOOKS("Впечатление", "✨"), FILTERS("Фильтры", "🎨"), HAIR("Укладка", "💇"),
-    HAIR_COLOR("Цвет волос", "🎨"), RETOUCH("Ретушь", "🩹"), LIGHT("Свет", "☀️"), COLOR("Цвет", "🌈"),
-    SKIN("Кожа", "🫧"), MAKEUP("Макияж", "💄"), SMILES("Улыбка", "😊"), FACE("Лицо", "🙂"), AI("Фон и AI", "✦"),
-    SHAPE("Размеры", "〰️"), GLASSES("Очки", "👓"), AGE("Возраст", "⌛")
+    LOOKS("Впечатление", "✧"),
+    HAIR("Волосы", "⌁"),
+    SHAPE("Размеры", "◉"),
+    MAKEUP("Макияж", "✿"),
+    SKIN("Кожа", "◌"),
+    SMILES("Улыбка", "☺"),
+    HAIR_COLOR("Цвет волос", "◒"),
+    AGE("Возраст", "◷"),
+    GLASSES("Очки", "◇"),
+    RETOUCH("Ретушь", "✎"),
+    LIGHT("Свет", "☼"),
+    COLOR("Цвет", "◐"),
+    FILTERS("Фильтры", "▧"),
+    AI("Фон", "▤"),
+    FACE("Лицо", "◎")
 }
 
 @Composable
 private fun EditorToolTile(item: EditorTab, selected: Boolean, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.width(76.dp).height(76.dp).clickable(onClick = onClick),
-        shape = RoundedCornerShape(17.dp),
-        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, Color(0xFF6B63D9)) else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5E8F0)),
-        colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFFECEBFF) else Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 3.dp else 1.dp)
+        modifier = Modifier.width(72.dp).height(78.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        border = if (selected) androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFF756BE8)) else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8EAF1)),
+        colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFFF0EFFF) else Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 2.dp else 0.dp)
     ) {
-        Column(Modifier.fillMaxSize().padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text(item.icon, style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(3.dp))
-            Text(item.title, style = MaterialTheme.typography.labelSmall, color = if (selected) Color(0xFF5148C8) else Color(0xFF596276), maxLines = 1)
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Box(
+                Modifier.size(34.dp).background(
+                    if (selected) Color(0xFFE2DFFF) else Color(0xFFF3F4F8),
+                    CircleShape
+                ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    item.icon,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (selected) Color(0xFF5148C8) else Color(0xFF596276),
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Spacer(Modifier.height(5.dp))
+            Text(
+                item.title,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (selected) Color(0xFF5148C8) else Color(0xFF596276),
+                maxLines = 1,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
@@ -1007,7 +1042,7 @@ private fun FaceStudioApp() {
                 }
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("ИНСТРУМЕНТЫ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    Text("КАТЕГОРИИ РЕДАКТИРОВАНИЯ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                     Text("Обработка на устройстве", color = Color(0xFF39835C), style = MaterialTheme.typography.labelSmall)
                 }
                 Spacer(Modifier.height(8.dp))
