@@ -434,6 +434,10 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
             weightAccum.fill(0f)
 
             for (centerIndex in 0 until centerCount) {
+                // A dense, long stroke can contain thousands of centers on each
+                // output row. Check cancellation inside this loop as well, not
+                // only once per eight rows, so a newer gesture can take over fast.
+                if (centerIndex % 16 == 0) checkCancelled()
                 val cx = centerXs[centerIndex]
                 val dy = py - centerYs[centerIndex]
                 if (kotlin.math.abs(dy) >= r) continue
