@@ -757,8 +757,23 @@ internal fun polishHairStroke(
     if (w < 3 || h < 3 || categories.isEmpty() || maskWidth <= 0 || maskHeight <= 0 ||
         categories.size.toLong() < maskWidth.toLong() * maskHeight.toLong() ||
         points.isEmpty() || !radius.isFinite() || !strength.isFinite()) return source
-    val safe = points.filter { it.x.isFinite() && it.y.isFinite() }.take(MAX_BRUSH_CENTERS)
-    if (safe.isEmpty()) return source
+    val finitePoints = points.filter { it.x.isFinite() && it.y.isFinite() }
+    if (finitePoints.isEmpty()) return source
+    // Preserve the end of a long finger gesture when reducing its sample count.
+    // Taking the first N points silently dropped the final position after the UI
+    // compacted a long path, leaving the last part of the stroke unapplied.
+    val safe = if (finitePoints.size <= MAX_BRUSH_CENTERS) {
+        finitePoints
+    } else {
+        val stride = kotlin.math.ceil((finitePoints.size - 1).toDouble() / (MAX_BRUSH_CENTERS - 1)).toInt()
+        val reduced = ArrayList<Offset>(MAX_BRUSH_CENTERS)
+        for (index in finitePoints.indices step stride) {
+            if (reduced.size == MAX_BRUSH_CENTERS - 1) break
+            reduced.add(finitePoints[index])
+        }
+        reduced.add(finitePoints.last())
+        reduced
+    }
     val r = radius.coerceIn(1f, min(w, h).toFloat())
     val amount = strength.coerceIn(0f, 1f)
     if (amount <= 0f) return source
@@ -799,16 +814,21 @@ internal fun polishHairStroke(
         val x1 = min(right, (cx + r).toInt())
         val y0 = max(top, (cy - r).toInt())
         val y1 = min(bottom, (cy + r).toInt())
-        for (y in y0..y1) for (x in x0..x1) {
-            val dx = x - cx
-            val dy = y - cy
-            val d2 = dx * dx + dy * dy
-            if (d2 >= radiusSquared) continue
-            val distance = sqrt(d2)
-            val t = ((r - distance) / featherWidth).coerceIn(0f, 1f)
-            val alpha = t * t * (3f - 2f * t) * amount
-            val index = (y - top) * rw + x - left
-            brush[index] = 1f - (1f - brush[index]) * (1f - alpha)
+        for (y in y0..y1) {
+            // A wide brush can cover millions of pixels. Check cancellation
+            // during rasterization too, not only between path centers.
+            if ((y - y0) % 8 == 0) checkCancelled()
+            for (x in x0..x1) {
+                val dx = x - cx
+                val dy = y - cy
+                val d2 = dx * dx + dy * dy
+                if (d2 >= radiusSquared) continue
+                val distance = sqrt(d2)
+                val t = ((r - distance) / featherWidth).coerceIn(0f, 1f)
+                val alpha = t * t * (3f - 2f * t) * amount
+                val index = (y - top) * rw + x - left
+                brush[index] = 1f - (1f - brush[index]) * (1f - alpha)
+            }
         }
     }
 
