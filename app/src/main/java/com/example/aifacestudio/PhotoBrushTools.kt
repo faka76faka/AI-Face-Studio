@@ -205,6 +205,7 @@ internal fun liquifyStroke(
             if (i > 1 && step == 0) continue
             val t = step.toFloat() / steps
             centers.add(Offset(from.x + dx * t, from.y + dy * t) to shift)
+            if (centers.size % 256 == 0) checkCancelled()
             if (centers.size > MAX_LIQUIFY_CENTERS) {
                 throw IllegalArgumentException("Слишком длинный мазок. Разделите деформацию на несколько коротких движений.")
             }
@@ -364,6 +365,7 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
             for (step in 1..steps) {
                 val t = step.toFloat() / steps
                 centers.add(Offset(previous.x + (p.x - previous.x) * t, previous.y + (p.y - previous.y) * t))
+                if (centers.size % 256 == 0) checkCancelled()
                 if (centers.size > MAX_BRUSH_CENTERS) {
                     throw IllegalArgumentException("Слишком длинный мазок. Разделите ретушь на несколько коротких движений.")
                 }
@@ -499,6 +501,7 @@ internal fun restoreStroke(
             for (step in 1..steps) {
                 val t = step.toFloat() / steps
                 centers.add(Offset(previous.x + (point.x - previous.x) * t, previous.y + (point.y - previous.y) * t))
+                if (centers.size % 256 == 0) checkCancelled()
                 if (centers.size > MAX_BRUSH_CENTERS) {
                     throw IllegalArgumentException("Слишком длинный мазок. Разделите восстановление на несколько коротких движений.")
                 }
