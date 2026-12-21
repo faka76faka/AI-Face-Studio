@@ -232,8 +232,19 @@ internal fun liquifyStroke(
         val to = points[i]
         val dx = to.x - from.x
         val dy = to.y - from.y
+        // Finite endpoints can still overflow when subtracted (for example,
+        // opposite-sign Float.MAX_VALUE values). Reject that path before
+        // converting an infinite step count to Int or entering an unbounded loop.
+        if (!dx.isFinite() || !dy.isFinite()) {
+            throw IllegalArgumentException("Некорректная траектория мазка.")
+        }
         val distance = kotlin.math.hypot(dx, dy)
-        val steps = kotlin.math.ceil(distance / spacing).toInt().coerceAtLeast(1)
+        val requiredSteps = kotlin.math.ceil(distance.toDouble() / spacing.toDouble())
+        val remainingCenters = MAX_LIQUIFY_CENTERS - centers.size
+        if (!requiredSteps.isFinite() || requiredSteps > remainingCenters.toDouble()) {
+            throw IllegalArgumentException("Слишком длинный мазок. Разделите деформацию на несколько коротких движений.")
+        }
+        val steps = requiredSteps.toInt().coerceAtLeast(1)
         val shiftLength = kotlin.math.hypot(dx * amount, dy * amount)
         val maxShift = r * 0.65f
         val shiftScale = if (shiftLength > maxShift && shiftLength > 0f) maxShift / shiftLength else 1f
