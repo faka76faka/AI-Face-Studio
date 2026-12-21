@@ -730,7 +730,9 @@ private fun FaceStudioApp() {
                                         livePreview = null
                                         val base = strokeBase
                                         if (base != null) {
-                                            previewFactor = minOf(1f, 840f / maxOf(base.width, base.height).toFloat())
+                                            // Keep interactive brush previews lightweight on mid-range phones/tablets.
+                                            // The final stroke is still rendered from the full-resolution source on drag end.
+                                            previewFactor = minOf(1f, 720f / maxOf(base.width, base.height).toFloat())
                                             previewBase = if (previewFactor < 1f) Bitmap.createScaledBitmap(base,
                                                 (base.width * previewFactor).toInt().coerceAtLeast(1),
                                                 (base.height * previewFactor).toInt().coerceAtLeast(1), true) else base
