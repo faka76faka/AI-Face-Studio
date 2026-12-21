@@ -1198,6 +1198,9 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
             source.getPixels(below, 0, w, 0, y + 1, w, 1)
             current.copyInto(outputRow)
             for (x in 1 until w - 1) {
+                // A single wide row can contain thousands of pixels; keep cancellation
+                // responsive even when a newer preview supersedes this render.
+                if (x % 256 == 0) checkCancelled()
                 if (!isHair(x, y)) continue
                 val center = current[x]
                 val red = Color.red(center).toFloat()
@@ -1233,11 +1236,15 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
                 val softB = if (totalWeight > 0f) blue + (sumB / totalWeight - blue) * soften else blue
                 val luminance = 0.299f * red + 0.587f * green + 0.114f * blue
                 val highlight = ((luminance - 90f) / 165f).coerceIn(0f, 1f) * gloss * edgeConfidence * 255f
+                // Raise luminance proportionally instead of adding equal RGB values.
+                // This keeps the original hair hue and avoids the grey/washed-out
+                // look that a neutral channel lift can create on saturated hair.
+                val glossScale = if (luminance > 1f) (luminance + highlight) / luminance else 1f
                 outputRow[x] = Color.argb(
                     255,
-                    (softR + highlight).toInt().coerceIn(0, 255),
-                    (softG + highlight).toInt().coerceIn(0, 255),
-                    (softB + highlight).toInt().coerceIn(0, 255)
+                    (softR * glossScale).toInt().coerceIn(0, 255),
+                    (softG * glossScale).toInt().coerceIn(0, 255),
+                    (softB * glossScale).toInt().coerceIn(0, 255)
                 )
             }
             output.setPixels(outputRow, 0, w, 0, y, w, 1)
