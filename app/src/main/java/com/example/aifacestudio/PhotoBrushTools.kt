@@ -556,20 +556,18 @@ internal fun liquifyStroke(
                 // four taps, not only the floating-point sample coordinate, so a
                 // hair-boundary pixel cannot pull skin or background into the strand.
                 if (protectionMask != null) {
-                    val tapXs = intArrayOf(x0, x1)
-                    val tapYs = intArrayOf(y0, y1)
-                    var tapsInsideHair = true
-                    for (tapY in tapYs) for (tapX in tapXs) {
-                        val imageX = patchLeft + tapX
-                        val imageY = patchTop + tapY
-                        val tapMaskX = (imageX.toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1)
-                        val tapMaskY = (imageY.toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1)
-                        if (protectionMask[tapMaskY * maskWidth + tapMaskX] < 0.30f) {
-                            tapsInsideHair = false
-                            break
-                        }
-                    }
-                    if (!tapsInsideHair) continue
+                    val tapImageX0 = patchLeft + x0
+                    val tapImageX1 = patchLeft + x1
+                    val tapImageY0 = patchTop + y0
+                    val tapImageY1 = patchTop + y1
+                    val tapMaskX0 = (tapImageX0.toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1)
+                    val tapMaskX1 = (tapImageX1.toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1)
+                    val tapMaskY0 = (tapImageY0.toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1)
+                    val tapMaskY1 = (tapImageY1.toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1)
+                    if (protectionMask[tapMaskY0 * maskWidth + tapMaskX0] < 0.30f ||
+                        protectionMask[tapMaskY0 * maskWidth + tapMaskX1] < 0.30f ||
+                        protectionMask[tapMaskY1 * maskWidth + tapMaskX0] < 0.30f ||
+                        protectionMask[tapMaskY1 * maskWidth + tapMaskX1] < 0.30f) continue
                 }
                 val fx = localX - x0
                 val fy = localY - y0
