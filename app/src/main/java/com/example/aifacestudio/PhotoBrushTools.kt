@@ -93,13 +93,15 @@ internal fun smoothSkinStroke(
     }
     val original = IntArray(area.toInt())
     source.getPixels(original, 0, rw, left, top, rw, rh)
-    val face = ByteArray(area.toInt())
+    val face = FloatArray(area.toInt())
     val maskXs = IntArray(rw) { i -> ((left + i).toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1) }
     val maskYs = IntArray(rh) { i -> ((top + i).toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1) }
     for (y in 0 until rh) {
         checkCancelled()
         val maskRow = maskYs[y] * maskWidth
-        for (x in 0 until rw) if (faceMask[maskRow + maskXs[x]] >= 0.5f) face[y * rw + x] = 1
+        for (x in 0 until rw) {
+            face[y * rw + x] = faceMask[maskRow + maskXs[x]].coerceIn(0f, 1f)
+        }
     }
     val out = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate skin smoothing output bitmap")
@@ -111,7 +113,7 @@ internal fun smoothSkinStroke(
                 val index = y * rw + x
                 val center = original[index]
                 val alpha = brush[index]
-                if (alpha <= 0f || face[index].toInt() == 0) {
+                if (alpha <= 0f || face[index] <= 0f) {
                     row[x] = center
                     continue
                 }
@@ -124,14 +126,14 @@ internal fun smoothSkinStroke(
                     val ny = y + oy
                     if (nx !in 0 until rw || ny !in 0 until rh) continue
                     val ni = ny * rw + nx
-                    if (face[ni].toInt() == 0) continue
+                    if (face[ni] <= 0f) continue
                     val sample = original[ni]
                     val dr = Color.red(sample) - cr
                     val dg = Color.green(sample) - cg
                     val db = Color.blue(sample) - cb
                     val colorDistance = dr * dr + dg * dg + db * db
                     val spatial = if (ox == 0 && oy == 0) 4f else if (ox == 0 || oy == 0) 2f else 1f
-                    val weight = spatial / (1f + colorDistance / 900f)
+                    val weight = spatial * face[ni] / (1f + colorDistance / 900f)
                     sr += Color.red(sample) * weight
                     sg += Color.green(sample) * weight
                     sb += Color.blue(sample) * weight
@@ -140,7 +142,7 @@ internal fun smoothSkinStroke(
                 if (total <= 0f) row[x] = center else {
                     // Keep the effect deliberately subtle: edge-aware averaging softens texture,
                     // while the feathered mask and low blend preserve facial contours.
-                    val blend = alpha * 0.38f
+                    val blend = alpha * face[index] * 0.38f
                     row[x] = Color.argb(255,
                         (cr + (sr / total - cr) * blend).toInt().coerceIn(0, 255),
                         (cg + (sg / total - cg) * blend).toInt().coerceIn(0, 255),
