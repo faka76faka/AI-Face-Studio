@@ -426,7 +426,10 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
             val steps = max(1, requiredSteps.toInt())
             for (step in 1..steps) {
                 val t = step.toFloat() / steps
-                centers.add(Offset(previous.x + (p.x - previous.x) * t, previous.y + (p.y - previous.y) * t))
+                centers.add(Offset(
+                    (previous.x.toDouble() + dx * t.toDouble()).toFloat(),
+                    (previous.y.toDouble() + dy * t.toDouble()).toFloat()
+                ))
                 if (centers.size % 256 == 0) checkCancelled()
                 if (centers.size > MAX_BRUSH_CENTERS) {
                     throw IllegalArgumentException("Слишком длинный мазок. Разделите ретушь на несколько коротких движений.")
@@ -589,7 +592,10 @@ internal fun restoreStroke(
             val steps = max(1, requiredSteps.toInt())
             for (step in 1..steps) {
                 val t = step.toFloat() / steps
-                centers.add(Offset(previous.x + (point.x - previous.x) * t, previous.y + (point.y - previous.y) * t))
+                centers.add(Offset(
+                    (previous.x.toDouble() + dx * t.toDouble()).toFloat(),
+                    (previous.y.toDouble() + dy * t.toDouble()).toFloat()
+                ))
                 if (centers.size % 256 == 0) checkCancelled()
                 if (centers.size > MAX_BRUSH_CENTERS) {
                     throw IllegalArgumentException("Слишком длинный мазок. Разделите восстановление на несколько коротких движений.")
