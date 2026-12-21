@@ -233,30 +233,31 @@ internal fun liquifyStroke(
         if (i % 64 == 0) checkCancelled()
         val from = points[i - 1]
         val to = points[i]
-        val dx = to.x - from.x
-        val dy = to.y - from.y
-        // Finite endpoints can still overflow when subtracted (for example,
-        // opposite-sign Float.MAX_VALUE values). Reject that path before
-        // converting an infinite step count to Int or entering an unbounded loop.
-        if (!dx.isFinite() || !dy.isFinite()) {
-            throw IllegalArgumentException("Некорректная траектория мазка.")
-        }
+        // Promote before subtraction: finite Float endpoints can still overflow
+        // when they have opposite signs. Double keeps the distance calculation valid.
+        val dx = to.x.toDouble() - from.x.toDouble()
+        val dy = to.y.toDouble() - from.y.toDouble()
         val distance = kotlin.math.hypot(dx, dy)
-        val requiredSteps = kotlin.math.ceil(distance.toDouble() / spacing.toDouble())
+        val requiredSteps = kotlin.math.ceil(distance / spacing.toDouble())
         val remainingCenters = MAX_LIQUIFY_CENTERS - centers.size
         if (!requiredSteps.isFinite() || requiredSteps > remainingCenters.toDouble()) {
             throw IllegalArgumentException("Слишком длинный мазок. Разделите деформацию на несколько коротких движений.")
         }
         val steps = requiredSteps.toInt().coerceAtLeast(1)
-        val shiftLength = kotlin.math.hypot(dx * amount, dy * amount)
+        val scaledDx = dx * amount.toDouble()
+        val scaledDy = dy * amount.toDouble()
+        val shiftLength = kotlin.math.hypot(scaledDx, scaledDy)
         val maxShift = r * 0.65f
-        val shiftScale = if (shiftLength > maxShift && shiftLength > 0f) maxShift / shiftLength else 1f
-        val shift = Offset(dx * amount * shiftScale, dy * amount * shiftScale)
+        val shiftScale = if (shiftLength > maxShift && shiftLength > 0.0) maxShift / shiftLength else 1.0
+        val shift = Offset((scaledDx * shiftScale).toFloat(), (scaledDy * shiftScale).toFloat())
         for (step in 0..steps) {
             // Adjacent segments share an endpoint; keep it only once.
             if (i > 1 && step == 0) continue
-            val t = step.toFloat() / steps
-            centers.add(Offset(from.x + dx * t, from.y + dy * t) to shift)
+            val t = step.toDouble() / steps.toDouble()
+            centers.add(Offset(
+                (from.x.toDouble() + dx * t).toFloat(),
+                (from.y.toDouble() + dy * t).toFloat()
+            ) to shift)
             if (centers.size % 256 == 0) checkCancelled()
             if (centers.size > MAX_LIQUIFY_CENTERS) {
                 throw IllegalArgumentException("Слишком длинный мазок. Разделите деформацию на несколько коротких движений.")
