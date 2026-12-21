@@ -1050,7 +1050,11 @@ internal fun polishHairStroke(
                 val cr = Color.red(center).toFloat()
                 val cg = Color.green(center).toFloat()
                 val cb = Color.blue(center).toFloat()
-                var sumR = 0f; var sumG = 0f; var sumB = 0f; var total = 0f
+                // Filter luminance only so hair dye, highlights and natural color
+                // variation are not averaged away by the polish brush.
+                val centerLuma = 0.299f * cr + 0.587f * cg + 0.114f * cb
+                var sumLuma = 0f
+                var total = 0f
                 var neighbours = 0
                 for (oy in -1..1) for (ox in -1..1) {
                     val localX = x - left + ox
@@ -1062,24 +1066,25 @@ internal fun polishHairStroke(
                     val nr = Color.red(sample).toFloat()
                     val ng = Color.green(sample).toFloat()
                     val nb = Color.blue(sample).toFloat()
-                    val dr = nr - cr; val dg = ng - cg; val db = nb - cb
-                    val colorDistance = dr * dr + dg * dg + db * db
+                    val sampleLuma = 0.299f * nr + 0.587f * ng + 0.114f * nb
+                    val lumaDifference = sampleLuma - centerLuma
                     val spatial = if (ox == 0 && oy == 0) 4f else if (ox == 0 || oy == 0) 2f else 1f
-                    val weight = spatial / (1f + colorDistance / 1800f)
-                    sumR += nr * weight; sumG += ng * weight; sumB += nb * weight
+                    val weight = spatial / (1f + lumaDifference * lumaDifference / 650f)
+                    sumLuma += sampleLuma * weight
                     total += weight
                     neighbours++
                 }
                 val confidence = (neighbours / 9f).coerceIn(0f, 1f)
-                val blend = brushAlpha * confidence * 0.42f
+                val blend = brushAlpha * confidence * 0.32f
                 if (total <= 0f || blend <= 0f) {
                     row[x - left] = center
                 } else {
+                    val delta = (sumLuma / total - centerLuma) * blend
                     row[x - left] = Color.argb(
                         255,
-                        (cr + (sumR / total - cr) * blend).toInt().coerceIn(0, 255),
-                        (cg + (sumG / total - cg) * blend).toInt().coerceIn(0, 255),
-                        (cb + (sumB / total - cb) * blend).toInt().coerceIn(0, 255)
+                        (cr + delta).toInt().coerceIn(0, 255),
+                        (cg + delta).toInt().coerceIn(0, 255),
+                        (cb + delta).toInt().coerceIn(0, 255)
                     )
                 }
             }
