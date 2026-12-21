@@ -45,6 +45,7 @@ internal fun smoothSkinStroke(
     val centers = ArrayList<Offset>()
     centers.add(safe.first())
     for (index in 1 until safe.size) {
+        if (index % 64 == 0) checkCancelled()
         val a = safe[index - 1]
         val z = safe[index]
         val distance = kotlin.math.hypot(z.x - a.x, z.y - a.y)
@@ -110,6 +111,7 @@ internal fun smoothSkinStroke(
         for (y in 0 until rh) {
             if (y % 4 == 0) checkCancelled()
             for (x in 0 until rw) {
+                if (x % 256 == 0) checkCancelled()
                 val index = y * rw + x
                 val center = original[index]
                 val alpha = brush[index]
@@ -1022,6 +1024,7 @@ internal fun polishHairStroke(
     val centers = ArrayList<Offset>(min(MAX_BRUSH_CENTERS, safe.size * 2))
     centers.add(Offset(safe[0].x.coerceIn(0f, (w - 1).toFloat()), safe[0].y.coerceIn(0f, (h - 1).toFloat())))
     for (i in 1 until safe.size) {
+        if (i % 64 == 0) checkCancelled()
         val a = centers.last()
         val b = Offset(safe[i].x.coerceIn(0f, (w - 1).toFloat()), safe[i].y.coerceIn(0f, (h - 1).toFloat()))
         val distance = kotlin.math.hypot((b.x - a.x).toDouble(), (b.y - a.y).toDouble())
@@ -1101,6 +1104,7 @@ internal fun polishHairStroke(
         for (y in top..bottom) {
             if ((y - top) % 4 == 0) checkCancelled()
             for (x in left..right) {
+                if ((x - left) % 256 == 0) checkCancelled()
                 val index = (y - top) * rw + x - left
                 val brushAlpha = brush[index]
                 val center = sourcePatch[index]
@@ -1163,8 +1167,10 @@ internal fun polishHairStroke(
 internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: Int, maskHeight: Int, smoothness: Float, shine: Float, checkCancelled: () -> Unit = {}): Bitmap {
     // Validate the complete segmentation grid before mapping photo coordinates into it.
     if (categories.isEmpty() || maskWidth <= 0 || maskHeight <= 0 ||
-        categories.size.toLong() < maskWidth.toLong() * maskHeight.toLong() ||
-        (smoothness <= 0f && shine <= 0f)) return source
+        categories.size.toLong() < maskWidth.toLong() * maskHeight.toLong()) return source
+    val safeSmoothness = smoothness.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+    val safeShine = shine.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+    if (safeSmoothness <= 0f && safeShine <= 0f) return source
     val w = source.width
     val h = source.height
     if (w < 3 || h < 3) return source
@@ -1175,8 +1181,8 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
         val current = IntArray(w)
         val below = IntArray(w)
         val outputRow = IntArray(w)
-        val smooth = smoothness.coerceIn(0f, 1f) * 0.38f
-        val gloss = shine.coerceIn(0f, 1f) * 0.12f
+        val smooth = safeSmoothness * 0.38f
+        val gloss = safeShine * 0.12f
 
         // Map photo coordinates to the segmentation grid once. The bilateral
         // neighbourhood checks call isHair up to nine times per output pixel;
