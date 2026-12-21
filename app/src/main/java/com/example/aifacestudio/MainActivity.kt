@@ -845,7 +845,7 @@ private fun FaceStudioApp() {
                                                                         work.tab == EditorTab.RETOUCH ->
                                                                             healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() })
                                                                         work.tab == EditorTab.SKIN ->
-                                                                            healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() }, faceProtectionMask = work.faceMask, faceMaskWidth = 256, faceMaskHeight = 256)
+                                                                            healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() }, faceProtectionMask = work.faceMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = work.strength)
                                                                         work.tab == EditorTab.HAIR && work.hairTool == HairTool.FLYAWAYS ->
                                                                             healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() }, hairCategories = work.hairMask?.categories, hairMaskWidth = work.hairMask?.width ?: 0, hairMaskHeight = work.hairMask?.height ?: 0)
                                                                         work.tab == EditorTab.HAIR && work.hairTool == HairTool.POLISH && work.hairMask != null ->
@@ -910,7 +910,7 @@ private fun FaceStudioApp() {
                                                             activeTab == EditorTab.RETOUCH ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.SKIN ->
-                                                                healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, faceProtectionMask = activeFaceShapeMask, faceMaskWidth = 256, faceMaskHeight = 256)
+                                                                healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, faceProtectionMask = activeFaceShapeMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = activeBrushStrength)
                                                             activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, hairCategories = activeHairMask?.categories, hairMaskWidth = activeHairMask?.width ?: 0, hairMaskHeight = activeHairMask?.height ?: 0)
                                                             activeTab == EditorTab.HAIR && activeHairTool == HairTool.POLISH && activeHairMask != null ->
@@ -1226,6 +1226,7 @@ private fun FaceStudioApp() {
                             Text("Локальное удаление дефектов", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text("Проводи пальцем по небольшим прыщикам и пятнам. Источник текстуры и область обработки ограничены зоной распознанного лица, чтобы не задеть фон.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             AdjustmentSlider("Размер кисти ретуши", brushSize, 8f..64f) { brushSize = it }
+                            AdjustmentSlider("Сила удаления дефектов", brushStrength, 0.15f..1f) { brushStrength = it }
                         }
                     }
                     EditorTab.MAKEUP -> {
