@@ -552,6 +552,25 @@ internal fun liquifyStroke(
                 val y0 = localY.toInt()
                 val x1 = min(patchWidth - 1, x0 + 1)
                 val y1 = min(patchHeight - 1, y0 + 1)
+                // Bilinear interpolation reads four neighboring pixels. Validate all
+                // four taps, not only the floating-point sample coordinate, so a
+                // hair-boundary pixel cannot pull skin or background into the strand.
+                if (protectionMask != null) {
+                    val tapXs = intArrayOf(x0, x1)
+                    val tapYs = intArrayOf(y0, y1)
+                    var tapsInsideHair = true
+                    for (tapY in tapYs) for (tapX in tapXs) {
+                        val imageX = patchLeft + tapX
+                        val imageY = patchTop + tapY
+                        val tapMaskX = (imageX.toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1)
+                        val tapMaskY = (imageY.toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1)
+                        if (protectionMask[tapMaskY * maskWidth + tapMaskX] < 0.30f) {
+                            tapsInsideHair = false
+                            break
+                        }
+                    }
+                    if (!tapsInsideHair) continue
+                }
                 val fx = localX - x0
                 val fy = localY - y0
                 val c00 = sourcePatch[y0 * patchWidth + x0]
