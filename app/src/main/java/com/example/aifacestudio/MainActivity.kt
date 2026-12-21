@@ -167,7 +167,7 @@ private val hairColors = listOf(
     "Фиолетовый" to android.graphics.Color.rgb(120, 70, 165)
 )
 
-private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val faceSlimming: Float = 0f, val jawSlimming: Float = 0f, val chinLength: Float = 0f, val eyeEnlarge: Float = 0f, val cheekVolume: Float = 0f, val foreheadHeight: Float = 0f, val glassesStyle: Int = -1)
+private data class FaceEffectSettings(val smoothing: Float = 0f, val wrinkleReduction: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val faceSlimming: Float = 0f, val jawSlimming: Float = 0f, val chinLength: Float = 0f, val eyeEnlarge: Float = 0f, val cheekVolume: Float = 0f, val foreheadHeight: Float = 0f, val glassesStyle: Int = -1)
 
 private data class EditorSnapshot(
     val preset: Preset,
@@ -1215,6 +1215,9 @@ private fun FaceStudioApp() {
                             AdjustmentSlider("Сглаживание кожи", activeSettings.smoothing, 0f..1f) { value ->
                                 updateFaceSetting { settings -> settings.copy(smoothing = value.coerceIn(0f, 1f)) }
                             }
+                            AdjustmentSlider("Смягчить мелкие морщины", activeSettings.wrinkleReduction, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(wrinkleReduction = value.coerceIn(0f, 1f)) }
+                            }
                             AdjustmentSlider("Осветлить область под глазами", activeSettings.underEyeBrightening, 0f..1f) { value ->
                                 updateFaceSetting { settings -> settings.copy(underEyeBrightening = value.coerceIn(0f, 1f)) }
                             }
@@ -1832,10 +1835,10 @@ private fun applyFaceEffects(
     settings: List<FaceEffectSettings>,
     checkCancelled: () -> Unit = {}
 ): Bitmap {
-    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.faceSlimming > 0f || it.jawSlimming > 0f || it.chinLength > 0f || it.eyeEnlarge > 0f || it.cheekVolume > 0f || it.foreheadHeight > 0f || it.glassesStyle >= 0 }) return source
+    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.wrinkleReduction > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.faceSlimming > 0f || it.jawSlimming > 0f || it.chinLength > 0f || it.eyeEnlarge > 0f || it.cheekVolume > 0f || it.foreheadHeight > 0f || it.glassesStyle >= 0 }) return source
     val width = source.width
     val height = source.height
-    val needsImmutableSourcePixels = settings.any { it.smoothing > 0f || it.eyeBrightening > 0f }
+    val needsImmutableSourcePixels = settings.any { it.smoothing > 0f || it.wrinkleReduction > 0f || it.eyeBrightening > 0f }
     val pixels = IntArray(width * height)
     source.getPixels(pixels, 0, width, 0, 0, width, height)
     // Only smoothing/eye brightening read neighboring pixels from an immutable
@@ -1855,9 +1858,10 @@ private fun applyFaceEffects(
         val rx = ((right - left) * 0.48f).coerceAtLeast(1f)
         val ry = ((bottom - top) * 0.48f).coerceAtLeast(1f)
         val smoothAmount = effect.smoothing.coerceIn(0f, 1f) * 0.48f
+        val wrinkleAmount = effect.wrinkleReduction.coerceIn(0f, 1f) * 0.24f
         val eyeAmount = effect.eyeBrightening.coerceIn(0f, 1f) * 0.28f
 
-        if (smoothAmount > 0f || eyeAmount > 0f) {
+        if (smoothAmount > 0f || wrinkleAmount > 0f || eyeAmount > 0f) {
             val leftEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE)?.position
             val rightEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE)?.position
             val mouthLeft = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_LEFT)?.position
@@ -1933,6 +1937,27 @@ private fun applyFaceEffects(
                         r = originalR + (blurR - originalR) * smoothAmount
                         g = originalG + (blurG - originalG) * smoothAmount
                         b = originalB + (blurB - originalB) * smoothAmount
+                    }
+                }
+                // Low-strength bilateral pass reduces fine crease contrast while preserving stronger edges.
+                if (wrinkleAmount > 0f && !nearEye) {
+                    var creaseR = 0f; var creaseG = 0f; var creaseB = 0f; var creaseWeight = 0f
+                    for (dy in -2..2) for (dx in -2..2) {
+                        val neighbor = pixels[(y + dy) * width + (x + dx)]
+                        val nr = android.graphics.Color.red(neighbor).toFloat()
+                        val ng = android.graphics.Color.green(neighbor).toFloat()
+                        val nb = android.graphics.Color.blue(neighbor).toFloat()
+                        val dr = nr - originalR; val dg = ng - originalG; val db = nb - originalB
+                        val distance = dr * dr + dg * dg + db * db
+                        val spatial = 1f / (1f + (dx * dx + dy * dy) * 0.35f)
+                        val weight = spatial / (1f + distance / 1250f)
+                        creaseR += nr * weight; creaseG += ng * weight; creaseB += nb * weight
+                        creaseWeight += weight
+                    }
+                    if (creaseWeight > 0f) {
+                        r += (creaseR / creaseWeight - r) * wrinkleAmount
+                        g += (creaseG / creaseWeight - g) * wrinkleAmount
+                        b += (creaseB / creaseWeight - b) * wrinkleAmount
                     }
                 }
                 if (nearEye && eyeAmount > 0f) {
@@ -2391,7 +2416,7 @@ private fun renderPreviewBitmap(
     checkCancelled: () -> Unit = {}
 ): Bitmap {
     val hasActiveFaceEffects = faceSettings.any {
-        it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f ||
+        it.smoothing > 0f || it.wrinkleReduction > 0f || it.blush > 0f || it.lipstick > 0f ||
             it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f ||
             it.lipPlump > 0f || it.cheekLift > 0f ||
             it.underEyeBrightening > 0f || it.faceSlimming > 0f ||
