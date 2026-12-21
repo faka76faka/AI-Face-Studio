@@ -803,9 +803,19 @@ internal fun polishHairStroke(
 
     val sourcePatch = IntArray(regionSize)
     source.getPixels(sourcePatch, 0, rw, left, top, rw, rh)
-    fun isHair(x: Int, y: Int): Boolean {
-        val mx = (x.toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1)
-        val my = (y.toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1)
+    // Precompute the segmentation lookup for this local region. The 3x3
+    // edge-aware filter checks up to nine neighbours per pixel, so doing
+    // integer division and coordinate mapping inside that hot loop is wasteful.
+    val maskX = IntArray(rw) { index ->
+        ((left + index).toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1)
+    }
+    val maskY = IntArray(rh) { index ->
+        ((top + index).toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1)
+    }
+    fun isHairLocal(x: Int, y: Int): Boolean {
+        if (x < left || x > right || y < top || y > bottom) return false
+        val mx = maskX[x - left]
+        val my = maskY[y - top]
         return (categories[my * maskWidth + mx].toInt() and 0xFF) == 1
     }
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
@@ -818,7 +828,7 @@ internal fun polishHairStroke(
                 val index = (y - top) * rw + x - left
                 val brushAlpha = brush[index]
                 val center = sourcePatch[index]
-                if (brushAlpha <= 0f || !isHair(x, y)) {
+                if (brushAlpha <= 0f || !isHairLocal(x, y)) {
                     row[x - left] = center
                     continue
                 }
@@ -830,7 +840,7 @@ internal fun polishHairStroke(
                 for (oy in -1..1) for (ox in -1..1) {
                     val nx = x + ox
                     val ny = y + oy
-                    if (nx < 0 || nx >= w || ny < 0 || ny >= h || nx < left || nx > right || ny < top || ny > bottom || !isHair(nx, ny)) continue
+                    if (nx < 0 || nx >= w || ny < 0 || ny >= h || nx < left || nx > right || ny < top || ny > bottom || !isHairLocal(nx, ny)) continue
                     val sample = sourcePatch[(ny - top) * rw + nx - left]
                     val nr = Color.red(sample).toFloat()
                     val ng = Color.green(sample).toFloat()
