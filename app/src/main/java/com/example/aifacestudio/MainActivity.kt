@@ -713,7 +713,7 @@ private fun FaceStudioApp() {
                         .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
                         .onSizeChanged { previewSize = it }
                         .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, hairMask, hairProtectionMask, portraitMask, faceShapeMask, brushBusy, ageBusy, retouchMode) {
-                            if (!brushBusy && !ageBusy && (tab == EditorTab.RETOUCH || (tab == EditorTab.SHAPE && portraitMask != null && faceShapeMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS)))) {
+                            if (!brushBusy && !ageBusy && (tab == EditorTab.RETOUCH || (tab == EditorTab.SHAPE && portraitMask != null && faceShapeMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS || selectedHairTool == HairTool.POLISH)))) {
                                 val path = mutableListOf<Offset>()
                                 var strokeBase: Bitmap? = null
                                 var previewBase: Bitmap? = null
@@ -789,6 +789,7 @@ private fun FaceStudioApp() {
                                                     request, base, previewPoints,
                                                     if (activeTab == EditorTab.RETOUCH || (activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS))
                                                         radius.coerceAtMost(24f / displayScale * previewFactor)
+                                                    else if (activeTab == EditorTab.HAIR && activeHairTool == HairTool.POLISH) radius
                                                     else radius * 2.4f,
                                                     activeTab, activeHairTool, activeStrength,
                                                     activeHairProtection, activeHairMask, activeFaceMask,
@@ -808,6 +809,8 @@ private fun FaceStudioApp() {
                                                                             restoreStroke(work.bitmap, work.originalBitmap ?: work.bitmap, work.points, work.radius, work.strength, checkCancelled = { renderContext.ensureActive() })
                                                                         work.tab == EditorTab.RETOUCH || (work.tab == EditorTab.HAIR && work.hairTool == HairTool.FLYAWAYS) ->
                                                                             healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() })
+                                                                        work.tab == EditorTab.HAIR && work.hairTool == HairTool.POLISH && work.hairMask != null ->
+                                                                            polishHairStroke(work.bitmap, work.hairMask.categories, work.hairMask.width, work.hairMask.height, work.points, work.radius, work.strength, checkCancelled = { renderContext.ensureActive() })
                                                                         work.tab == EditorTab.HAIR ->
                                                                             liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.hairProtection, work.hairMask?.width ?: 0, work.hairMask?.height ?: 0, checkCancelled = { renderContext.ensureActive() })
                                                                         else ->
@@ -867,6 +870,8 @@ private fun FaceStudioApp() {
                                                                 restoreStroke(base, photo, points, radius.coerceAtMost(24f / displayScale), activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.RETOUCH || (activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS) ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() })
+                                                            activeTab == EditorTab.HAIR && activeHairTool == HairTool.POLISH && activeHairMask != null ->
+                                                                polishHairStroke(base, activeHairMask.categories, activeHairMask.width, activeHairMask.height, points, radius, activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.HAIR -> {
                                                                 liquifyStroke(base, points, radius * 2.4f, activeBrushStrength, activeHairProtection, activeHairMask?.width ?: 0, activeHairMask?.height ?: 0, checkCancelled = { renderContext.ensureActive() })
                                                             }
@@ -1083,8 +1088,9 @@ private fun FaceStudioApp() {
                                     AdjustmentSlider("Размер кисти", brushSize, 5f..28f) { brushSize = it }
                                 }
                                 HairTool.POLISH -> {
-                                    Text("Мягко сглаживает мелкую пушистость внутри распознанной области волос.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                                    AdjustmentSlider("Приглаживание", hairSmoothness, 0f..1f) { hairSmoothness = it }
+                                    Text("Проводи кистью по участкам волос, которые нужно слегка пригладить. Кожа и фон за пределами маски не затрагиваются.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                    AdjustmentSlider("Сила приглаживания", brushStrength, 0.10f..0.85f) { brushStrength = it }
+                                    AdjustmentSlider("Размер кисти", brushSize, 8f..56f) { brushSize = it }
                                 }
                                 HairTool.SHINE -> {
                                     Text("Добавляет деликатное осветление естественных бликов на волосах.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
