@@ -748,7 +748,7 @@ private fun FaceStudioApp() {
                         .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
                         .onSizeChanged { previewSize = it }
                         .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, hairMask, hairProtectionMask, portraitMask, faceShapeMask, brushBusy, ageBusy, retouchMode) {
-                            if (!brushBusy && !ageBusy && (tab == EditorTab.RETOUCH || (tab == EditorTab.SHAPE && portraitMask != null && faceShapeMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS || selectedHairTool == HairTool.POLISH)))) {
+                            if (!brushBusy && !ageBusy && (tab == EditorTab.RETOUCH || (tab == EditorTab.SKIN && faceShapeMask != null) || (tab == EditorTab.SHAPE && portraitMask != null && faceShapeMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS || selectedHairTool == HairTool.POLISH)))) {
                                 val path = mutableListOf<Offset>()
                                 var strokeBase: Bitmap? = null
                                 var previewBase: Bitmap? = null
@@ -822,7 +822,7 @@ private fun FaceStudioApp() {
                                                 // pending finger position is retained for the next render.
                                                 pendingPreview = BrushPreviewWork(
                                                     request, base, previewPoints,
-                                                    if (activeTab == EditorTab.RETOUCH || (activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS))
+                                                    if (activeTab == EditorTab.RETOUCH || activeTab == EditorTab.SKIN || (activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS))
                                                         radius.coerceAtMost(24f / displayScale * previewFactor)
                                                     else if (activeTab == EditorTab.HAIR && activeHairTool == HairTool.POLISH) radius
                                                     else radius * 2.4f,
@@ -844,6 +844,8 @@ private fun FaceStudioApp() {
                                                                             restoreStroke(work.bitmap, work.originalBitmap ?: work.bitmap, work.points, work.radius, work.strength, checkCancelled = { renderContext.ensureActive() })
                                                                         work.tab == EditorTab.RETOUCH ->
                                                                             healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() })
+                                                                        work.tab == EditorTab.SKIN ->
+                                                                            healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() }, faceProtectionMask = work.faceMask, faceMaskWidth = 256, faceMaskHeight = 256)
                                                                         work.tab == EditorTab.HAIR && work.hairTool == HairTool.FLYAWAYS ->
                                                                             healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() }, hairCategories = work.hairMask?.categories, hairMaskWidth = work.hairMask?.width ?: 0, hairMaskHeight = work.hairMask?.height ?: 0)
                                                                         work.tab == EditorTab.HAIR && work.hairTool == HairTool.POLISH && work.hairMask != null ->
@@ -907,6 +909,8 @@ private fun FaceStudioApp() {
                                                                 restoreStroke(base, photo, points, radius.coerceAtMost(24f / displayScale), activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.RETOUCH ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() })
+                                                            activeTab == EditorTab.SKIN ->
+                                                                healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, faceProtectionMask = activeFaceShapeMask, faceMaskWidth = 256, faceMaskHeight = 256)
                                                             activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, hairCategories = activeHairMask?.categories, hairMaskWidth = activeHairMask?.width ?: 0, hairMaskHeight = activeHairMask?.height ?: 0)
                                                             activeTab == EditorTab.HAIR && activeHairTool == HairTool.POLISH && activeHairMask != null ->
@@ -1215,6 +1219,10 @@ private fun FaceStudioApp() {
                                 updateFaceSetting { settings -> settings.copy(underEyeBrightening = value.coerceIn(0f, 1f)) }
                             }
                             Text(if (selectedFaceIndex == -1) "Настройка применяется ко всем найденным лицам." else "Настройка применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            Divider(color = Color(0xFFE8EAF1))
+                            Text("Локальное удаление дефектов", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text("Проводи пальцем по небольшим прыщикам и пятнам. Источник текстуры и область обработки ограничены зоной распознанного лица, чтобы не задеть фон.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            AdjustmentSlider("Размер кисти ретуши", brushSize, 8f..64f) { brushSize = it }
                         }
                     }
                     EditorTab.MAKEUP -> {
