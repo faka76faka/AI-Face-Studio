@@ -447,12 +447,6 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
     val h = source.height
     if (hairCategories != null && (hairMaskWidth <= 0 || hairMaskHeight <= 0 ||
         hairCategories.size.toLong() < hairMaskWidth.toLong() * hairMaskHeight.toLong())) return source
-    fun isAllowedHairPixel(x: Int, y: Int): Boolean {
-        val categories = hairCategories ?: return true
-        val mx = (x.toLong() * hairMaskWidth / w).toInt().coerceIn(0, hairMaskWidth - 1)
-        val my = (y.toLong() * hairMaskHeight / h).toInt().coerceIn(0, hairMaskHeight - 1)
-        return (categories[my * hairMaskWidth + mx].toInt() and 0xFF) == 1
-    }
     val safePoints = clampBrushPoints(points, w, h)
     val r = radius.coerceIn(3f, 90f)
     val spacing = (r * 0.30f).coerceAtLeast(2f)
@@ -516,6 +510,15 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
     val greenAccum = FloatArray(outputWidth)
     val blueAccum = FloatArray(outputWidth)
     val weightAccum = FloatArray(outputWidth)
+    // Precompute segmentation-grid X coordinates for both destination and clone
+    // source spans. The innermost brush loop can then check the hair category
+    // without repeating Long multiplication/division for every covered pixel.
+    val outputMaskX = if (hairCategories != null) IntArray(outputWidth) { index ->
+        ((outputLeft + index).toLong() * hairMaskWidth / w).toInt().coerceIn(0, hairMaskWidth - 1)
+    } else null
+    val sampleMaskX = if (hairCategories != null) IntArray(sampleWidth) { index ->
+        ((sampleLeft + index).toLong() * hairMaskWidth / w).toInt().coerceIn(0, hairMaskWidth - 1)
+    } else null
     // Convert path centers once. The row renderer visits every center for every
     // output row, so keep integer coordinates and clone-source offsets out of that loop.
     val centerCount = centers.size
@@ -542,6 +545,9 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
     try {
         for (py in firstY..lastY) {
             if ((py - firstY) % 8 == 0) checkCancelled()
+            val hairMaskRow = if (hairCategories != null) {
+                ((py.toLong() * hairMaskHeight / h).toInt().coerceIn(0, hairMaskHeight - 1)) * hairMaskWidth
+            } else 0
             source.getPixels(sourceRow, 0, sampleWidth, sampleLeft, py, sampleWidth, 1)
             source.getPixels(originalRow, 0, outputWidth, outputLeft, py, outputWidth, 1)
             redAccum.fill(0f)
@@ -572,7 +578,12 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
                     val sampleX = (sx + dx).coerceIn(0, w - 1)
                     // Hair flyaway cleanup must not paint over skin/background or
                     // clone pixels from outside the segmented hair silhouette.
-                    if (!isAllowedHairPixel(px, py) || !isAllowedHairPixel(sampleX, py)) continue
+                    if (hairCategories != null && outputMaskX != null && sampleMaskX != null) {
+                        val outputMaskIndex = hairMaskRow + outputMaskX[px - outputLeft]
+                        val sampleMaskIndex = hairMaskRow + sampleMaskX[sampleX - sampleLeft]
+                        if ((hairCategories[outputMaskIndex].toInt() and 0xFF) != 1 ||
+                            (hairCategories[sampleMaskIndex].toInt() and 0xFF) != 1) continue
+                    }
                     val sample = sourceRow[sampleX - sampleLeft]
                     val index = px - outputLeft
                     redAccum[index] += Color.red(sample) * blend
