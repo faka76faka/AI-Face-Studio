@@ -710,6 +710,10 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
     val sampleXs = IntArray(centerCount)
     val centerLefts = IntArray(centerCount)
     val centerRights = IntArray(centerCount)
+    // Candidate offsets and directions are invariant for the whole stroke.
+    // Allocate them once rather than once per path center.
+    val sourceOffsets = intArrayOf(offset, maxSourceOffset)
+    val sourceDirections = intArrayOf(-1, 1)
     for (index in 0 until centerCount) {
         if (index % 128 == 0) checkCancelled()
         val centerX = centers[index].x.toInt().coerceIn(0, w - 1)
@@ -722,9 +726,7 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
         val targetB = Color.blue(targetColor)
         var bestX = -1
         var bestDistance = Long.MAX_VALUE
-        val offsets = intArrayOf(offset, maxSourceOffset)
-        val directions = intArrayOf(-1, 1)
-        for (candidateOffset in offsets) for (direction in directions) {
+        for (candidateOffset in sourceOffsets) for (direction in sourceDirections) {
             val candidateX = centerX + candidateOffset * direction
             if (candidateX !in 0 until w) continue
             if (hairCategories != null) {
@@ -793,8 +795,9 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
                     val sampleX = (sx + dx).coerceIn(0, w - 1)
                     if (faceProtectionMask != null && faceOutputMaskX != null && faceSampleMaskX != null) {
                         val destinationMaskIndex = faceMaskRow + faceOutputMaskX[px - outputLeft]
-                        val sampleMaskY = (py.toLong() * faceMaskHeight / h).toInt().coerceIn(0, faceMaskHeight - 1)
-                        val sampleMaskIndex = sampleMaskY * faceMaskWidth + faceSampleMaskX[sampleX - sampleLeft]
+                        // Source and destination share the current output row,
+                        // so reuse its precomputed face-mask row index.
+                        val sampleMaskIndex = faceMaskRow + faceSampleMaskX[sampleX - sampleLeft]
                         if (faceProtectionMask[destinationMaskIndex] < 0.5f || faceProtectionMask[sampleMaskIndex] < 0.5f) continue
                     }
                     // Flyaway strands can sit just outside the model's hair silhouette.
