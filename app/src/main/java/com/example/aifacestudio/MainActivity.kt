@@ -2657,6 +2657,8 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
     val smallWidth = (width / 12).coerceAtLeast(1)
     val smallHeight = (height / 12).coerceAtLeast(1)
     val tiny = Bitmap.createScaledBitmap(source, smallWidth, smallHeight, true)
+    var outputBitmap: Bitmap? = null
+    var keepOutput = false
     try {
         val scaledPixels = IntArray(smallWidth * smallHeight)
         tiny.getPixels(scaledPixels, 0, smallWidth, 0, 0, smallWidth, smallHeight)
@@ -2703,6 +2705,7 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
         }
         val output = source.copy(Bitmap.Config.ARGB_8888, true)
             ?: throw IllegalStateException("Unable to allocate background blur output bitmap")
+        outputBitmap = output
         val originalRow = IntArray(width)
         val outputRow = IntArray(width)
         // Coordinates are constant along each axis, so calculate them once for the whole image.
@@ -2767,8 +2770,10 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
             }
             output.setPixels(outputRow, 0, width, 0, y, width, 1)
         }
+        keepOutput = true
         return output
     } finally {
+        if (!keepOutput) outputBitmap?.let { if (!it.isRecycled) it.recycle() }
         if (tiny !== source && !tiny.isRecycled) tiny.recycle()
     }
 }
