@@ -1587,36 +1587,61 @@ private fun AdjustmentSlider(label: String, value: Float, range: ClosedFloatingP
 
 
 private fun createFaceShapeMask(bitmap: Bitmap?, faces: List<Face>, selectedFaceIndex: Int, maskSize: Int = 256): FloatArray? {
-    if (bitmap == null || faces.isEmpty()) return null
+    if (bitmap == null || faces.isEmpty() || maskSize <= 0) return null
     val firstFace = if (selectedFaceIndex in faces.indices) selectedFaceIndex else 0
     val lastFace = if (selectedFaceIndex in faces.indices) selectedFaceIndex + 1 else faces.size
-    val faceCount = lastFace - firstFace
-    val centersX = FloatArray(faceCount)
-    val centersY = FloatArray(faceCount)
-    val radiiX = FloatArray(faceCount)
-    val radiiY = FloatArray(faceCount)
-    for (index in 0 until faceCount) {
-        val bounds = faces[firstFace + index].boundingBox
-        centersX[index] = (bounds.left + bounds.right) / 2f
-        centersY[index] = (bounds.top + bounds.bottom) / 2f
-        radiiX[index] = (bounds.width() * 0.54f).coerceAtLeast(1f)
-        radiiY[index] = (bounds.height() * 0.54f).coerceAtLeast(1f)
-    }
     val mask = FloatArray(maskSize * maskSize)
-    for (y in 0 until maskSize) {
-        val sourceY = (y + 0.5f) / maskSize * bitmap.height
-        for (x in 0 until maskSize) {
-            val sourceX = (x + 0.5f) / maskSize * bitmap.width
-            var insideFace = false
-            for (index in 0 until faceCount) {
-                val nx = (sourceX - centersX[index]) / radiiX[index]
-                val ny = (sourceY - centersY[index]) / radiiY[index]
-                if (nx * nx + ny * ny <= 1f) {
-                    insideFace = true
-                    break
+    val scaleX = bitmap.width.toFloat() / maskSize
+    val scaleY = bitmap.height.toFloat() / maskSize
+
+    for (faceIndex in firstFace until lastFace) {
+        val face = faces[faceIndex]
+        val bounds = face.boundingBox
+        val oval = face.getContour(FaceContour.FACE)?.points.orEmpty()
+        val hasOval = oval.size >= 8
+        val eyePolygons = listOf(FaceContour.LEFT_EYE, FaceContour.RIGHT_EYE)
+            .map { face.getContour(it)?.points.orEmpty() }
+            .filter { it.size >= 4 }
+        val upperLip = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty()
+        val lowerLip = face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
+        val lipPolygon = if (upperLip.size >= 3 && lowerLip.size >= 3) upperLip + lowerLip.asReversed() else emptyList()
+        val nosePoints = face.getContour(FaceContour.NOSE_BRIDGE)?.points.orEmpty() +
+            face.getContour(FaceContour.NOSE_BOTTOM)?.points.orEmpty()
+        val noseX = if (nosePoints.isNotEmpty()) nosePoints.map { it.x }.average().toFloat() else (bounds.left + bounds.right) / 2f
+        val noseY = if (nosePoints.isNotEmpty()) nosePoints.map { it.y }.average().toFloat() else bounds.top + bounds.height() * 0.56f
+        val noseRadiusX = bounds.width() * 0.055f
+        val noseRadiusY = bounds.height() * 0.075f
+        val centerX = (bounds.left + bounds.right) / 2f
+        val centerY = (bounds.top + bounds.bottom) / 2f
+        val radiusX = (bounds.width() * 0.54f).coerceAtLeast(1f)
+        val radiusY = (bounds.height() * 0.54f).coerceAtLeast(1f)
+
+        val minX = ((bounds.left - bounds.width() * 0.08f) / scaleX).toInt().coerceIn(0, maskSize - 1)
+        val maxX = ((bounds.right + bounds.width() * 0.08f) / scaleX).toInt().coerceIn(0, maskSize - 1)
+        val minY = ((bounds.top - bounds.height() * 0.08f) / scaleY).toInt().coerceIn(0, maskSize - 1)
+        val maxY = ((bounds.bottom + bounds.height() * 0.08f) / scaleY).toInt().coerceIn(0, maskSize - 1)
+
+        for (y in minY..maxY) {
+            val sourceY = (y + 0.5f) * scaleY
+            for (x in minX..maxX) {
+                val sourceX = (x + 0.5f) * scaleX
+                val inside = if (hasOval) {
+                    pointInsidePolygon(sourceX, sourceY, oval)
+                } else {
+                    val nx = (sourceX - centerX) / radiusX
+                    val ny = (sourceY - centerY) / radiusY
+                    nx * nx + ny * ny <= 1f
                 }
+                if (!inside) continue
+
+                // Keep the eyes, lips and central nose details untouched by skin brushes.
+                val insideEye = eyePolygons.any { pointInsidePolygon(sourceX, sourceY, it) }
+                val insideLips = lipPolygon.isNotEmpty() && pointInsidePolygon(sourceX, sourceY, lipPolygon)
+                val nx = (sourceX - noseX) / noseRadiusX.coerceAtLeast(1f)
+                val ny = (sourceY - noseY) / noseRadiusY.coerceAtLeast(1f)
+                val insideNose = nx * nx + ny * ny <= 1f
+                if (!insideEye && !insideLips && !insideNose) mask[y * maskSize + x] = 1f
             }
-            if (insideFace) mask[y * maskSize + x] = 1f
         }
     }
     return mask
