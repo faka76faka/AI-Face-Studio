@@ -505,6 +505,19 @@ internal fun liquifyStroke(
     val patchHeight = patchBottom - patchTop + 1
     val sourcePatch = IntArray(patchWidth * patchHeight)
     source.getPixels(sourcePatch, 0, patchWidth, patchLeft, patchTop, patchWidth, patchHeight)
+    // The segmentation grid is much smaller than the photo. Map patch coordinates
+    // once so every output pixel can validate its four interpolation taps without
+    // repeating integer division in the hot loop.
+    val patchMaskX = if (protectionMask != null) {
+        IntArray(patchWidth) { index ->
+            ((patchLeft + index).toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1)
+        }
+    } else null
+    val patchMaskY = if (protectionMask != null) {
+        IntArray(patchHeight) { index ->
+            ((patchTop + index).toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1)
+        }
+    } else null
 
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate liquify output bitmap")
@@ -556,14 +569,10 @@ internal fun liquifyStroke(
                 // four taps, not only the floating-point sample coordinate, so a
                 // hair-boundary pixel cannot pull skin or background into the strand.
                 if (protectionMask != null) {
-                    val tapImageX0 = patchLeft + x0
-                    val tapImageX1 = patchLeft + x1
-                    val tapImageY0 = patchTop + y0
-                    val tapImageY1 = patchTop + y1
-                    val tapMaskX0 = (tapImageX0.toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1)
-                    val tapMaskX1 = (tapImageX1.toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1)
-                    val tapMaskY0 = (tapImageY0.toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1)
-                    val tapMaskY1 = (tapImageY1.toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1)
+                    val tapMaskX0 = patchMaskX!![x0]
+                    val tapMaskX1 = patchMaskX[x1]
+                    val tapMaskY0 = patchMaskY!![y0]
+                    val tapMaskY1 = patchMaskY[y1]
                     if (protectionMask[tapMaskY0 * maskWidth + tapMaskX0] < 0.30f ||
                         protectionMask[tapMaskY0 * maskWidth + tapMaskX1] < 0.30f ||
                         protectionMask[tapMaskY1 * maskWidth + tapMaskX0] < 0.30f ||
