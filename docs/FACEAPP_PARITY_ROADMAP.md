@@ -421,3 +421,66 @@ Performance and peak memory still need measurement on the target Android tablet;
 ### Interactive brush preview workload (0.9.24)
 
 The live brush preview uses a maximum 720 px longest edge instead of 840 px on large source images. This reduces the preview pixel workload while the finger is moving; the committed stroke is still rendered against the full-resolution source after the gesture ends. This is a preview-performance trade-off, not a GPU backend or a claim of measured device FPS. Physical-device latency and visual quality still require validation on the target phones/tablets.
+
+
+## Expanded FaceApp parity scope and implementation order
+
+The user requested broad FaceApp feature parity with a familiar, easy-to-use horizontal icon carousel. This is a product roadmap, not a claim that every item is already implemented.
+
+### Main editor navigation
+
+The primary carousel now follows this order:
+1. Impression
+2. Hair
+3. Sizes
+4. Makeup
+5. Skin
+6. Smiles
+7. Hair Colors
+8. Age
+9. Glasses
+
+Secondary editing tools follow after the primary portrait categories:
+- Retouch
+- Light
+- Color
+- Filters
+- Background
+- Face diagnostics
+
+The carousel uses compact icon tiles with a distinct selected state. Keep the photo preview dominant and keep each category's actual controls in the panel below it. Do not add non-functional tiles merely to imitate another app.
+
+### Additional parity features to implement
+
+Based on the supplied reference video and current official FaceApp feature descriptions, add these items to the backlog:
+
+- Facial geometry: face width/height, jawline, chin, cheeks, forehead, eye size/position, eyebrow position, nose and lip controls, symmetry, per-face targeting.
+- Skin and retouch: blemish removal, wrinkle reduction, texture-preserving smoothing, local dodge/burn, local blur and sharpening.
+- Makeup and details: foundation/skin tone, blush, lipstick, eyeliner, lashes, brows, teeth whitening, eye-color lenses.
+- Hair: flyaway cleanup, volume, smoothing, shine, hair color, beard/moustache styling, and later realistic hairstyle transfer.
+- Photo adjustments: exposure, contrast, highlights, shadows, whites, blacks, temperature, tint, saturation, sharpness, noise reduction, clarity, vignette and light effects.
+- Editing tools: object removal, crop, rotate, straighten, horizontal/vertical flip, drawing, blur brush and local adjustment brushes.
+- Presets and workflow: multiselect/combine effects where supported, reusable presets, before/after comparison, per-effect cancel/apply, undo/redo, save/export.
+- Body/weight transformations and reference-style transfer are later research items; they must not be exposed until a technically credible implementation exists.
+- Video editing is a separate future product area, not part of the current still-photo editor milestone.
+
+### Delivery sequence
+
+1. Finish and visually validate current hair tools on real photos.
+2. Complete face geometry controls and per-face targeting.
+3. Improve skin retouch and local brushes.
+4. Expand makeup, eyes, teeth and accessories.
+5. Add full photo adjustment controls and light effects.
+6. Add object removal and crop/transform tools.
+7. Evaluate beard/moustache and hairstyle generation models for local Android feasibility, licensing, memory and quality.
+8. Run a full device validation and deliver a stable APK.
+
+### UX acceptance requirements
+
+- The main category carousel is horizontal, icon-led, readable and touch-friendly.
+- Selected category is visually obvious; labels remain legible on small screens.
+- Category changes do not discard pending edits.
+- Controls are grouped by task and never require hunting through unrelated tabs.
+- Photo zoom/pan and brush coordinates remain aligned.
+- Every visible effect must perform a real operation, have a clear processing state, and support undo/reset as appropriate.
+- Keep the gender transformation feature excluded per the user's prior decision.
