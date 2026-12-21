@@ -174,17 +174,24 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
             // Validate the source coordinate against the same segmentation mask
             // before bilinear sampling; otherwise a boundary stroke can smear
             // non-hair pixels into the editable hair region.
-            if (protectionMask != null) {
-                val sourceMaskX = (sampleX / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
-                val sourceMaskY = (sampleY / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
-                if (protectionMask[sourceMaskY * maskWidth + sourceMaskX] < 0.30f) continue
-            }
             val localX = (sampleX - patchLeft).coerceIn(0f, (patchWidth - 1).toFloat())
             val localY = (sampleY - patchTop).coerceIn(0f, (patchHeight - 1).toFloat())
             val x0 = localX.toInt()
             val y0 = localY.toInt()
             val x1 = min(patchWidth - 1, x0 + 1)
             val y1 = min(patchHeight - 1, y0 + 1)
+            // Bilinear interpolation reads four texels. Keep every contributing
+            // texel inside the protected segmentation, not just the sample center.
+            if (protectionMask != null) {
+                val maskX0 = ((patchLeft + x0).toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
+                val maskX1 = ((patchLeft + x1).toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
+                val maskY0 = ((patchTop + y0).toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
+                val maskY1 = ((patchTop + y1).toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
+                if (protectionMask[maskY0 * maskWidth + maskX0] < 0.30f ||
+                    protectionMask[maskY0 * maskWidth + maskX1] < 0.30f ||
+                    protectionMask[maskY1 * maskWidth + maskX0] < 0.30f ||
+                    protectionMask[maskY1 * maskWidth + maskX1] < 0.30f) continue
+            }
             val fx = localX - x0
             val fy = localY - y0
             val c00 = sourcePatch[y0 * patchWidth + x0]
