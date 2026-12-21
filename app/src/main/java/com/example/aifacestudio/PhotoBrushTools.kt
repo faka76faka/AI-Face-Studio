@@ -399,7 +399,8 @@ internal fun liquifyStroke(
 }
 
 internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, checkCancelled: () -> Unit = {}): Bitmap {
-    if (points.isEmpty()) return source
+    if (points.isEmpty() || !radius.isFinite()) return source
+    if (points.any { !it.x.isFinite() || !it.y.isFinite() }) return source
     val w = source.width
     val h = source.height
     val r = radius.coerceIn(3f, 90f)
@@ -412,8 +413,17 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
         if (previous == null) {
             centers.add(p)
         } else {
-            val distance = kotlin.math.hypot(p.x - previous.x, p.y - previous.y)
-            val steps = max(1, kotlin.math.ceil(distance / spacing).toInt())
+            // Compute in Double: subtracting opposite-sign finite Float coordinates
+            // can overflow before hypot sees the values.
+            val dx = p.x.toDouble() - previous.x.toDouble()
+            val dy = p.y.toDouble() - previous.y.toDouble()
+            val distance = kotlin.math.hypot(dx, dy)
+            val requiredSteps = kotlin.math.ceil(distance / spacing.toDouble())
+            val remainingCenters = MAX_BRUSH_CENTERS - centers.size
+            if (!requiredSteps.isFinite() || requiredSteps > remainingCenters.toDouble()) {
+                throw IllegalArgumentException("Слишком длинный мазок. Разделите ретушь на несколько коротких движений.")
+            }
+            val steps = max(1, requiredSteps.toInt())
             for (step in 1..steps) {
                 val t = step.toFloat() / steps
                 centers.add(Offset(previous.x + (p.x - previous.x) * t, previous.y + (p.y - previous.y) * t))
@@ -548,6 +558,8 @@ internal fun restoreStroke(
     checkCancelled: () -> Unit = {}
 ): Bitmap {
     if (points.isEmpty() || source.width != original.width || source.height != original.height) return source
+    if (!radius.isFinite() || !strength.isFinite()) return source
+    if (points.any { !it.x.isFinite() || !it.y.isFinite() }) return source
     val w = source.width
     val h = source.height
     val r = radius.coerceIn(3f, 120f)
@@ -558,10 +570,23 @@ internal fun restoreStroke(
         if (i % 64 == 0) checkCancelled()
         val point = points[i]
         val previous = points.getOrNull(i - 1)
-        if (previous == null) centers.add(point)
-        else {
-            val distance = kotlin.math.hypot(point.x - previous.x, point.y - previous.y)
-            val steps = max(1, kotlin.math.ceil(distance / spacing).toInt())
+        if (previous == null) {
+            centers.add(point)
+            if (centers.size > MAX_BRUSH_CENTERS) {
+                throw IllegalArgumentException("Слишком длинный мазок. Разделите восстановление на несколько коротких движений.")
+            }
+        } else {
+            // Use Double before subtraction so extreme finite Float coordinates
+            // cannot overflow into Infinity and produce an effectively unbounded loop.
+            val dx = point.x.toDouble() - previous.x.toDouble()
+            val dy = point.y.toDouble() - previous.y.toDouble()
+            val distance = kotlin.math.hypot(dx, dy)
+            val requiredSteps = kotlin.math.ceil(distance / spacing.toDouble())
+            val remainingCenters = MAX_BRUSH_CENTERS - centers.size
+            if (!requiredSteps.isFinite() || requiredSteps > remainingCenters.toDouble()) {
+                throw IllegalArgumentException("Слишком длинный мазок. Разделите восстановление на несколько коротких движений.")
+            }
+            val steps = max(1, requiredSteps.toInt())
             for (step in 1..steps) {
                 val t = step.toFloat() / steps
                 centers.add(Offset(previous.x + (point.x - previous.x) * t, previous.y + (point.y - previous.y) * t))
