@@ -594,7 +594,10 @@ internal fun restoreStroke(
 /** Hair-mask-limited bilateral polish. Neighbour samples outside the hair mask are excluded,
  * preventing background/skin colours from bleeding across the hair silhouette. */
 internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: Int, maskHeight: Int, smoothness: Float, shine: Float, checkCancelled: () -> Unit = {}): Bitmap {
-    if (categories.isEmpty() || maskWidth <= 0 || maskHeight <= 0 || (smoothness <= 0f && shine <= 0f)) return source
+    // Validate the complete segmentation grid before mapping photo coordinates into it.
+    if (categories.isEmpty() || maskWidth <= 0 || maskHeight <= 0 ||
+        categories.size.toLong() < maskWidth.toLong() * maskHeight.toLong() ||
+        (smoothness <= 0f && shine <= 0f)) return source
     val w = source.width
     val h = source.height
     if (w < 3 || h < 3) return source
