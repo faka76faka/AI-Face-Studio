@@ -855,7 +855,7 @@ private fun FaceStudioApp() {
                                                                         work.tab == EditorTab.SKIN ->
                                                                             healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() }, faceProtectionMask = work.faceMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = work.strength)
                                                                         work.tab == EditorTab.HAIR && work.hairTool == HairTool.FLYAWAYS ->
-                                                                            healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() }, hairCategories = work.hairMask?.categories, hairMaskWidth = work.hairMask?.width ?: 0, hairMaskHeight = work.hairMask?.height ?: 0)
+                                                                            healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() }, hairCategories = work.hairMask?.categories, hairMaskWidth = work.hairMask?.width ?: 0, hairMaskHeight = work.hairMask?.height ?: 0, strength = work.strength)
                                                                         work.tab == EditorTab.HAIR && work.hairTool == HairTool.POLISH && work.hairMask != null ->
                                                                             polishHairStroke(work.bitmap, work.hairMask.categories, work.hairMask.width, work.hairMask.height, work.points, work.radius, work.strength, checkCancelled = { renderContext.ensureActive() })
                                                                         work.tab == EditorTab.HAIR ->
@@ -923,7 +923,7 @@ private fun FaceStudioApp() {
                                                             activeTab == EditorTab.SKIN ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, faceProtectionMask = activeFaceShapeMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = activeBrushStrength)
                                                             activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS ->
-                                                                healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, hairCategories = activeHairMask?.categories, hairMaskWidth = activeHairMask?.width ?: 0, hairMaskHeight = activeHairMask?.height ?: 0)
+                                                                healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, hairCategories = activeHairMask?.categories, hairMaskWidth = activeHairMask?.width ?: 0, hairMaskHeight = activeHairMask?.height ?: 0, strength = activeBrushStrength)
                                                             activeTab == EditorTab.HAIR && activeHairTool == HairTool.POLISH && activeHairMask != null ->
                                                                 polishHairStroke(base, activeHairMask.categories, activeHairMask.width, activeHairMask.height, points, radius, activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.HAIR -> {
@@ -1139,6 +1139,7 @@ private fun FaceStudioApp() {
                                 }
                                 HairTool.FLYAWAYS -> {
                                     Text("Проводи кистью по отдельным торчащим волоскам. Инструмент заменяет их текстурой рядом; лучше работать короткими штрихами.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                    AdjustmentSlider("Сила удаления", brushStrength, 0.15f..1f) { brushStrength = it }
                                     AdjustmentSlider("Размер кисти", brushSize, 5f..28f) { brushSize = it }
                                 }
                                 HairTool.POLISH -> {
