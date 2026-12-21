@@ -807,8 +807,10 @@ private fun FaceStudioApp() {
                                                                     generatedPreview = when {
                                                                         work.tab == EditorTab.RETOUCH && work.retouchMode == RetouchMode.ERASE ->
                                                                             restoreStroke(work.bitmap, work.originalBitmap ?: work.bitmap, work.points, work.radius, work.strength, checkCancelled = { renderContext.ensureActive() })
-                                                                        work.tab == EditorTab.RETOUCH || (work.tab == EditorTab.HAIR && work.hairTool == HairTool.FLYAWAYS) ->
+                                                                        work.tab == EditorTab.RETOUCH ->
                                                                             healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() })
+                                                                        work.tab == EditorTab.HAIR && work.hairTool == HairTool.FLYAWAYS ->
+                                                                            healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() }, hairCategories = work.hairMask?.categories, hairMaskWidth = work.hairMask?.width ?: 0, hairMaskHeight = work.hairMask?.height ?: 0)
                                                                         work.tab == EditorTab.HAIR && work.hairTool == HairTool.POLISH && work.hairMask != null ->
                                                                             polishHairStroke(work.bitmap, work.hairMask.categories, work.hairMask.width, work.hairMask.height, work.points, work.radius, work.strength, checkCancelled = { renderContext.ensureActive() })
                                                                         work.tab == EditorTab.HAIR ->
@@ -868,8 +870,10 @@ private fun FaceStudioApp() {
                                                         when {
                                                             activeTab == EditorTab.RETOUCH && activeRetouchMode == RetouchMode.ERASE ->
                                                                 restoreStroke(base, photo, points, radius.coerceAtMost(24f / displayScale), activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
-                                                            activeTab == EditorTab.RETOUCH || (activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS) ->
+                                                            activeTab == EditorTab.RETOUCH ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() })
+                                                            activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS ->
+                                                                healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, hairCategories = activeHairMask?.categories, hairMaskWidth = activeHairMask?.width ?: 0, hairMaskHeight = activeHairMask?.height ?: 0)
                                                             activeTab == EditorTab.HAIR && activeHairTool == HairTool.POLISH && activeHairMask != null ->
                                                                 polishHairStroke(base, activeHairMask.categories, activeHairMask.width, activeHairMask.height, points, radius, activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.HAIR -> {
