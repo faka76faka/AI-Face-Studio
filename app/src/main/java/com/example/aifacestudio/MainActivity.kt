@@ -2596,11 +2596,11 @@ private fun applyDetailEnhancement(source: Bitmap, amount: Float, checkCancelled
         }
         output.setPixels(outputRow, 0, width, 0, y, width, 1)
     }
+        keepOutput = true
+        return output
     } finally {
         if (!keepOutput && !output.isRecycled) output.recycle()
     }
-        keepOutput = true
-        return output
 }
 
 private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int, checkCancelled: () -> Unit = {}): Bitmap {
@@ -2654,11 +2654,11 @@ private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int, checkCance
         }
         output.setPixels(row, 0, width, 0, y, width, 1)
     }
+        keepOutput = true
+        return output
     } finally {
         if (!keepOutput && !output.isRecycled) output.recycle()
     }
-        keepOutput = true
-        return output
 }
 
 private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float, checkCancelled: () -> Unit = {}): Bitmap {
