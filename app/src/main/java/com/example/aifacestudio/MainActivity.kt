@@ -896,6 +896,7 @@ private fun FaceStudioApp() {
                                             brushBusy = true
                                             val activeTab = tab
                                             val activeHairTool = selectedHairTool
+                                            val activeSkinTool = selectedSkinTool
                                             val activeRetouchMode = retouchMode
                                             val activeBrushSize = brushSize
                                             val activeBrushStrength = brushStrength
@@ -917,7 +918,7 @@ private fun FaceStudioApp() {
                                                                 restoreStroke(base, photo, points, radius.coerceAtMost(24f / displayScale), activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.RETOUCH ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, strength = activeBrushStrength)
-                                                            activeTab == EditorTab.SKIN && selectedSkinTool == SkinTool.SMOOTH && activeFaceShapeMask != null ->
+                                                            activeTab == EditorTab.SKIN && activeSkinTool == SkinTool.SMOOTH && activeFaceShapeMask != null ->
                                                                 smoothSkinStroke(base, activeFaceShapeMask, 256, 256, points, radius, activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.SKIN ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, faceProtectionMask = activeFaceShapeMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = activeBrushStrength)
