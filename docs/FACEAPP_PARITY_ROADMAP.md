@@ -409,3 +409,10 @@ Performance and peak memory still need measurement on the target Android tablet;
 - **Nightmare Mobile** and **Local Dream** demonstrate that Android diffusion runtimes exist for selected Snapdragon/NPU devices. They are inference runtimes, not ready-made hairstyle-transfer models; their hardware/model support does not establish that this editor can run a faithful hair-transfer pipeline on the target 8 GB devices. Treat them as runtime research only, not as an implemented feature.
 - **Qwen Image 2.1 mobile ports** are not a practical baseline for this product's 8 GB target: a published Android implementation recommends 12 GB+ RAM and reports multi-minute inference on a Snapdragon 8 Gen 2 / 16 GB test device. Do not use it as the default local hairstyle engine.
 - Current decision: keep the hairstyle category honest and retain existing hair tools; do not ship a fake preset carousel. Continue evaluating a genuinely deployable option: either a permissively licensed compact Android model with measured target-device performance, or an optional user-controlled inference backend. Any backend must be opt-in, clearly disclose where the photo is processed, and not require registration/SMS or a paid API.
+
+## Explicit hair-color selection (December 2026)
+
+- Running hair segmentation now creates and stores the hair mask without silently selecting the first color swatch.
+- Hair detection is a preparation step only; the original hair color remains unchanged until the user explicitly chooses a shade.
+- This prevents opening the hair tools from unexpectedly recoloring a user's hair to the default brunette swatch.
+- The change does not add hairstyle replacement. Reference-based hairstyle transfer remains a separate model/runtime task and is not represented as implemented.
