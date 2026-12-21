@@ -14,6 +14,7 @@ private const val MAX_BRUSH_REGION_PIXELS = 2_500_000L
 
 /** Feathered local clone/heal brush for small skin imperfections. */
 internal fun healAt(source: Bitmap, x: Float, y: Float, radius: Float): Bitmap {
+    if (!x.isFinite() || !y.isFinite() || !radius.isFinite()) return source
     val w = source.width
     val h = source.height
     val r = radius.coerceIn(3f, 90f)
@@ -93,6 +94,7 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
     }
     if (!start.x.isFinite() || !start.y.isFinite() || !drag.x.isFinite() || !drag.y.isFinite()) return source
     if (!radius.isFinite() || !strength.isFinite()) return source
+    if (drag.x == 0f && drag.y == 0f) return source
     val r = radius.coerceIn(8f, 240f)
     val amount = strength.coerceIn(0.05f, 1f)
     val cx = start.x.coerceIn(0f, (w - 1).toFloat())
@@ -145,8 +147,10 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
             for (px in left..right) {
             val dx = px - cx
             val dy = py - cy
-            val dist = sqrt(dx * dx + dy * dy)
-            if (dist >= r) continue
+            val distanceSquared = dx * dx + dy * dy
+            if (distanceSquared >= r * r) continue
+            // Avoid square roots for pixels outside the circular brush footprint.
+            val dist = sqrt(distanceSquared)
             if (protectionMask != null && maskX != null && maskY != null) {
                 if (protectionMask[maskY[py - top] * maskWidth + maskX[px - left]] < 0.30f) continue
             }
