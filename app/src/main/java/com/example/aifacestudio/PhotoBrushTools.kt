@@ -92,6 +92,7 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
         return source
     }
     if (!start.x.isFinite() || !start.y.isFinite() || !drag.x.isFinite() || !drag.y.isFinite()) return source
+    if (!radius.isFinite() || !strength.isFinite()) return source
     val r = radius.coerceIn(8f, 240f)
     val amount = strength.coerceIn(0.05f, 1f)
     val cx = start.x.coerceIn(0f, (w - 1).toFloat())
@@ -202,6 +203,10 @@ internal fun liquifyStroke(
     checkCancelled: () -> Unit = {}
 ): Bitmap {
     if (points.size < 2) return source
+    // A stationary pointer path has no displacement. Avoid allocating the
+    // raster field and a full output bitmap for this common cancelled/no-op gesture.
+    if (points.all { it == points.first() }) return source
+    if (!radius.isFinite() || !strength.isFinite()) return source
     val w = source.width
     val h = source.height
     // A malformed or stale mask must never turn a protected edit into an
