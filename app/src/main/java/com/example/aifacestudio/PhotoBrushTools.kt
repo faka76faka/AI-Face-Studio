@@ -533,6 +533,7 @@ internal fun restoreStroke(
         val brushTop = max(top, cy - radiusInt)
         val brushBottom = min(bottom, cy + radiusInt)
         for (py in brushTop..brushBottom) {
+            if ((py - brushTop) % 8 == 0) checkCancelled()
             val dy = py - center.y
             for (px in brushLeft..brushRight) {
                 val dx = px - center.x
