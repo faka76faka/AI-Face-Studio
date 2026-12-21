@@ -485,7 +485,7 @@ private fun FaceStudioApp() {
                 }
                 if (original === photo) {
                     hairMask = result
-                    if (selectedHairColor == null) selectedHairColor = hairColors.first().second
+                    // Segmentation only prepares the mask; never recolor hair until the user chooses a shade.
                 }
             } catch (error: Exception) {
                 Toast.makeText(context, "Не удалось распознать волосы: ${error.localizedMessage ?: "ошибка модели"}", Toast.LENGTH_LONG).show()
