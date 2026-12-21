@@ -217,6 +217,7 @@ internal fun liquifyStroke(
     val sumWeight = FloatArray(regionSize)
     val radiusInt = kotlin.math.ceil(r.toDouble()).toInt()
     val radiusSquared = r * r
+    val inverseRadius = 1f / r
 
     // Rasterize the local displacement field brush-by-brush. This avoids testing every
     // path sample against every pixel in a potentially large rectangular stroke region.
@@ -237,7 +238,7 @@ internal fun liquifyStroke(
                 val distanceSquared = dx * dx + dy * dy
                 if (distanceSquared >= radiusSquared) continue
                 val distance = kotlin.math.sqrt(distanceSquared)
-                val falloff = 1f - distance / r
+                val falloff = 1f - distance * inverseRadius
                 val weight = falloff * falloff
                 val index = (py - top) * regionWidth + (px - left)
                 sumShiftX[index] += shift.x * weight
