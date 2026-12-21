@@ -2604,7 +2604,10 @@ private fun applyDetailEnhancement(source: Bitmap, amount: Float, checkCancelled
 }
 
 private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int, checkCancelled: () -> Unit = {}): Bitmap {
-    if (mask.width <= 0 || mask.height <= 0 || mask.categories.isEmpty()) return source
+    // Segmentation output is model data. Reject an incomplete grid before
+    // any pixel loop indexes it, rather than crashing the editor on a malformed mask.
+    if (mask.width <= 0 || mask.height <= 0 || mask.categories.isEmpty() ||
+        mask.categories.size.toLong() < mask.width.toLong() * mask.height.toLong()) return source
     val width = source.width
     val height = source.height
     if (width < 3 || height < 3) return source
