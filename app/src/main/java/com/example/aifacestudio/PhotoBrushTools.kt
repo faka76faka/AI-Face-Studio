@@ -545,9 +545,10 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
     try {
         for (py in firstY..lastY) {
             if ((py - firstY) % 8 == 0) checkCancelled()
-            val hairMaskRow = if (hairCategories != null) {
-                ((py.toLong() * hairMaskHeight / h).toInt().coerceIn(0, hairMaskHeight - 1)) * hairMaskWidth
+            val hairMaskY = if (hairCategories != null) {
+                (py.toLong() * hairMaskHeight / h).toInt().coerceIn(0, hairMaskHeight - 1)
             } else 0
+            val hairMaskRow = hairMaskY * hairMaskWidth
             source.getPixels(sourceRow, 0, sampleWidth, sampleLeft, py, sampleWidth, 1)
             source.getPixels(originalRow, 0, outputWidth, outputLeft, py, outputWidth, 1)
             redAccum.fill(0f)
@@ -576,13 +577,29 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
                     if (blend <= 0f) continue
 
                     val sampleX = (sx + dx).coerceIn(0, w - 1)
-                    // Hair flyaway cleanup must not paint over skin/background or
-                    // clone pixels from outside the segmented hair silhouette.
+                    // Flyaway strands can sit just outside the model's hair silhouette.
+                    // Allow a one-cell destination halo so the brush can cover those
+                    // wisps, but only clone texture from pixels classified as hair.
+                    // The narrow halo is bounded in model-mask space, not photo pixels.
                     if (hairCategories != null && outputMaskX != null && sampleMaskX != null) {
-                        val outputMaskIndex = hairMaskRow + outputMaskX[px - outputLeft]
+                        val destinationMaskX = outputMaskX[px - outputLeft]
+                        var nearHair = false
+                        val minMaskY = (hairMaskY - 1).coerceAtLeast(0)
+                        val maxMaskY = (hairMaskY + 1).coerceAtMost(hairMaskHeight - 1)
+                        val minMaskX = (destinationMaskX - 1).coerceAtLeast(0)
+                        val maxMaskX = (destinationMaskX + 1).coerceAtMost(hairMaskWidth - 1)
+                        for (maskY in minMaskY..maxMaskY) {
+                            val rowStart = maskY * hairMaskWidth
+                            for (maskX in minMaskX..maxMaskX) {
+                                if ((hairCategories[rowStart + maskX].toInt() and 0xFF) == 1) {
+                                    nearHair = true
+                                    break
+                                }
+                            }
+                            if (nearHair) break
+                        }
                         val sampleMaskIndex = hairMaskRow + sampleMaskX[sampleX - sampleLeft]
-                        if ((hairCategories[outputMaskIndex].toInt() and 0xFF) != 1 ||
-                            (hairCategories[sampleMaskIndex].toInt() and 0xFF) != 1) continue
+                        if (!nearHair || (hairCategories[sampleMaskIndex].toInt() and 0xFF) != 1) continue
                     }
                     val sample = sourceRow[sampleX - sampleLeft]
                     val index = px - outputLeft
