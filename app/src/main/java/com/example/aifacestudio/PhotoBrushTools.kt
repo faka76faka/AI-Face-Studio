@@ -102,11 +102,13 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
 
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate liquify output bitmap")
-    val rowWidth = right - left + 1
-    val outputRow = IntArray(rowWidth)
-    for (py in top..bottom) {
-        source.getPixels(outputRow, 0, rowWidth, left, py, rowWidth, 1)
-        for (px in left..right) {
+    try {
+        val rowWidth = right - left + 1
+        val outputRow = IntArray(rowWidth)
+        for (py in top..bottom) {
+            if ((py - top) % 8 == 0) checkCancelled()
+            source.getPixels(outputRow, 0, rowWidth, left, py, rowWidth, 1)
+            for (px in left..right) {
             val dx = px - cx
             val dy = py - cy
             val dist = sqrt(dx * dx + dy * dy)
@@ -145,11 +147,15 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
             val red = (redTop * invFy + redBottom * fy).toInt().coerceIn(0, 255)
             val green = (greenTop * invFy + greenBottom * fy).toInt().coerceIn(0, 255)
             val blue = (blueTop * invFy + blueBottom * fy).toInt().coerceIn(0, 255)
-            outputRow[px - left] = Color.argb(255, red, green, blue)
+                outputRow[px - left] = Color.argb(255, red, green, blue)
+            }
+            output.setPixels(outputRow, 0, rowWidth, left, py, rowWidth, 1)
         }
-        output.setPixels(outputRow, 0, rowWidth, left, py, rowWidth, 1)
+        return output
+    } catch (error: Throwable) {
+        if (!output.isRecycled) output.recycle()
+        throw error
     }
-    return output
 }
 
 /** Continuous path-based liquify brush. Each part of the finger path contributes a
