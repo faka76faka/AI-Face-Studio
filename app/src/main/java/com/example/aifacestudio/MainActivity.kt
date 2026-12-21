@@ -2547,6 +2547,8 @@ private fun applyDetailEnhancement(source: Bitmap, amount: Float, checkCancelled
     val height = source.height
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate detail output bitmap")
+    var keepOutput = false
+    try {
     val above = IntArray(width)
     val current = IntArray(width)
     val below = IntArray(width)
@@ -2594,7 +2596,11 @@ private fun applyDetailEnhancement(source: Bitmap, amount: Float, checkCancelled
         }
         output.setPixels(outputRow, 0, width, 0, y, width, 1)
     }
-    return output
+    } finally {
+        if (!keepOutput && !output.isRecycled) output.recycle()
+    }
+        keepOutput = true
+        return output
 }
 
 private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int, checkCancelled: () -> Unit = {}): Bitmap {
@@ -2604,6 +2610,8 @@ private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int, checkCance
     if (width < 3 || height < 3) return source
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate hair color output bitmap")
+    var keepOutput = false
+    try {
     val tintR = android.graphics.Color.red(tint).toFloat()
     val tintG = android.graphics.Color.green(tint).toFloat()
     val tintB = android.graphics.Color.blue(tint).toFloat()
@@ -2646,7 +2654,11 @@ private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int, checkCance
         }
         output.setPixels(row, 0, width, 0, y, width, 1)
     }
-    return output
+    } finally {
+        if (!keepOutput && !output.isRecycled) output.recycle()
+    }
+        keepOutput = true
+        return output
 }
 
 private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float, checkCancelled: () -> Unit = {}): Bitmap {
