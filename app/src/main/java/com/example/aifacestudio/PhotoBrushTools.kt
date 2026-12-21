@@ -24,25 +24,38 @@ internal fun healAt(source: Bitmap, x: Float, y: Float, radius: Float): Bitmap {
     val sy = cy.coerceIn(0, h - 1)
     val out = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate healing brush output bitmap")
-    // Keep one immutable source pixel buffer. The output bitmap already holds
-    // the untouched image, so a second full-size destination IntArray is unnecessary.
-    val srcPixels = IntArray(w * h)
-    source.getPixels(srcPixels, 0, w, 0, 0, w, h)
     val left = max(0, cx - r.toInt())
     val right = min(w - 1, cx + r.toInt())
     val top = max(0, cy - r.toInt())
     val bottom = min(h - 1, cy + r.toInt())
+
+    // Read only the union of the edited circle and its offset clone-sample area.
+    // A small healing dab must not allocate an IntArray for the entire photograph.
+    val sampleLeft = (sx + left - cx).coerceIn(0, w - 1)
+    val sampleRight = (sx + right - cx).coerceIn(0, w - 1)
+    val sampleTop = (sy + top - cy).coerceIn(0, h - 1)
+    val sampleBottom = (sy + bottom - cy).coerceIn(0, h - 1)
+    val patchLeft = min(left, sampleLeft)
+    val patchRight = max(right, sampleRight)
+    val patchTop = min(top, sampleTop)
+    val patchBottom = max(bottom, sampleBottom)
+    val patchWidth = patchRight - patchLeft + 1
+    val patchHeight = patchBottom - patchTop + 1
+    val sourcePatch = IntArray(patchWidth * patchHeight)
+    source.getPixels(sourcePatch, 0, patchWidth, patchLeft, patchTop, patchWidth, patchHeight)
+
     val rowWidth = right - left + 1
     val outputRow = IntArray(rowWidth)
     val radiusSquared = r * r
     val featherWidth = r * 0.28f
     for (py in top..bottom) {
-        val rowStart = py * w + left
-        srcPixels.copyInto(outputRow, 0, rowStart, rowStart + rowWidth)
+        val patchRowStart = (py - patchTop) * patchWidth
         for (px in left..right) {
             val dx = px - cx
             val dy = py - cy
             val distanceSquared = dx * dx + dy * dy
+            val outputIndex = px - left
+            outputRow[outputIndex] = sourcePatch[patchRowStart + px - patchLeft]
             if (distanceSquared >= radiusSquared) continue
             // Most pixels in the rectangular brush bounds are outside the circle.
             // Reject them with squared distance before paying for sqrt().
@@ -51,8 +64,8 @@ internal fun healAt(source: Bitmap, x: Float, y: Float, radius: Float): Bitmap {
             val blend = feather * feather * (3f - 2f * feather)
             val tx = (sx + dx).coerceIn(0, w - 1)
             val ty = (sy + dy).coerceIn(0, h - 1)
-            val target = srcPixels[rowStart + px - left]
-            val sample = srcPixels[ty * w + tx]
+            val target = sourcePatch[patchRowStart + px - patchLeft]
+            val sample = sourcePatch[(ty - patchTop) * patchWidth + tx - patchLeft]
             val tr = Color.red(target); val tg = Color.green(target); val tb = Color.blue(target)
             val sr = Color.red(sample); val sg = Color.green(sample); val sb = Color.blue(sample)
             outputRow[px - left] = Color.argb(
