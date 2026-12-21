@@ -798,8 +798,10 @@ private fun FaceStudioApp() {
                                         val photo = original
                                         val base = previewBase
                                         if (photo != null && base != null) {
-                                            val livePath = if (path.size > 48) {
-                                                val stride = kotlin.math.ceil(path.size / 48f).toInt()
+                                            val livePath = if (path.size > 96) {
+                                                // Keep the low-resolution preview closer to the full-resolution
+                                                // final stroke on curved gestures without rendering every pointer event.
+                                                val stride = kotlin.math.ceil(path.size / 96f).toInt()
                                                 path.filterIndexed { index, _ -> index % stride == 0 || index == path.lastIndex }
                                             } else path
                                             // Convert pointer samples in one pass instead of allocating the
