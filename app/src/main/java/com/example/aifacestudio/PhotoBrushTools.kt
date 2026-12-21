@@ -379,6 +379,14 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
     val lastY = min(h - 1, centers.maxOf { it.y.toInt() } + r.toInt())
     if (outputLeft > outputRight || firstY > lastY) return source
 
+    // Healing is rendered row-by-row, but a very long diagonal stroke can still
+    // cover most of a multi-megapixel photo. Bound the affected area before
+    // allocating the output bitmap or entering the expensive center-by-row loop.
+    val outputArea = (outputRight - outputLeft + 1).toLong() * (lastY - firstY + 1).toLong()
+    if (outputArea > MAX_BRUSH_REGION_PIXELS) {
+        throw IllegalArgumentException("Область ретуши слишком большая. Разделите движение на несколько коротких мазков.")
+    }
+
     // The clone source is read from the immutable original, never from pixels already
     // retouched earlier in this stroke. This prevents smearing and order-dependent trails.
     val offset = (r * 1.8f).toInt().coerceAtLeast(4)
