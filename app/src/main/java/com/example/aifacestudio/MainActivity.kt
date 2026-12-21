@@ -843,7 +843,7 @@ private fun FaceStudioApp() {
                                                                         work.tab == EditorTab.RETOUCH && work.retouchMode == RetouchMode.ERASE ->
                                                                             restoreStroke(work.bitmap, work.originalBitmap ?: work.bitmap, work.points, work.radius, work.strength, checkCancelled = { renderContext.ensureActive() })
                                                                         work.tab == EditorTab.RETOUCH ->
-                                                                            healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() })
+                                                                            healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() }, strength = work.strength)
                                                                         work.tab == EditorTab.SKIN ->
                                                                             healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() }, faceProtectionMask = work.faceMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = work.strength)
                                                                         work.tab == EditorTab.HAIR && work.hairTool == HairTool.FLYAWAYS ->
@@ -908,7 +908,7 @@ private fun FaceStudioApp() {
                                                             activeTab == EditorTab.RETOUCH && activeRetouchMode == RetouchMode.ERASE ->
                                                                 restoreStroke(base, photo, points, radius.coerceAtMost(24f / displayScale), activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.RETOUCH ->
-                                                                healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() })
+                                                                healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, strength = activeBrushStrength)
                                                             activeTab == EditorTab.SKIN ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, faceProtectionMask = activeFaceShapeMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = activeBrushStrength)
                                                             activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS ->
@@ -1193,6 +1193,8 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Размер кисти", brushSize, 8f..64f) { brushSize = it }
                         if (retouchMode == RetouchMode.ERASE) {
                             AdjustmentSlider("Сила восстановления", brushStrength, 0.1f..1f) { brushStrength = it }
+                        } else {
+                            AdjustmentSlider("Сила ретуши", brushStrength, 0.15f..1f) { brushStrength = it }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
