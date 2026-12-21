@@ -84,6 +84,14 @@ internal fun healAt(source: Bitmap, x: Float, y: Float, radius: Float): Bitmap {
 internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Float, strength: Float, protectionMask: FloatArray? = null, maskWidth: Int = 0, maskHeight: Int = 0, checkCancelled: () -> Unit = {}): Bitmap {
     val w = source.width
     val h = source.height
+    // Keep malformed segmentation data from indexing outside the mask or
+    // accidentally allowing a deformation that should have been protected.
+    if (protectionMask != null &&
+        (maskWidth <= 0 || maskHeight <= 0 ||
+            protectionMask.size.toLong() < maskWidth.toLong() * maskHeight.toLong())) {
+        return source
+    }
+    if (!start.x.isFinite() || !start.y.isFinite() || !drag.x.isFinite() || !drag.y.isFinite()) return source
     val r = radius.coerceIn(8f, 240f)
     val amount = strength.coerceIn(0.05f, 1f)
     val cx = start.x.coerceIn(0f, (w - 1).toFloat())
