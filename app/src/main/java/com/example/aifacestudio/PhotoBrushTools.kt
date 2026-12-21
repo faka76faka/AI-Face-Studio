@@ -21,6 +21,141 @@ private fun clampBrushPoints(points: List<Offset>, width: Int, height: Int): Lis
     }
 
 
+/** Local edge-aware skin texture smoothing brush, constrained to the detected face mask. */
+internal fun smoothSkinStroke(
+    source: Bitmap,
+    faceMask: FloatArray,
+    maskWidth: Int,
+    maskHeight: Int,
+    points: List<Offset>,
+    radius: Float,
+    strength: Float,
+    checkCancelled: () -> Unit = {}
+): Bitmap {
+    val w = source.width
+    val h = source.height
+    if (w < 3 || h < 3 || faceMask.isEmpty() || maskWidth <= 0 || maskHeight <= 0 ||
+        faceMask.size.toLong() < maskWidth.toLong() * maskHeight.toLong() ||
+        points.isEmpty() || !radius.isFinite() || !strength.isFinite() ||
+        points.any { !it.x.isFinite() || !it.y.isFinite() }) return source
+    val amount = strength.coerceIn(0f, 1f)
+    if (amount <= 0f) return source
+    val r = radius.coerceIn(3f, 100f)
+    val safe = clampBrushPoints(points, w, h)
+    val centers = ArrayList<Offset>()
+    centers.add(safe.first())
+    for (index in 1 until safe.size) {
+        val a = safe[index - 1]
+        val z = safe[index]
+        val distance = kotlin.math.hypot(z.x - a.x, z.y - a.y)
+        val steps = kotlin.math.ceil(distance / (r * 0.30f).coerceAtLeast(1f)).toInt().coerceAtLeast(1)
+        if (steps > MAX_BRUSH_CENTERS - centers.size) {
+            throw IllegalArgumentException("Слишком длинный мазок. Разделите сглаживание на несколько движений.")
+        }
+        for (step in 1..steps) {
+            val t = step.toFloat() / steps
+            centers.add(Offset(a.x + (z.x - a.x) * t, a.y + (z.y - a.y) * t))
+        }
+    }
+    val pad = kotlin.math.ceil(r.toDouble()).toInt() + 2
+    val left = max(0, (centers.minOf { it.x } - pad).toInt())
+    val right = min(w - 1, (centers.maxOf { it.x } + pad).toInt())
+    val top = max(0, (centers.minOf { it.y } - pad).toInt())
+    val bottom = min(h - 1, (centers.maxOf { it.y } + pad).toInt())
+    val rw = right - left + 1
+    val rh = bottom - top + 1
+    val area = rw.toLong() * rh.toLong()
+    if (area <= 0L || area > MAX_BRUSH_REGION_PIXELS) {
+        throw IllegalArgumentException("Область сглаживания слишком большая. Используйте несколько коротких мазков.")
+    }
+    val brush = FloatArray(area.toInt())
+    val radiusSquared = r * r
+    val featherWidth = (r * 0.32f).coerceAtLeast(1f)
+    for (center in centers) {
+        checkCancelled()
+        val x0 = max(left, (center.x - r).toInt())
+        val x1 = min(right, (center.x + r).toInt())
+        val y0 = max(top, (center.y - r).toInt())
+        val y1 = min(bottom, (center.y + r).toInt())
+        for (y in y0..y1) {
+            if ((y - y0) % 8 == 0) checkCancelled()
+            for (x in x0..x1) {
+                val dx = x - center.x
+                val dy = y - center.y
+                val d2 = dx * dx + dy * dy
+                if (d2 >= radiusSquared) continue
+                val t = ((r - sqrt(d2)) / featherWidth).coerceIn(0f, 1f)
+                val alpha = t * t * (3f - 2f * t) * amount
+                val index = (y - top) * rw + x - left
+                brush[index] = 1f - (1f - brush[index]) * (1f - alpha)
+            }
+        }
+    }
+    val original = IntArray(area.toInt())
+    source.getPixels(original, 0, rw, left, top, rw, rh)
+    val face = ByteArray(area.toInt())
+    val maskXs = IntArray(rw) { i -> ((left + i).toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1) }
+    val maskYs = IntArray(rh) { i -> ((top + i).toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1) }
+    for (y in 0 until rh) {
+        checkCancelled()
+        val maskRow = maskYs[y] * maskWidth
+        for (x in 0 until rw) if (faceMask[maskRow + maskXs[x]] >= 0.5f) face[y * rw + x] = 1
+    }
+    val out = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IllegalStateException("Unable to allocate skin smoothing output bitmap")
+    try {
+        val row = IntArray(rw)
+        for (y in 0 until rh) {
+            if (y % 4 == 0) checkCancelled()
+            for (x in 0 until rw) {
+                val index = y * rw + x
+                val center = original[index]
+                val alpha = brush[index]
+                if (alpha <= 0f || face[index].toInt() == 0) {
+                    row[x] = center
+                    continue
+                }
+                val cr = Color.red(center).toFloat()
+                val cg = Color.green(center).toFloat()
+                val cb = Color.blue(center).toFloat()
+                var sr = 0f; var sg = 0f; var sb = 0f; var total = 0f
+                for (oy in -1..1) for (ox in -1..1) {
+                    val nx = x + ox
+                    val ny = y + oy
+                    if (nx !in 0 until rw || ny !in 0 until rh) continue
+                    val ni = ny * rw + nx
+                    if (face[ni].toInt() == 0) continue
+                    val sample = original[ni]
+                    val dr = Color.red(sample) - cr
+                    val dg = Color.green(sample) - cg
+                    val db = Color.blue(sample) - cb
+                    val colorDistance = dr * dr + dg * dg + db * db
+                    val spatial = if (ox == 0 && oy == 0) 4f else if (ox == 0 || oy == 0) 2f else 1f
+                    val weight = spatial / (1f + colorDistance / 900f)
+                    sr += Color.red(sample) * weight
+                    sg += Color.green(sample) * weight
+                    sb += Color.blue(sample) * weight
+                    total += weight
+                }
+                if (total <= 0f) row[x] = center else {
+                    // Keep the effect deliberately subtle: edge-aware averaging softens texture,
+                    // while the feathered mask and low blend preserve facial contours.
+                    val blend = alpha * 0.38f
+                    row[x] = Color.argb(255,
+                        (cr + (sr / total - cr) * blend).toInt().coerceIn(0, 255),
+                        (cg + (sg / total - cg) * blend).toInt().coerceIn(0, 255),
+                        (cb + (sb / total - cb) * blend).toInt().coerceIn(0, 255))
+                }
+            }
+            out.setPixels(row, 0, rw, left, top + y, rw, 1)
+        }
+        return out
+    } catch (error: Throwable) {
+        if (!out.isRecycled) out.recycle()
+        throw error
+    }
+}
+
 /** Feathered local clone/heal brush for small skin imperfections. */
 internal fun healAt(source: Bitmap, x: Float, y: Float, radius: Float): Bitmap {
     if (!x.isFinite() || !y.isFinite() || !radius.isFinite()) return source
