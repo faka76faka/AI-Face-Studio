@@ -694,6 +694,142 @@ internal fun restoreStroke(
     }
 }
 
+/** Local, feathered hair polish brush. Both the stroke and every bilateral sample
+ * are constrained to the segmented hair region, so skin/background stay untouched. */
+internal fun polishHairStroke(
+    source: Bitmap,
+    categories: ByteArray,
+    maskWidth: Int,
+    maskHeight: Int,
+    points: List<Offset>,
+    radius: Float,
+    strength: Float,
+    checkCancelled: () -> Unit = {}
+): Bitmap {
+    val w = source.width
+    val h = source.height
+    if (w < 3 || h < 3 || categories.isEmpty() || maskWidth <= 0 || maskHeight <= 0 ||
+        categories.size.toLong() < maskWidth.toLong() * maskHeight.toLong() ||
+        points.isEmpty() || !radius.isFinite() || !strength.isFinite()) return source
+    val safe = points.filter { it.x.isFinite() && it.y.isFinite() }.take(MAX_BRUSH_CENTERS)
+    if (safe.isEmpty()) return source
+    val r = radius.coerceIn(4f, min(w, h).toFloat())
+    val amount = strength.coerceIn(0f, 1f)
+    if (amount <= 0f) return source
+
+    // Interpolate the path so fast finger movement cannot leave gaps in the polish.
+    val centers = ArrayList<Offset>(min(MAX_BRUSH_CENTERS, safe.size * 2))
+    centers.add(Offset(safe[0].x.coerceIn(0f, (w - 1).toFloat()), safe[0].y.coerceIn(0f, (h - 1).toFloat())))
+    for (i in 1 until safe.size) {
+        val a = centers.last()
+        val b = Offset(safe[i].x.coerceIn(0f, (w - 1).toFloat()), safe[i].y.coerceIn(0f, (h - 1).toFloat()))
+        val distance = kotlin.math.hypot((b.x - a.x).toDouble(), (b.y - a.y).toDouble())
+        val steps = kotlin.math.ceil(distance / (r * 0.30f).coerceAtLeast(1f)).toInt().coerceAtLeast(1)
+        if (steps > MAX_BRUSH_CENTERS - centers.size) throw IllegalArgumentException("Hair polish stroke is too long")
+        for (step in 1..steps) {
+            val t = step.toFloat() / steps
+            centers.add(Offset(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))
+        }
+    }
+
+    val pad = kotlin.math.ceil(r.toDouble()).toInt() + 1
+    val left = max(0, (centers.minOf { it.x } - pad).toInt())
+    val right = min(w - 1, (centers.maxOf { it.x } + pad).toInt())
+    val top = max(0, (centers.minOf { it.y } - pad).toInt())
+    val bottom = min(h - 1, (centers.maxOf { it.y } + pad).toInt())
+    val rw = right - left + 1
+    val rh = bottom - top + 1
+    val area = rw.toLong() * rh.toLong()
+    if (area <= 0L || area > MAX_BRUSH_REGION_PIXELS) throw IllegalArgumentException("Hair polish area is too large")
+    val regionSize = area.toInt()
+    val brush = FloatArray(regionSize)
+    val featherWidth = (r * 0.32f).coerceAtLeast(1f)
+    val radiusSquared = r * r
+    for (center in centers) {
+        checkCancelled()
+        val cx = center.x
+        val cy = center.y
+        val x0 = max(left, (cx - r).toInt())
+        val x1 = min(right, (cx + r).toInt())
+        val y0 = max(top, (cy - r).toInt())
+        val y1 = min(bottom, (cy + r).toInt())
+        for (y in y0..y1) for (x in x0..x1) {
+            val dx = x - cx
+            val dy = y - cy
+            val d2 = dx * dx + dy * dy
+            if (d2 >= radiusSquared) continue
+            val distance = sqrt(d2)
+            val t = ((r - distance) / featherWidth).coerceIn(0f, 1f)
+            val alpha = t * t * (3f - 2f * t) * amount
+            val index = (y - top) * rw + x - left
+            brush[index] = 1f - (1f - brush[index]) * (1f - alpha)
+        }
+    }
+
+    val sourcePatch = IntArray(regionSize)
+    source.getPixels(sourcePatch, 0, rw, left, top, rw, rh)
+    fun isHair(x: Int, y: Int): Boolean {
+        val mx = (x.toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1)
+        val my = (y.toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1)
+        return (categories[my * maskWidth + mx].toInt() and 0xFF) == 1
+    }
+    val output = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IllegalStateException("Unable to allocate hair polish output bitmap")
+    try {
+        val row = IntArray(rw)
+        for (y in top..bottom) {
+            if ((y - top) % 4 == 0) checkCancelled()
+            for (x in left..right) {
+                val index = (y - top) * rw + x - left
+                val brushAlpha = brush[index]
+                val center = sourcePatch[index]
+                if (brushAlpha <= 0f || !isHair(x, y)) {
+                    row[x - left] = center
+                    continue
+                }
+                val cr = Color.red(center).toFloat()
+                val cg = Color.green(center).toFloat()
+                val cb = Color.blue(center).toFloat()
+                var sumR = 0f; var sumG = 0f; var sumB = 0f; var total = 0f
+                var neighbours = 0
+                for (oy in -1..1) for (ox in -1..1) {
+                    val nx = x + ox
+                    val ny = y + oy
+                    if (nx < 0 || nx >= w || ny < 0 || ny >= h || nx < left || nx > right || ny < top || ny > bottom || !isHair(nx, ny)) continue
+                    val sample = sourcePatch[(ny - top) * rw + nx - left]
+                    val nr = Color.red(sample).toFloat()
+                    val ng = Color.green(sample).toFloat()
+                    val nb = Color.blue(sample).toFloat()
+                    val dr = nr - cr; val dg = ng - cg; val db = nb - cb
+                    val colorDistance = dr * dr + dg * dg + db * db
+                    val spatial = if (ox == 0 && oy == 0) 4f else if (ox == 0 || oy == 0) 2f else 1f
+                    val weight = spatial / (1f + colorDistance / 1800f)
+                    sumR += nr * weight; sumG += ng * weight; sumB += nb * weight
+                    total += weight
+                    neighbours++
+                }
+                val confidence = (neighbours / 9f).coerceIn(0f, 1f)
+                val blend = brushAlpha * confidence * 0.42f
+                if (total <= 0f || blend <= 0f) {
+                    row[x - left] = center
+                } else {
+                    row[x - left] = Color.argb(
+                        255,
+                        (cr + (sumR / total - cr) * blend).toInt().coerceIn(0, 255),
+                        (cg + (sumG / total - cg) * blend).toInt().coerceIn(0, 255),
+                        (cb + (sumB / total - cb) * blend).toInt().coerceIn(0, 255)
+                    )
+                }
+            }
+            output.setPixels(row, 0, rw, left, y, rw, 1)
+        }
+        return output
+    } catch (error: Throwable) {
+        if (!output.isRecycled) output.recycle()
+        throw error
+    }
+}
+
 /** Hair-mask-limited bilateral polish. Neighbour samples outside the hair mask are excluded,
  * preventing background/skin colours from bleeding across the hair silhouette. */
 internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: Int, maskHeight: Int, smoothness: Float, shine: Float, checkCancelled: () -> Unit = {}): Bitmap {
