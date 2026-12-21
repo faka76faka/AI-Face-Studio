@@ -240,10 +240,17 @@ internal fun liquifyStroke(
         val distance = kotlin.math.hypot(dx, dy)
         val requiredSteps = kotlin.math.ceil(distance / spacing.toDouble())
         val remainingCenters = MAX_LIQUIFY_CENTERS - centers.size
-        if (!requiredSteps.isFinite() || requiredSteps > remainingCenters.toDouble()) {
+        if (!requiredSteps.isFinite() || requiredSteps > Int.MAX_VALUE.toDouble()) {
             throw IllegalArgumentException("Слишком длинный мазок. Разделите деформацию на несколько коротких движений.")
         }
         val steps = requiredSteps.toInt().coerceAtLeast(1)
+        // The first segment contributes both endpoints; later segments skip
+        // their shared starting endpoint. Account for that before allocating
+        // centers so the hard cap is never exceeded, even temporarily.
+        val segmentCenterCount = steps + if (i == 1) 1 else 0
+        if (segmentCenterCount > remainingCenters) {
+            throw IllegalArgumentException("Слишком длинный мазок. Разделите деформацию на несколько коротких движений.")
+        }
         val scaledDx = dx * amount.toDouble()
         val scaledDy = dy * amount.toDouble()
         val shiftLength = kotlin.math.hypot(scaledDx, scaledDy)
