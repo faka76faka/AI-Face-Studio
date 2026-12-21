@@ -576,10 +576,17 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
         val smooth = smoothness.coerceIn(0f, 1f) * 0.38f
         val gloss = shine.coerceIn(0f, 1f) * 0.12f
 
+        // Map photo coordinates to the segmentation grid once. The bilateral
+        // neighbourhood checks call isHair up to nine times per output pixel;
+        // doing float division in that inner loop needlessly multiplies the cost.
+        val maskX = IntArray(w) { x ->
+            (x.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
+        }
+        val maskY = IntArray(h) { y ->
+            (y.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
+        }
         fun isHair(px: Int, py: Int): Boolean {
-            val mx = (px.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
-            val my = (py.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
-            return (categories[my * maskWidth + mx].toInt() and 0xFF) == 1
+            return (categories[maskY[py] * maskWidth + maskX[px]].toInt() and 0xFF) == 1
         }
 
         for (y in 1 until h - 1) {
