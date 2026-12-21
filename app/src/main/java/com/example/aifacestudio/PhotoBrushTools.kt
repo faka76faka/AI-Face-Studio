@@ -170,6 +170,15 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
             val influence = weight * weight * amount
             val sampleX = (px - shiftX * influence).coerceIn(0f, (w - 1).toFloat())
             val sampleY = (py - shiftY * influence).coerceIn(0f, (h - 1).toFloat())
+            // A hair pixel must not pull skin or background into the strand edge.
+            // Validate the source coordinate against the same segmentation mask
+            // before bilinear sampling; otherwise a boundary stroke can smear
+            // non-hair pixels into the editable hair region.
+            if (protectionMask != null) {
+                val sourceMaskX = (sampleX / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
+                val sourceMaskY = (sampleY / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
+                if (protectionMask[sourceMaskY * maskWidth + sourceMaskX] < 0.30f) continue
+            }
             val localX = (sampleX - patchLeft).coerceIn(0f, (patchWidth - 1).toFloat())
             val localY = (sampleY - patchTop).coerceIn(0f, (patchHeight - 1).toFloat())
             val x0 = localX.toInt()
