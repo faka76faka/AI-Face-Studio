@@ -120,7 +120,12 @@ internal fun smoothSkinStroke(
                 val cr = Color.red(center).toFloat()
                 val cg = Color.green(center).toFloat()
                 val cb = Color.blue(center).toFloat()
-                var sr = 0f; var sg = 0f; var sb = 0f; var total = 0f
+                // Smooth luminance rather than averaging RGB channels independently.
+                // This keeps local skin hue and chroma stable, avoiding the washed-out
+                // patches that a conventional blur can create around freckles and blush.
+                var smoothLuma = 0f
+                var total = 0f
+                val centerLuma = 0.299f * cr + 0.587f * cg + 0.114f * cb
                 for (oy in -1..1) for (ox in -1..1) {
                     val nx = x + ox
                     val ny = y + oy
@@ -128,25 +133,25 @@ internal fun smoothSkinStroke(
                     val ni = ny * rw + nx
                     if (face[ni] <= 0f) continue
                     val sample = original[ni]
-                    val dr = Color.red(sample) - cr
-                    val dg = Color.green(sample) - cg
-                    val db = Color.blue(sample) - cb
-                    val colorDistance = dr * dr + dg * dg + db * db
+                    val sr = Color.red(sample).toFloat()
+                    val sg = Color.green(sample).toFloat()
+                    val sb = Color.blue(sample).toFloat()
+                    val sampleLuma = 0.299f * sr + 0.587f * sg + 0.114f * sb
+                    val lumaDifference = sampleLuma - centerLuma
                     val spatial = if (ox == 0 && oy == 0) 4f else if (ox == 0 || oy == 0) 2f else 1f
-                    val weight = spatial * face[ni] / (1f + colorDistance / 900f)
-                    sr += Color.red(sample) * weight
-                    sg += Color.green(sample) * weight
-                    sb += Color.blue(sample) * weight
+                    val weight = spatial * face[ni] / (1f + lumaDifference * lumaDifference / 500f)
+                    smoothLuma += sampleLuma * weight
                     total += weight
                 }
                 if (total <= 0f) row[x] = center else {
-                    // Keep the effect deliberately subtle: edge-aware averaging softens texture,
-                    // while the feathered mask and low blend preserve facial contours.
-                    val blend = alpha * face[index] * 0.38f
+                    // Apply a restrained luminance-only correction. Fine color detail
+                    // remains intact, while the feathered brush softens harsh texture.
+                    val blend = alpha * face[index] * 0.30f
+                    val delta = (smoothLuma / total - centerLuma) * blend
                     row[x] = Color.argb(255,
-                        (cr + (sr / total - cr) * blend).toInt().coerceIn(0, 255),
-                        (cg + (sg / total - cg) * blend).toInt().coerceIn(0, 255),
-                        (cb + (sb / total - cb) * blend).toInt().coerceIn(0, 255))
+                        (cr + delta).toInt().coerceIn(0, 255),
+                        (cg + delta).toInt().coerceIn(0, 255),
+                        (cb + delta).toInt().coerceIn(0, 255))
                 }
             }
             out.setPixels(row, 0, rw, left, top + y, rw, 1)
