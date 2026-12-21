@@ -167,7 +167,7 @@ private val hairColors = listOf(
     "Фиолетовый" to android.graphics.Color.rgb(120, 70, 165)
 )
 
-private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val faceSlimming: Float = 0f, val jawSlimming: Float = 0f, val glassesStyle: Int = -1)
+private data class FaceEffectSettings(val smoothing: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val faceSlimming: Float = 0f, val jawSlimming: Float = 0f, val chinLength: Float = 0f, val eyeEnlarge: Float = 0f, val glassesStyle: Int = -1)
 
 private data class EditorSnapshot(
     val preset: Preset,
@@ -1343,6 +1343,12 @@ private fun FaceStudioApp() {
                             AdjustmentSlider("Сузить линию челюсти", activeSettings.jawSlimming, 0f..1f) { value ->
                                 updateFaceSetting { settings -> settings.copy(jawSlimming = value.coerceIn(0f, 1f)) }
                             }
+                            AdjustmentSlider("Удлинить подбородок", activeSettings.chinLength, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(chinLength = value.coerceIn(0f, 1f)) }
+                            }
+                            AdjustmentSlider("Увеличить глаза", activeSettings.eyeEnlarge, 0f..1f) { value ->
+                                updateFaceSetting { settings -> settings.copy(eyeEnlarge = value.coerceIn(0f, 1f)) }
+                            }
                             AdjustmentSlider("Сузить нос", activeSettings.noseSlimming, 0f..1f) { value ->
                                 updateFaceSetting { settings -> settings.copy(noseSlimming = value.coerceIn(0f, 1f)) }
                             }
@@ -1812,7 +1818,7 @@ private fun applyFaceEffects(
     settings: List<FaceEffectSettings>,
     checkCancelled: () -> Unit = {}
 ): Bitmap {
-    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.faceSlimming > 0f || it.jawSlimming > 0f || it.glassesStyle >= 0 }) return source
+    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.faceSlimming > 0f || it.jawSlimming > 0f || it.chinLength > 0f || it.eyeEnlarge > 0f || it.glassesStyle >= 0 }) return source
     val width = source.width
     val height = source.height
     val needsImmutableSourcePixels = settings.any { it.smoothing > 0f || it.eyeBrightening > 0f }
@@ -1989,6 +1995,33 @@ private fun applyFaceEffects(
                     1f + effect.jawSlimming.coerceIn(0f, 1f) * 0.12f, 1f,
                     checkCancelled = checkCancelled
                 )
+            }
+        }
+        if (effect.chinLength > 0f) {
+            val faceOval = face.getContour(FaceContour.FACE)?.points.orEmpty()
+            val chinPoints = faceOval.filter { it.y >= bounds.top + bounds.height() * 0.72f }
+            if (chinPoints.size >= 3) {
+                warpFaceFeature(
+                    result, width, height, averagePointX(chinPoints), averagePointY(chinPoints),
+                    bounds.width() * 0.22f, bounds.height() * 0.13f,
+                    1f, 1f - effect.chinLength.coerceIn(0f, 1f) * 0.12f,
+                    offsetY = -bounds.height() * 0.012f * effect.chinLength.coerceIn(0f, 1f),
+                    checkCancelled = checkCancelled
+                )
+            }
+        }
+        if (effect.eyeEnlarge > 0f) {
+            val eyeScale = 1f - effect.eyeEnlarge.coerceIn(0f, 1f) * 0.13f
+            listOf(FaceContour.LEFT_EYE, FaceContour.RIGHT_EYE).forEach { eyeContour ->
+                val eyePoints = face.getContour(eyeContour)?.points.orEmpty()
+                if (eyePoints.size >= 4) {
+                    warpFaceFeature(
+                        result, width, height, averagePointX(eyePoints), averagePointY(eyePoints),
+                        bounds.width() * 0.105f, bounds.height() * 0.065f,
+                        eyeScale, eyeScale,
+                        checkCancelled = checkCancelled
+                    )
+                }
             }
         }
         if (effect.noseSlimming > 0f) {
