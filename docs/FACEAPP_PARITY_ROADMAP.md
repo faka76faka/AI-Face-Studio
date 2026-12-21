@@ -393,3 +393,11 @@ Performance and peak memory still need measurement on the target Android tablet;
 - The current CI build verifies compilation and APK packaging, not visual equivalence or runtime performance. Target-device checks on Xiaomi Pad 8 and Redmi Note 14 remain outstanding.
 
 - The local healing brush now keeps one immutable full-image pixel buffer and writes only the affected brush rows into its output bitmap. This removes a redundant second full-resolution IntArray allocation while preserving the original-source sampling used for the clone/heal blend.
+
+
+## Additional hairstyle-transfer candidate review (December 2026)
+
+- **Xiaojiu-z/Stable-Hair** is an Apache-2.0 PyTorch implementation of a two-stage diffusion hairstyle-transfer method. The official repository describes a Stable Diffusion 1.5 / Diffusers pipeline and asks users to download separate pretrained stage-1 and stage-2 weights from Google Drive.
+- The method is relevant to the product goal because it transfers a reference hairstyle while attempting to preserve identity and background. However, the published implementation is a Python/PyTorch research pipeline, not an Android/ARM64 package. The README also warns that results depend strongly on the bald-conversion stage and that the released training data is limited to aligned/cropped FFHQ face images.
+- **Decision:** do not bundle or expose it as an Android feature yet. The repository license alone does not establish redistribution rights for separately hosted checkpoints, and there is no verified mobile inference path, quantized model, 8 GB RAM profile, or target-device benchmark. It may be evaluated later as an optional PC/local backend, but only after checkpoint licensing and deployment requirements are independently verified.
+- Source: https://github.com/Xiaojiu-z/Stable-Hair
