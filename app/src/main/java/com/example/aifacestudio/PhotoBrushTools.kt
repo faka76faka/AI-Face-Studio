@@ -646,8 +646,11 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
     // The clone source is read from the immutable original, never from pixels already
     // retouched earlier in this stroke. This prevents smearing and order-dependent trails.
     val offset = (r * 1.8f).toInt().coerceAtLeast(4)
-    val sampleLeft = max(0, outputLeft - offset)
-    val sampleRight = min(w - 1, outputRight + offset)
+    // Try two source distances on both sides. The wider patch lets each center
+    // choose a nearby hair texture without repeatedly stamping one fixed strip.
+    val maxSourceOffset = (offset * 1.45f).toInt().coerceAtLeast(offset)
+    val sampleLeft = max(0, outputLeft - maxSourceOffset)
+    val sampleRight = min(w - 1, outputRight + maxSourceOffset)
     val sampleWidth = sampleRight - sampleLeft + 1
     val outputWidth = outputRight - outputLeft + 1
     val sourceRow = IntArray(sampleWidth)
@@ -686,7 +689,35 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
         val centerX = centers[index].x.toInt().coerceIn(0, w - 1)
         centerXs[index] = centerX
         centerYs[index] = centers[index].y.toInt().coerceIn(0, h - 1)
-        sampleXs[index] = if (centerX + offset + r < w) centerX + offset else (centerX - offset).coerceAtLeast(0)
+        val centerY = centers[index].y.toInt().coerceIn(0, h - 1)
+        val targetColor = source.getPixel(centerX, centerY)
+        val targetR = Color.red(targetColor)
+        val targetG = Color.green(targetColor)
+        val targetB = Color.blue(targetColor)
+        var bestX = -1
+        var bestDistance = Long.MAX_VALUE
+        val offsets = intArrayOf(offset, maxSourceOffset)
+        val directions = intArrayOf(-1, 1)
+        for (candidateOffset in offsets) for (direction in directions) {
+            val candidateX = centerX + candidateOffset * direction
+            if (candidateX !in 0 until w) continue
+            if (hairCategories != null) {
+                val candidateMaskX = (candidateX.toLong() * hairMaskWidth / w).toInt().coerceIn(0, hairMaskWidth - 1)
+                val candidateMaskY = (centerY.toLong() * hairMaskHeight / h).toInt().coerceIn(0, hairMaskHeight - 1)
+                if ((hairCategories[candidateMaskY * hairMaskWidth + candidateMaskX].toInt() and 0xFF) != 1) continue
+            }
+            val candidate = source.getPixel(candidateX, centerY)
+            val dr = Color.red(candidate) - targetR
+            val dg = Color.green(candidate) - targetG
+            val db = Color.blue(candidate) - targetB
+            val distance = dr.toLong() * dr + dg.toLong() * dg + db.toLong() * db
+            if (distance < bestDistance) {
+                bestDistance = distance
+                bestX = candidateX
+            }
+        }
+        // If the local row has no valid hair sample, leave this center inactive.
+        sampleXs[index] = bestX
         centerLefts[index] = max(outputLeft, centerX - r.toInt())
         centerRights[index] = min(outputRight, centerX + r.toInt())
     }
@@ -721,6 +752,7 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
                 val dy = py - centerYs[centerIndex]
                 if (kotlin.math.abs(dy) >= r) continue
                 val sx = sampleXs[centerIndex]
+                if (sx < 0) continue
                 val left = centerLefts[centerIndex]
                 val right = centerRights[centerIndex]
                 for (px in left..right) {
