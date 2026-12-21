@@ -713,7 +713,7 @@ internal fun polishHairStroke(
         points.isEmpty() || !radius.isFinite() || !strength.isFinite()) return source
     val safe = points.filter { it.x.isFinite() && it.y.isFinite() }.take(MAX_BRUSH_CENTERS)
     if (safe.isEmpty()) return source
-    val r = radius.coerceIn(4f, min(w, h).toFloat())
+    val r = radius.coerceIn(1f, min(w, h).toFloat())
     val amount = strength.coerceIn(0f, 1f)
     if (amount <= 0f) return source
 
