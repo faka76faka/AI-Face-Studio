@@ -1795,6 +1795,7 @@ private fun applyUnderEyeBrightening(
     eyeX: Float,
     eyeY: Float,
     amount: Float,
+    eyeContour: List<android.graphics.PointF> = emptyList(),
     checkCancelled: () -> Unit = {}
 ) {
     val centerY = eyeY + bounds.height() * 0.045f
@@ -1811,6 +1812,9 @@ private fun applyUnderEyeBrightening(
             val ny = (y - centerY) / radiusY
             val distance = nx * nx + ny * ny
             if (distance >= 1f) continue
+            // Never brighten the eye itself, eyelid or lash line. The contour
+            // is model-detected, so this follows the actual eye shape.
+            if (eyeContour.size >= 4 && pointInsidePolygon(x.toFloat(), y.toFloat(), eyeContour)) continue
             val falloff = 1f - distance
             // Brighten the existing skin tone instead of painting a fixed peach
             // overlay. This preserves the person's natural hue and avoids a
@@ -2043,11 +2047,17 @@ private fun applyFaceEffects(
         if (underEyeAmount > 0f) {
             val leftEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE)?.position
             if (leftEye != null) {
-                applyUnderEyeBrightening(result, width, height, bounds, leftEye.x, leftEye.y, underEyeAmount, checkCancelled)
+                applyUnderEyeBrightening(
+                    result, width, height, bounds, leftEye.x, leftEye.y, underEyeAmount,
+                    face.getContour(FaceContour.LEFT_EYE)?.points.orEmpty(), checkCancelled
+                )
             }
             val rightEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE)?.position
             if (rightEye != null) {
-                applyUnderEyeBrightening(result, width, height, bounds, rightEye.x, rightEye.y, underEyeAmount, checkCancelled)
+                applyUnderEyeBrightening(
+                    result, width, height, bounds, rightEye.x, rightEye.y, underEyeAmount,
+                    face.getContour(FaceContour.RIGHT_EYE)?.points.orEmpty(), checkCancelled
+                )
             }
         }
         val lipstickAmount = effect.lipstick.coerceIn(0f, 1f) * 0.58f
