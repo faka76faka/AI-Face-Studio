@@ -440,7 +440,7 @@ internal fun liquifyStroke(
     }
 }
 
-internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, checkCancelled: () -> Unit = {}, hairCategories: ByteArray? = null, hairMaskWidth: Int = 0, hairMaskHeight: Int = 0, faceProtectionMask: FloatArray? = null, faceMaskWidth: Int = 0, faceMaskHeight: Int = 0): Bitmap {
+internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, checkCancelled: () -> Unit = {}, hairCategories: ByteArray? = null, hairMaskWidth: Int = 0, hairMaskHeight: Int = 0, faceProtectionMask: FloatArray? = null, faceMaskWidth: Int = 0, faceMaskHeight: Int = 0, strength: Float = 1f): Bitmap {
     if (points.isEmpty() || !radius.isFinite()) return source
     if (points.any { !it.x.isFinite() || !it.y.isFinite() }) return source
     val w = source.width
@@ -451,6 +451,8 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
         faceProtectionMask.size.toLong() < faceMaskWidth.toLong() * faceMaskHeight.toLong())) return source
     val safePoints = clampBrushPoints(points, w, h)
     val r = radius.coerceIn(3f, 90f)
+    val safeStrength = strength.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+    if (safeStrength <= 0f) return source
     val spacing = (r * 0.30f).coerceAtLeast(2f)
     val centers = ArrayList<Offset>()
     for (i in safePoints.indices) {
@@ -632,7 +634,7 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
                 val totalWeight = weightAccum[index]
                 if (totalWeight <= 0f) continue
                 val original = originalRow[index]
-                val alpha = totalWeight.coerceIn(0f, 1f)
+                val alpha = totalWeight.coerceIn(0f, 1f) * safeStrength
                 val sampleR = redAccum[index] / totalWeight
                 val sampleG = greenAccum[index] / totalWeight
                 val sampleB = blueAccum[index] / totalWeight
