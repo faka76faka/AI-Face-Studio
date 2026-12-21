@@ -416,3 +416,8 @@ Performance and peak memory still need measurement on the target Android tablet;
 - Hair detection is a preparation step only; the original hair color remains unchanged until the user explicitly chooses a shade.
 - This prevents opening the hair tools from unexpectedly recoloring a user's hair to the default brunette swatch.
 - The change does not add hairstyle replacement. Reference-based hairstyle transfer remains a separate model/runtime task and is not represented as implemented.
+
+
+### Interactive brush preview workload (0.9.24)
+
+The live brush preview uses a maximum 720 px longest edge instead of 840 px on large source images. This reduces the preview pixel workload while the finger is moving; the committed stroke is still rendered against the full-resolution source after the gesture ends. This is a preview-performance trade-off, not a GPU backend or a claim of measured device FPS. Physical-device latency and visual quality still require validation on the target phones/tablets.
