@@ -1804,18 +1804,25 @@ private fun applyUnderEyeBrightening(
     val x1 = (eyeX + radiusX).toInt().coerceIn(0, width - 1)
     val y0 = (centerY - radiusY).toInt().coerceIn(0, height - 1)
     val y1 = (centerY + radiusY).toInt().coerceIn(0, height - 1)
-    val overlayColor = android.graphics.Color.rgb(238, 219, 204)
     for (y in y0..y1) {
         if ((y - y0) % 8 == 0) checkCancelled()
         for (x in x0..x1) {
-        val nx = (x - eyeX) / radiusX
-        val ny = (y - centerY) / radiusY
-        val distance = nx * nx + ny * ny
-        if (distance >= 1f) continue
-        val falloff = 1f - distance
-        val alpha = amount * falloff * falloff
-        val offset = y * width + x
-        pixels[offset] = blendOverlay(pixels[offset], overlayColor, alpha)
+            val nx = (x - eyeX) / radiusX
+            val ny = (y - centerY) / radiusY
+            val distance = nx * nx + ny * ny
+            if (distance >= 1f) continue
+            val falloff = 1f - distance
+            // Brighten the existing skin tone instead of painting a fixed peach
+            // overlay. This preserves the person's natural hue and avoids a
+            // visible warm patch under the eyes.
+            val factor = 1f + amount.coerceIn(0f, 0.32f) * falloff * falloff * 0.72f
+            val offset = y * width + x
+            val color = pixels[offset]
+            pixels[offset] = android.graphics.Color.rgb(
+                (android.graphics.Color.red(color) * factor).toInt().coerceIn(0, 255),
+                (android.graphics.Color.green(color) * factor).toInt().coerceIn(0, 255),
+                (android.graphics.Color.blue(color) * factor).toInt().coerceIn(0, 255)
+            )
         }
     }
 }
