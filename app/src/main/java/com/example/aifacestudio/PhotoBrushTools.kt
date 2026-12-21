@@ -106,7 +106,10 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
 
     // A long finger movement should not pull pixels across the entire photo.
     // Clamp displacement and read only the source patch needed for this brush stroke.
-    val dragLength = sqrt(drag.x * drag.x + drag.y * drag.y)
+    // hypot scales its inputs before squaring, avoiding Float overflow for
+    // very large but finite pointer deltas. A naive x*x + y*y becomes Infinity,
+    // and Infinity * 0 would otherwise poison the sampled coordinates with NaN.
+    val dragLength = kotlin.math.hypot(drag.x, drag.y)
     val maxShift = r * 0.65f
     val shiftScale = if (dragLength > maxShift && dragLength > 0f) maxShift / dragLength else 1f
     val shiftX = drag.x * shiftScale
