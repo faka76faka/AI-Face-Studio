@@ -2400,13 +2400,13 @@ private fun applyCheekBlush(
     pixels: IntArray,
     width: Int,
     height: Int,
-    face: Face,
+    face: FaceGeometry,
     contour: Int,
     bounds: android.graphics.Rect,
     amount: Float,
     checkCancelled: () -> Unit = {}
 ) {
-    val points = face.getContour(contour)?.points ?: return
+    val points = face.getContour(contour) ?: return
     if (points.size < 3) return
     val centerX = averagePointX(points)
     val centerY = averagePointY(points)
@@ -2436,13 +2436,13 @@ private fun applyCheekLift(
     pixels: IntArray,
     width: Int,
     height: Int,
-    face: Face,
+    face: FaceGeometry,
     contour: Int,
     bounds: android.graphics.Rect,
     amount: Float,
     checkCancelled: () -> Unit = {}
 ) {
-    val points = face.getContour(contour)?.points ?: return
+    val points = face.getContour(contour) ?: return
     if (points.size < 3) return
     warpFaceFeature(
         pixels, width, height, averagePointX(points), averagePointY(points),
@@ -2452,13 +2452,73 @@ private fun applyCheekLift(
     )
 }
 
+/**
+ * Immutable face geometry detached from ML Kit's original image coordinate space.
+ * Preview rendering can scale every landmark and contour together with its bitmap,
+ * while export continues to use the original full-resolution detector coordinates.
+ */
+private data class FaceGeometry(
+    val bounds: android.graphics.Rect,
+    private val landmarks: Map<Int, android.graphics.PointF>,
+    private val contours: Map<Int, List<android.graphics.PointF>>
+) {
+    fun getLandmark(type: Int): android.graphics.PointF? = landmarks[type]
+    fun getContour(type: Int): List<android.graphics.PointF>? = contours[type]
+
+    companion object {
+        private val landmarkTypes = listOf(
+            com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE,
+            com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE,
+            com.google.mlkit.vision.face.FaceLandmark.MOUTH_LEFT,
+            com.google.mlkit.vision.face.FaceLandmark.MOUTH_RIGHT
+        )
+        private val contourTypes = listOf(
+            FaceContour.FACE,
+            FaceContour.LEFT_CHEEK,
+            FaceContour.RIGHT_CHEEK,
+            FaceContour.LEFT_EYE,
+            FaceContour.RIGHT_EYE,
+            FaceContour.UPPER_LIP_TOP,
+            FaceContour.LOWER_LIP_BOTTOM,
+            FaceContour.NOSE_BRIDGE,
+            FaceContour.NOSE_BOTTOM
+        )
+
+        fun from(face: Face, scale: Float = 1f): FaceGeometry {
+            val safeScale = scale.takeIf { it.isFinite() && it > 0f } ?: 1f
+            val sourceBounds = face.boundingBox
+            val scaledBounds = android.graphics.Rect(
+                (sourceBounds.left * safeScale).toInt(),
+                (sourceBounds.top * safeScale).toInt(),
+                (sourceBounds.right * safeScale).toInt().coerceAtLeast((sourceBounds.left * safeScale).toInt() + 1),
+                (sourceBounds.bottom * safeScale).toInt().coerceAtLeast((sourceBounds.top * safeScale).toInt() + 1)
+            )
+            val scaledLandmarks = landmarkTypes.mapNotNull { type ->
+                face.getLandmark(type)?.position?.let { point ->
+                    type to android.graphics.PointF(point.x * safeScale, point.y * safeScale)
+                }
+            }.toMap()
+            val scaledContours = contourTypes.mapNotNull { type ->
+                face.getContour(type)?.points?.takeIf { it.isNotEmpty() }?.let { points ->
+                    type to points.map { point ->
+                        android.graphics.PointF(point.x * safeScale, point.y * safeScale)
+                    }
+                }
+            }.toMap()
+            return FaceGeometry(scaledBounds, scaledLandmarks, scaledContours)
+        }
+    }
+}
+
 private fun applyFaceEffects(
     source: Bitmap,
     faces: List<Face>,
     settings: List<FaceEffectSettings>,
-    checkCancelled: () -> Unit = {}
+    checkCancelled: () -> Unit = {},
+    faceGeometryOverride: List<FaceGeometry>? = null
 ): Bitmap {
-    if (faces.isEmpty()) return source
+    val faceGeometries = faceGeometryOverride ?: faces.map { FaceGeometry.from(it) }
+    if (faceGeometries.isEmpty()) return source
     val width = source.width
     val height = source.height
     if (width < 3 || height < 3) return source
@@ -2495,10 +2555,10 @@ private fun applyFaceEffects(
     // from an immutable source buffer. Other effects can safely modify the result array.
     val result = if (needsImmutableSourcePixels) pixels.copyOf() else pixels
 
-    faces.forEachIndexed { index, face ->
+    faceGeometries.forEachIndexed { index, face ->
         checkCancelled()
         val effect = safeSettings.getOrNull(index) ?: FaceEffectSettings()
-        val bounds = face.boundingBox
+        val bounds = face.bounds
         val left = bounds.left.coerceIn(1, width - 2)
         val right = bounds.right.coerceIn(1, width - 2)
         val top = bounds.top.coerceIn(1, height - 2)
@@ -2512,10 +2572,10 @@ private fun applyFaceEffects(
         val eyeAmount = effect.eyeBrightening.coerceIn(0f, 1f) * 0.28f
 
         if (smoothAmount > 0f || wrinkleAmount > 0f || eyeAmount > 0f) {
-            val leftEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE)?.position
-            val rightEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE)?.position
-            val mouthLeft = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_LEFT)?.position
-            val mouthRight = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_RIGHT)?.position
+            val leftEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE)
+            val rightEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE)
+            val mouthLeft = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_LEFT)
+            val mouthRight = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_RIGHT)
             val eyeRadius2 = (rx * 0.13f) * (rx * 0.13f)
             val mouthRadius2 = (rx * 0.17f) * (rx * 0.17f)
             val leftEyeX = leftEye?.x ?: Float.NaN
@@ -2628,7 +2688,7 @@ private fun applyFaceEffects(
 
     // The immutable source pixel buffer is no longer needed after skin and eye processing.
 
-    faces.forEachIndexed { index, face ->
+    faceGeometries.forEachIndexed { index, face ->
         checkCancelled()
         val effect = safeSettings.getOrNull(index) ?: FaceEffectSettings()
         val bounds = face.boundingBox
@@ -2639,25 +2699,25 @@ private fun applyFaceEffects(
         }
         val underEyeAmount = effect.underEyeBrightening.coerceIn(0f, 1f) * 0.32f
         if (underEyeAmount > 0f) {
-            val leftEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE)?.position
+            val leftEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE)
             if (leftEye != null) {
                 applyUnderEyeBrightening(
                     result, width, height, bounds, leftEye.x, leftEye.y, underEyeAmount,
-                    face.getContour(FaceContour.LEFT_EYE)?.points.orEmpty(), checkCancelled
+                    face.getContour(FaceContour.LEFT_EYE).orEmpty(), checkCancelled
                 )
             }
-            val rightEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE)?.position
+            val rightEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE)
             if (rightEye != null) {
                 applyUnderEyeBrightening(
                     result, width, height, bounds, rightEye.x, rightEye.y, underEyeAmount,
-                    face.getContour(FaceContour.RIGHT_EYE)?.points.orEmpty(), checkCancelled
+                    face.getContour(FaceContour.RIGHT_EYE).orEmpty(), checkCancelled
                 )
             }
         }
         val lipstickAmount = effect.lipstick.coerceIn(0f, 1f) * 0.58f
         if (lipstickAmount > 0f) {
-            val upperLip = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty()
-            val lowerLip = face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
+            val upperLip = face.getContour(FaceContour.UPPER_LIP_TOP).orEmpty()
+            val lowerLip = face.getContour(FaceContour.LOWER_LIP_BOTTOM).orEmpty()
             val lipPolygon = upperLip + lowerLip.asReversed()
             if (lipPolygon.size >= 6) {
                 val minX = lipPolygon.minOf { it.x }.toInt().coerceIn(0, width - 1)
@@ -2675,7 +2735,7 @@ private fun applyFaceEffects(
             }
         }
         if (effect.faceSlimming > 0f) {
-            val faceOval = face.getContour(FaceContour.FACE)?.points.orEmpty()
+            val faceOval = face.getContour(FaceContour.FACE).orEmpty()
             if (faceOval.size >= 8) {
                 warpFaceFeature(
                     result, width, height, averagePointX(faceOval), averagePointY(faceOval),
@@ -2686,7 +2746,7 @@ private fun applyFaceEffects(
             }
         }
         if (effect.jawSlimming > 0f) {
-            val lowerFacePoints = face.getContour(FaceContour.FACE)?.points.orEmpty()
+            val lowerFacePoints = face.getContour(FaceContour.FACE).orEmpty()
                 .filter { it.y >= bounds.top + bounds.height() * 0.56f }
             if (lowerFacePoints.size >= 4) {
                 warpFaceFeature(
@@ -2698,7 +2758,7 @@ private fun applyFaceEffects(
             }
         }
         if (effect.chinLength > 0f) {
-            val faceOval = face.getContour(FaceContour.FACE)?.points.orEmpty()
+            val faceOval = face.getContour(FaceContour.FACE).orEmpty()
             val chinPoints = faceOval.filter { it.y >= bounds.top + bounds.height() * 0.72f }
             if (chinPoints.size >= 3) {
                 warpFaceFeature(
@@ -2713,7 +2773,7 @@ private fun applyFaceEffects(
         if (effect.eyeEnlarge > 0f) {
             val eyeScale = 1f - effect.eyeEnlarge.coerceIn(0f, 1f) * 0.13f
             listOf(FaceContour.LEFT_EYE, FaceContour.RIGHT_EYE).forEach { eyeContour ->
-                val eyePoints = face.getContour(eyeContour)?.points.orEmpty()
+                val eyePoints = face.getContour(eyeContour).orEmpty()
                 if (eyePoints.size >= 4) {
                     warpFaceFeature(
                         result, width, height, averagePointX(eyePoints), averagePointY(eyePoints),
@@ -2725,7 +2785,7 @@ private fun applyFaceEffects(
             }
         }
         if (effect.foreheadHeight > 0f) {
-            val upperFacePoints = face.getContour(FaceContour.FACE)?.points.orEmpty()
+            val upperFacePoints = face.getContour(FaceContour.FACE).orEmpty()
                 .filter { it.y <= bounds.top + bounds.height() * 0.43f }
             if (upperFacePoints.size >= 3) {
                 warpFaceFeature(
@@ -2739,7 +2799,7 @@ private fun applyFaceEffects(
         if (effect.cheekVolume > 0f) {
             val cheekScale = 1f - effect.cheekVolume.coerceIn(0f, 1f) * 0.09f
             listOf(FaceContour.LEFT_CHEEK, FaceContour.RIGHT_CHEEK).forEach { cheekContour ->
-                val cheekPoints = face.getContour(cheekContour)?.points.orEmpty()
+                val cheekPoints = face.getContour(cheekContour).orEmpty()
                 if (cheekPoints.size >= 3) {
                     warpFaceFeature(
                         result, width, height, averagePointX(cheekPoints), averagePointY(cheekPoints),
@@ -2751,8 +2811,8 @@ private fun applyFaceEffects(
             }
         }
         if (effect.noseSlimming > 0f) {
-            val nosePoints = face.getContour(FaceContour.NOSE_BRIDGE)?.points.orEmpty() +
-                face.getContour(FaceContour.NOSE_BOTTOM)?.points.orEmpty()
+            val nosePoints = face.getContour(FaceContour.NOSE_BRIDGE).orEmpty() +
+                face.getContour(FaceContour.NOSE_BOTTOM).orEmpty()
             if (nosePoints.size >= 2) {
                 val centerX = averagePointX(nosePoints)
                 val centerY = averagePointY(nosePoints)
@@ -2765,8 +2825,8 @@ private fun applyFaceEffects(
             }
         }
         if (effect.lipPlump > 0f) {
-            val lipPoints = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty() +
-                face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
+            val lipPoints = face.getContour(FaceContour.UPPER_LIP_TOP).orEmpty() +
+                face.getContour(FaceContour.LOWER_LIP_BOTTOM).orEmpty()
             if (lipPoints.size >= 4) {
                 val centerX = averagePointX(lipPoints)
                 val centerY = averagePointY(lipPoints)
@@ -2792,12 +2852,12 @@ private fun applyFaceEffects(
             checkCancelled()
             val amount = (safeSettings.getOrNull(index)?.smile ?: 0f).coerceIn(0f, 1f)
             if (amount <= 0f) return@forEachIndexed
-            val upper = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty()
-            val lower = face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
+            val upper = face.getContour(FaceContour.UPPER_LIP_TOP).orEmpty()
+            val lower = face.getContour(FaceContour.LOWER_LIP_BOTTOM).orEmpty()
             val mouthPoints = upper + lower
             if (mouthPoints.size < 4) return@forEachIndexed
-            val leftLandmark = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_LEFT)?.position
-            val rightLandmark = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_RIGHT)?.position
+            val leftLandmark = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_LEFT)
+            val rightLandmark = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_RIGHT)
             val leftX = (leftLandmark?.x ?: mouthPoints.minOf { it.x }).coerceIn(1f, (width - 2).toFloat())
             val rightX = (rightLandmark?.x ?: mouthPoints.maxOf { it.x }).coerceIn(1f, (width - 2).toFloat())
             if (rightX - leftX < 4f) return@forEachIndexed
@@ -2845,7 +2905,7 @@ private fun applyFaceEffects(
     val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     try {
         output.setPixels(result, 0, width, 0, 0, width, height)
-        drawGlassesOverlay(output, faces, safeSettings, checkCancelled)
+        drawGlassesOverlay(output, faceGeometries, safeSettings, checkCancelled)
         return output
     } catch (error: Throwable) {
         // Cancellation can happen during the final overlay pass. Do not retain
@@ -2857,7 +2917,7 @@ private fun applyFaceEffects(
 
 private fun drawGlassesOverlay(
     output: Bitmap,
-    faces: List<Face>,
+    faces: List<FaceGeometry>,
     settings: List<FaceEffectSettings>,
     checkCancelled: () -> Unit = {}
 ) {
@@ -2866,11 +2926,11 @@ private fun drawGlassesOverlay(
         checkCancelled()
         val style = settings.getOrNull(index)?.glassesStyle ?: -1
         if (style !in 0..3) return@forEachIndexed
-        val leftEye = face.getContour(FaceContour.LEFT_EYE)?.points.orEmpty()
-        val rightEye = face.getContour(FaceContour.RIGHT_EYE)?.points.orEmpty()
+        val leftEye = face.getContour(FaceContour.LEFT_EYE).orEmpty()
+        val rightEye = face.getContour(FaceContour.RIGHT_EYE).orEmpty()
         if (leftEye.size < 5 || rightEye.size < 5) return@forEachIndexed
 
-        val bounds = face.boundingBox
+        val bounds = face.bounds
         val scale = bounds.width().coerceAtLeast(1).toFloat()
         val strokeWidth = when (style) {
             0 -> scale * 0.026f
@@ -3156,8 +3216,7 @@ private fun renderPreviewBitmap(
             it.cheekVolume > 0f || it.foreheadHeight > 0f || it.glassesStyle >= 0
     }
     val maxPreviewDimension = 1280
-    val scale = if (hasActiveFaceEffects) 1f else
-        minOf(1f, maxPreviewDimension / maxOf(source.width, source.height).toFloat())
+    val scale = minOf(1f, maxPreviewDimension / maxOf(source.width, source.height).toFloat())
     if (scale >= 1f) {
         return renderExportBitmap(
             source, preset, brightness, saturation, warmth, faces, faceSettings,
@@ -3177,7 +3236,8 @@ private fun renderPreviewBitmap(
         val result = renderExportBitmap(
             previewSource, preset, brightness, saturation, warmth, emptyList(), faceSettings,
             portraitMask, backgroundBlur, hairMask, hairColor, hairSmoothness, hairShine,
-            detail, checkCancelled
+            detail, checkCancelled,
+            faceGeometryOverride = faces.map { FaceGeometry.from(it, scale) }
         )
         if (result !== previewSource && !previewSource.isRecycled) previewSource.recycle()
         return result
@@ -3203,7 +3263,8 @@ private fun renderExportBitmap(
     hairSmoothness: Float,
     hairShine: Float,
     detail: Float,
-    checkCancelled: () -> Unit = {}
+    checkCancelled: () -> Unit = {},
+    faceGeometryOverride: List<FaceGeometry>? = null
 ): Bitmap {
     var current = source
     fun advance(next: Bitmap) {
@@ -3218,7 +3279,7 @@ private fun renderExportBitmap(
         checkCancelled()
         advance(applyAdjustments(current, brightness, saturation, warmth, checkCancelled))
         checkCancelled()
-        advance(applyFaceEffects(current, faces, faceSettings, checkCancelled))
+        advance(applyFaceEffects(current, faces, faceSettings, checkCancelled, faceGeometryOverride))
         checkCancelled()
         if (portraitMask != null && backgroundBlur > 0f) {
             advance(applyPortraitBlur(current, portraitMask, backgroundBlur, checkCancelled))
