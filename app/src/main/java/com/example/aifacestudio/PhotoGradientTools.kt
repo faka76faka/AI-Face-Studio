@@ -32,17 +32,17 @@ internal fun applyPhotoGradients(
     } catch (_: OutOfMemoryError) {
         return source
     }
-    val row = IntArray(width)
     val cx = (width - 1) * 0.5f
     val cy = (height - 1) * 0.5f
     val invX = 1f / max(1f, width * 0.5f)
     val invY = 1f / max(1f, height * 0.5f)
     val radialScale = 0.72f
-    val radialLookup = FloatArray(2049) { index -> exp(-(index / 1024f) / (radialScale * radialScale)) }
     val exposureScale = 0.22f
     val saturationScale = 0.38f
     var keepOutput = false
     try {
+        val row = IntArray(width)
+        val radialLookup = FloatArray(2049) { index -> exp(-(index / 1024f) / (radialScale * radialScale)) }
         for (y in 0 until height) {
             if ((y and 15) == 0) checkCancelled()
             source.getPixels(row, 0, width, 0, y, width, 1)
