@@ -63,6 +63,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -449,7 +451,9 @@ private fun EditorToolTile(item: EditorTab, selected: Boolean, enabled: Boolean 
     Card(
         modifier = Modifier.width(72.dp).height(78.dp).clickable(enabled = enabled, onClick = onClick)
             .semantics {
-                contentDescription = if (selected) "Категория ${item.title}, выбрана" else "Категория ${item.title}"
+                contentDescription = if (!enabled) "Категория ${item.title}, временно недоступна" else if (selected) "Категория ${item.title}, выбрана" else "Категория ${item.title}"
+                this.selected = selected
+                role = Role.Tab
             },
         shape = RoundedCornerShape(18.dp),
         border = if (selected) androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFF756BE8)) else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8EAF1)),
