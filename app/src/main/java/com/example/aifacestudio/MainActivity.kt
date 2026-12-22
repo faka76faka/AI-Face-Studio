@@ -2552,10 +2552,9 @@ private fun applyLipSaturation(
 ) {
     val strength = amount.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
     if (strength <= 0.001f || width < 1 || height < 1) return
-    val polygon = face.getContour(FaceContour.UPPER_LIP_TOP) // validated below; fallback uses the full lip contour.
-    val lip = face.getContour(FaceContour.UPPER_LIP_BOTTOM)
-    val points = if (!polygon.isNullOrEmpty() && !lip.isNullOrEmpty()) polygon + lip.reversed()
-        else face.getContour(FaceContour.FACE) ?: return
+    val upper = face.getContour(FaceContour.UPPER_LIP_TOP) ?: return
+    val lower = face.getContour(FaceContour.LOWER_LIP_BOTTOM) ?: return
+    val points = upper + lower.reversed()
     if (points.size < 6) return
     val left = points.minOf { it.x }.toInt().coerceIn(0, width - 1)
     val right = points.maxOf { it.x }.toInt().coerceIn(0, width - 1)
