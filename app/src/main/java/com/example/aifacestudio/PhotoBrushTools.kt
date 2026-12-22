@@ -135,7 +135,8 @@ internal fun smoothSkinStroke(
                     val ny = y + oy
                     if (nx !in 0 until rw || ny !in 0 until rh) continue
                     val ni = ny * rw + nx
-                    if (face[ni] <= 0f) continue
+                    val coverage = face[ni]
+                    if (!coverage.isFinite() || coverage <= 0f) continue
                     val sample = original[ni]
                     val sr = Color.red(sample).toFloat()
                     val sg = Color.green(sample).toFloat()
@@ -143,14 +144,15 @@ internal fun smoothSkinStroke(
                     val sampleLuma = 0.299f * sr + 0.587f * sg + 0.114f * sb
                     val lumaDifference = sampleLuma - centerLuma
                     val spatial = if (ox == 0 && oy == 0) 4f else if (ox == 0 || oy == 0) 2f else 1f
-                    val weight = spatial * face[ni] / (1f + lumaDifference * lumaDifference / 500f)
+                    val weight = spatial * coverage.coerceIn(0f, 1f) / (1f + lumaDifference * lumaDifference / 500f)
                     smoothLuma += sampleLuma * weight
                     total += weight
                 }
                 if (total <= 0f) row[x] = center else {
                     // Apply a restrained luminance-only correction. Fine color detail
                     // remains intact, while the feathered brush softens harsh texture.
-                    val blend = alpha * face[index] * 0.30f
+                    val centerCoverage = face[index].takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+                    val blend = alpha * centerCoverage * 0.30f
                     val delta = (smoothLuma / total - centerLuma) * blend
                     row[x] = Color.argb(255,
                         (cr + delta).toInt().coerceIn(0, 255),
