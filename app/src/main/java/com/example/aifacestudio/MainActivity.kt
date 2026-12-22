@@ -70,6 +70,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.IdentityHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -510,6 +512,9 @@ private fun FaceStudioApp() {
     var hairMask by remember { mutableStateOf<HairMask?>(null) }
     var hairBusy by remember { mutableStateOf(false) }
     var hairSegmentationJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    // MediaPipe IMAGE-mode segment() is synchronous and must not overlap on one native instance.
+    // A cancelled call may finish after a new photo is selected, so serialize access until it exits.
+    val hairSegmentationMutex = remember { Mutex() }
     var hairModelLoading by remember { mutableStateOf(false) }
     var hairSegmenter by remember { mutableStateOf<ImageSegmenter?>(null) }
     var selectedHairColor by remember { mutableStateOf<Int?>(null) }
@@ -787,27 +792,32 @@ private fun FaceStudioApp() {
                     val taskContext = currentCoroutineContext()
                     val mpImage = BitmapImageBuilder(photo).build()
                     try {
-                        val segmentation = activeSegmenter.segment(mpImage)
-                        // MediaPipe's synchronous IMAGE-mode call cannot be interrupted,
-                        // but stale work is discarded before allocating/copying the mask.
-                        taskContext.ensureActive()
-                        val maskImage = segmentation.categoryMask().get()
-                        try {
-                            val buffer = ByteBufferExtractor.extract(maskImage)
-                            buffer.rewind()
-                            val area = maskImage.width.toLong() * maskImage.height.toLong()
-                            require(maskImage.width > 0 && maskImage.height > 0 &&
-                                area in 1..Int.MAX_VALUE.toLong() && buffer.remaining().toLong() >= area) {
-                                "Модель волос вернула некорректную маску"
-                            }
-                            val categories = ByteArray(area.toInt())
-                            buffer.get(categories)
+                        hairSegmentationMutex.withLock {
+                            // A previous cancelled native call may still be unwinding.
+                            // Do not enter the same MediaPipe instance until it has fully returned.
                             taskContext.ensureActive()
-                            HairMask(categories, maskImage.width, maskImage.height)
-                        } finally {
-                            // MediaPipe returns the category mask as a native-backed MPImage.
-                            // Release it immediately after copying the compact category bytes.
-                            maskImage.close()
+                            val segmentation = activeSegmenter.segment(mpImage)
+                            // MediaPipe's synchronous IMAGE-mode call cannot be interrupted,
+                            // but stale work is discarded before allocating/copying the mask.
+                            taskContext.ensureActive()
+                            val maskImage = segmentation.categoryMask().get()
+                            try {
+                                val buffer = ByteBufferExtractor.extract(maskImage)
+                                buffer.rewind()
+                                val area = maskImage.width.toLong() * maskImage.height.toLong()
+                                require(maskImage.width > 0 && maskImage.height > 0 &&
+                                    area in 1..Int.MAX_VALUE.toLong() && buffer.remaining().toLong() >= area) {
+                                    "Модель волос вернула некорректную маску"
+                                }
+                                val categories = ByteArray(area.toInt())
+                                buffer.get(categories)
+                                taskContext.ensureActive()
+                                HairMask(categories, maskImage.width, maskImage.height)
+                            } finally {
+                                // MediaPipe returns the category mask as a native-backed MPImage.
+                                // Release it immediately after copying the compact category bytes.
+                                maskImage.close()
+                            }
                         }
                     } finally {
                         // The task does not take ownership of the input MPImage.
