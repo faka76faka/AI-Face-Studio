@@ -1769,3 +1769,150 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
         throw error
     }
 }
+
+
+/**
+ * Local hair texture recovery/enhancement. A restrained luminance high-pass
+ * emphasizes strand separation while preserving the existing hair colour.
+ * Every center and neighbour is constrained to the segmented hair region.
+ */
+internal fun hairTextureStroke(
+    source: Bitmap,
+    categories: ByteArray,
+    maskWidth: Int,
+    maskHeight: Int,
+    points: List<Offset>,
+    radius: Float,
+    strength: Float,
+    checkCancelled: () -> Unit = {}
+): Bitmap {
+    if (source.isRecycled || source.width < 3 || source.height < 3 ||
+        categories.isEmpty() || maskWidth <= 0 || maskHeight <= 0 ||
+        categories.size.toLong() < maskWidth.toLong() * maskHeight.toLong() ||
+        points.isEmpty() || !radius.isFinite() || !strength.isFinite()) return source
+    val amount = strength.coerceIn(0f, 1f)
+    if (amount <= 0f) return source
+    val w = source.width
+    val h = source.height
+    val r = radius.coerceIn(2f, min(w, h).toFloat())
+    val safe = clampBrushPoints(points, w, h)
+    val centers = ArrayList<Offset>()
+    centers.add(safe.first())
+    for (i in 1 until safe.size) {
+        if (i % 64 == 0) checkCancelled()
+        val from = safe[i - 1]
+        val to = safe[i]
+        val distance = kotlin.math.hypot((to.x - from.x).toDouble(), (to.y - from.y).toDouble())
+        val required = kotlin.math.ceil(distance / (r * 0.30f).coerceAtLeast(1f))
+        if (!required.isFinite() || required > (MAX_BRUSH_CENTERS - centers.size).toDouble()) {
+            throw IllegalArgumentException("Слишком длинный мазок текстуры. Разделите его на несколько коротких движений.")
+        }
+        val steps = required.toInt().coerceAtLeast(1)
+        for (step in 1..steps) {
+            val t = step.toFloat() / steps
+            centers.add(Offset(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t))
+        }
+    }
+    val pad = kotlin.math.ceil(r.toDouble()).toInt() + 1
+    val left = max(0, (centers.minOf { it.x } - pad).toInt())
+    val right = min(w - 1, (centers.maxOf { it.x } + pad).toInt())
+    val top = max(0, (centers.minOf { it.y } - pad).toInt())
+    val bottom = min(h - 1, (centers.maxOf { it.y } + pad).toInt())
+    val rw = right - left + 1
+    val rh = bottom - top + 1
+    val area = rw.toLong() * rh.toLong()
+    if (area <= 0L || area > MAX_BRUSH_REGION_PIXELS) {
+        throw IllegalArgumentException("Область усиления текстуры слишком большая. Используйте несколько коротких мазков.")
+    }
+    val size = area.toInt()
+    val coverage = FloatArray(size)
+    val radiusSquared = r * r
+    val feather = (r * 0.34f).coerceAtLeast(1f)
+    for (center in centers) {
+        checkCancelled()
+        val x0 = max(left, (center.x - r).toInt())
+        val x1 = min(right, (center.x + r).toInt())
+        val y0 = max(top, (center.y - r).toInt())
+        val y1 = min(bottom, (center.y + r).toInt())
+        for (y in y0..y1) {
+            if ((y - y0) % 8 == 0) checkCancelled()
+            for (x in x0..x1) {
+                if ((x - x0) % 256 == 0) checkCancelled()
+                val dx = x - center.x
+                val dy = y - center.y
+                val d2 = dx * dx + dy * dy
+                if (d2 >= radiusSquared) continue
+                val t = ((r - sqrt(d2)) / feather).coerceIn(0f, 1f)
+                val alpha = t * t * (3f - 2f * t) * amount
+                val index = (y - top) * rw + x - left
+                coverage[index] = 1f - (1f - coverage[index]) * (1f - alpha)
+            }
+        }
+    }
+    val pixels = IntArray(size)
+    source.getPixels(pixels, 0, rw, left, top, rw, rh)
+    val hair = ByteArray(size)
+    val maskXs = IntArray(rw) { i -> ((left + i).toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1) }
+    val maskYs = IntArray(rh) { i -> ((top + i).toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1) }
+    for (y in 0 until rh) {
+        checkCancelled()
+        val maskRow = maskYs[y] * maskWidth
+        for (x in 0 until rw) {
+            if ((categories[maskRow + maskXs[x]].toInt() and 0xFF) == 1) hair[y * rw + x] = 1
+        }
+    }
+    val output = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IllegalStateException("Не удалось выделить память для текстуры волос")
+    try {
+        val row = IntArray(rw)
+        for (y in 0 until rh) {
+            if (y % 4 == 0) checkCancelled()
+            for (x in 0 until rw) {
+                if (x % 256 == 0) checkCancelled()
+                val index = y * rw + x
+                val center = pixels[index]
+                val brush = coverage[index]
+                if (brush <= 0f || hair[index].toInt() == 0) {
+                    row[x] = center
+                    continue
+                }
+                val cr = Color.red(center).toFloat()
+                val cg = Color.green(center).toFloat()
+                val cb = Color.blue(center).toFloat()
+                val centerLuma = 0.2126f * cr + 0.7152f * cg + 0.0722f * cb
+                var sum = 0f
+                var total = 0f
+                var neighbourCount = 0
+                for (dy in -1..1) for (dx in -1..1) {
+                    val nx = x + dx
+                    val ny = y + dy
+                    if (nx !in 0 until rw || ny !in 0 until rh) continue
+                    val neighbourIndex = ny * rw + nx
+                    if (hair[neighbourIndex].toInt() == 0) continue
+                    val sample = pixels[neighbourIndex]
+                    val luma = 0.2126f * Color.red(sample) + 0.7152f * Color.green(sample) + 0.0722f * Color.blue(sample)
+                    val difference = luma - centerLuma
+                    val spatial = if (dx == 0 && dy == 0) 4f else if (dx == 0 || dy == 0) 2f else 1f
+                    val weight = spatial / (1f + difference * difference / 900f)
+                    sum += luma * weight
+                    total += weight
+                    neighbourCount++
+                }
+                val confidence = (neighbourCount / 9f).coerceIn(0f, 1f)
+                // Limit gain on low-contrast areas to prevent amplifying sensor noise.
+                val highPass = centerLuma - if (total > 0f) sum / total else centerLuma
+                val edgeGate = ((kotlin.math.abs(highPass) - 1.2f) / 7f).coerceIn(0f, 1f)
+                val delta = highPass * brush * confidence * edgeGate * 0.62f
+                row[x] = Color.argb(Color.alpha(center),
+                    (cr + delta).toInt().coerceIn(0, 255),
+                    (cg + delta).toInt().coerceIn(0, 255),
+                    (cb + delta).toInt().coerceIn(0, 255))
+            }
+            output.setPixels(row, 0, rw, left, top + y, rw, 1)
+        }
+        return output
+    } catch (error: Throwable) {
+        if (!output.isRecycled) output.recycle()
+        throw error
+    }
+}

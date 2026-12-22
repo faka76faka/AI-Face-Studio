@@ -625,3 +625,10 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Auto levels maps the 0.5th and 99.5th luminance percentiles to the available range, reducing sensitivity to isolated outlier pixels and preserving RGB ratios.
 - Auto white balance estimates channel gains from low-chroma midtone samples, clamps the correction, and leaves images unchanged when there are too few plausible neutral samples.
 - Both corrections are optional strength controls, included in editor snapshots and applied in preview and export.
+
+
+## Local hair texture brush
+
+- Added a fifth hair tool for localized strand texture recovery/enhancement.
+- Uses a feathered brush, hair-segmentation mask, luminance-only high-pass and an edge gate that limits noise amplification.
+- Skin and background pixels are excluded; brush radius/strength are independent and preview/final rendering use the same processor.
