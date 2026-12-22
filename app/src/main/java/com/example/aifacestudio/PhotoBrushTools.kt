@@ -54,12 +54,18 @@ private fun sampleFaceMaskCoverage(
     val y1 = min(maskHeight - 1, y0 + 1)
     val tx = fx - x0
     val ty = fy - y0
-    fun value(x: Int, y: Int): Float {
-        val sample = mask[y * maskWidth + x]
-        return if (sample.isFinite()) sample.coerceIn(0f, 1f) else 0f
-    }
-    val upper = value(x0, y0) * (1f - tx) + value(x1, y0) * tx
-    val lower = value(x0, y1) * (1f - tx) + value(x1, y1) * tx
+    // Four direct reads keep this sampler cheap: it is evaluated for every
+    // pixel in the face-brush region, often millions of times per gesture.
+    val raw00 = mask[y0 * maskWidth + x0]
+    val raw10 = mask[y0 * maskWidth + x1]
+    val raw01 = mask[y1 * maskWidth + x0]
+    val raw11 = mask[y1 * maskWidth + x1]
+    val v00 = if (raw00.isFinite()) raw00.coerceIn(0f, 1f) else 0f
+    val v10 = if (raw10.isFinite()) raw10.coerceIn(0f, 1f) else 0f
+    val v01 = if (raw01.isFinite()) raw01.coerceIn(0f, 1f) else 0f
+    val v11 = if (raw11.isFinite()) raw11.coerceIn(0f, 1f) else 0f
+    val upper = v00 * (1f - tx) + v10 * tx
+    val lower = v01 * (1f - tx) + v11 * tx
     return (upper * (1f - ty) + lower * ty).coerceIn(0f, 1f)
 }
 
