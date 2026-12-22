@@ -389,7 +389,7 @@ private fun BeautyPresetCard(
     }
     Card(
         modifier = Modifier.width(104.dp).clickable(enabled = enabled, onClick = onClick)
-            .semantics { contentDescription = if (selected) "Эффект \${preset.title}, выбран" else "Эффект \${preset.title}" },
+            .semantics { contentDescription = if (selected) "Эффект ${preset.title}, выбран" else "Эффект ${preset.title}" },
         shape = RoundedCornerShape(14.dp),
         border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, Color(0xFF6B63D9)) else null,
         colors = CardDefaults.cardColors(containerColor = Color.White)
