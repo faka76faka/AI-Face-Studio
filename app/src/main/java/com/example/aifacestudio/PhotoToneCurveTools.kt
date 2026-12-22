@@ -64,8 +64,13 @@ internal fun applyPortraitToneCurve(
                 val blue = Color.blue(color)
                 val luma = ((red * 77 + green * 150 + blue * 29) shr 8).coerceIn(0, 255)
                 val mapped = lut[luma]
-                if (mapped == luma || luma == 0) {
+                if (mapped == luma) {
                     outputRow[x] = color
+                } else if (luma == 0) {
+                    // A pure-black pixel has no RGB ratio to scale. Apply the
+                    // requested shadow lift as neutral near-black instead of
+                    // silently leaving the deepest shadows untouched.
+                    outputRow[x] = Color.argb(Color.alpha(color), mapped, mapped, mapped)
                 } else {
                     val factor = mapped.toFloat() / luma.toFloat()
                     outputRow[x] = Color.argb(
