@@ -641,6 +641,7 @@ private fun FaceStudioApp() {
     var photoFinish by remember { mutableStateOf(PhotoFinishingSettings()) }
     var showOriginal by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var lastSavedUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var detectedFaces by remember { mutableStateOf<List<Face>>(emptyList()) }
     var faceDetectionBusy by remember { mutableStateOf(false) }
     var faceDetectionError by remember { mutableStateOf<String?>(null) }
@@ -1199,6 +1200,7 @@ private fun FaceStudioApp() {
                     appliedRedo = emptyList()
                     effectSnapshot = null
                     showOriginal = false
+                    lastSavedUri = null
                     original = decodedPhoto
                     decodedCandidate = null
                     selected = Preset.ORIGINAL
@@ -2579,13 +2581,14 @@ private fun FaceStudioApp() {
                                             ).also { exportResult = it }
                                         }
                                         currentCoroutineContext().ensureActive()
-                                        val saved = try {
+                                        val savedUri = try {
                                             withContext(Dispatchers.IO) { saveBitmap(context, result, selectedExportFormat, selectedExportQuality, selectedExportMaxDimension) }
                                         } finally {
                                             if (result !== sourcePhoto && !result.isRecycled) result.recycle()
                                             exportResult = null
                                         }
-                                        Toast.makeText(context, if (saved) "Фото сохранено в галерею" else "Не удалось сохранить фото", Toast.LENGTH_LONG).show()
+                                        lastSavedUri = savedUri
+                                        Toast.makeText(context, if (savedUri != null) "Фото сохранено в галерею" else "Не удалось сохранить фото", Toast.LENGTH_LONG).show()
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
                                     } catch (error: Exception) {
@@ -2600,6 +2603,26 @@ private fun FaceStudioApp() {
                         Modifier.weight(1f),
                         enabled = original != null && editorControlsEnabled
                     ) { Text("Сохранить") }
+                    OutlinedButton(
+                        onClick = {
+                            val uri = lastSavedUri
+                            if (uri != null) {
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = contentResolver.getType(uri) ?: "image/*"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    clipData = android.content.ClipData.newUri(contentResolver, "Отредактированное фото", uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                runCatching {
+                                    context.startActivity(Intent.createChooser(shareIntent, "Поделиться фото"))
+                                }.onFailure {
+                                    Toast.makeText(context, "Не удалось открыть меню отправки", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        Modifier.weight(1f),
+                        enabled = lastSavedUri != null && !busy
+                    ) { Text("Поделиться") }
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -4655,7 +4678,7 @@ private fun renderExportBitmap(
     }
 }
 
-private fun saveBitmap(context: android.content.Context, bitmap: Bitmap, format: ExportFormat = ExportFormat.JPEG, quality: Int = 95, maxDimension: Int = 0): Boolean {
+private fun saveBitmap(context: android.content.Context, bitmap: Bitmap, format: ExportFormat = ExportFormat.JPEG, quality: Int = 95, maxDimension: Int = 0): android.net.Uri? {
     var outputUri: android.net.Uri? = null
     val modernMediaStore = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
     return try {
@@ -4686,10 +4709,10 @@ private fun saveBitmap(context: android.content.Context, bitmap: Bitmap, format:
                 return false
             }
         }
-        true
+        outputUri
     } catch (_: OutOfMemoryError) {
         outputUri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
-        false
+        null
     } catch (_: Exception) {
         outputUri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
         false
