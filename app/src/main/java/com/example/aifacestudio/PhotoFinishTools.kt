@@ -81,14 +81,26 @@ internal fun applyPhotoFinish(
 
                 val cellX = (x / scale).toInt()
                 val cellY = (y / scale).toInt()
-                val monoNoise = stableNoise(cellX, cellY, 0) * grainAmplitude
-                val redNoise = monoNoise * (1f - chroma) + stableNoise(cellX, cellY, 1) * grainAmplitude * chroma
-                val greenNoise = monoNoise * (1f - chroma) + stableNoise(cellX, cellY, 2) * grainAmplitude * chroma
-                val blueNoise = monoNoise * (1f - chroma) + stableNoise(cellX, cellY, 3) * grainAmplitude * chroma
+                val baseRed = Color.red(pixel) * vignetteScale
+                val baseGreen = Color.green(pixel) * vignetteScale
+                val baseBlue = Color.blue(pixel) * vignetteScale
+                val luma = 0.2126f * baseRed + 0.7152f * baseGreen + 0.0722f * baseBlue
 
-                val red = Color.red(pixel) * vignetteScale + redNoise
-                val green = Color.green(pixel) * vignetteScale + greenNoise
-                val blue = Color.blue(pixel) * vignetteScale + blueNoise
+                // Film grain is naturally less obvious in clipped highlights and
+                // deep shadows. A midtone envelope avoids harsh digital speckles
+                // while keeping the grain stable across preview and export.
+                val shadowFade = (luma / 52f).coerceIn(0f, 1f)
+                val highlightFade = ((255f - luma) / 48f).coerceIn(0f, 1f)
+                val tonalEnvelope = minOf(shadowFade, highlightFade)
+                val localAmplitude = grainAmplitude * (0.28f + 0.72f * tonalEnvelope)
+                val monoNoise = stableNoise(cellX, cellY, 0) * localAmplitude
+                val redNoise = monoNoise * (1f - chroma) + stableNoise(cellX, cellY, 1) * localAmplitude * chroma
+                val greenNoise = monoNoise * (1f - chroma) + stableNoise(cellX, cellY, 2) * localAmplitude * chroma
+                val blueNoise = monoNoise * (1f - chroma) + stableNoise(cellX, cellY, 3) * localAmplitude * chroma
+
+                val red = baseRed + redNoise
+                val green = baseGreen + greenNoise
+                val blue = baseBlue + blueNoise
                 row[x] = Color.argb(
                     alpha,
                     red.toInt().coerceIn(0, 255),
