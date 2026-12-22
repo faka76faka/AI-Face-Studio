@@ -411,6 +411,7 @@ internal fun skinTextureStroke(
                 for (dy in -1..1) for (dx in -1..1) {
                     val nx = x + dx
                     val ny = y + dy
+                    if (nx !in 0 until rw || ny !in 0 until rh) continue
                     val ni = ny * rw + nx
                     if (faceCoverage[ni] < 0.25f) continue
                     val sample = sourcePixels[ni]
