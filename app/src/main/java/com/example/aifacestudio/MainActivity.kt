@@ -277,7 +277,12 @@ private data class PhotoFinishingSettings(
     val noiseReduction: Float = 0f,
     val warmColorSaturation: Float = 0f,
     val greenSaturation: Float = 0f,
-    val blueSaturation: Float = 0f
+    val blueSaturation: Float = 0f,
+    val clarity: Float = 0f,
+    val sharpness: Float = 0f,
+    val dehaze: Float = 0f,
+    val splitTone: Float = 0f,
+    val softGlow: Float = 0f
 )
 
 private data class EditorSnapshot(
@@ -1828,6 +1833,12 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Виньетка", photoFinish.vignette, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vignette = it) }
                         AdjustmentSlider("Плёночное зерно", photoFinish.grain, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(grain = it) }
                         AdjustmentSlider("Уменьшить шум", photoFinish.noiseReduction, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(noiseReduction = it) }
+                        Divider(color = Color(0xFFE8EAF1))
+                        Text("ДЕТАЛИ И РЕЗКОСТЬ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        AdjustmentSlider("Чёткость", photoFinish.clarity, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(clarity = it) }
+                        AdjustmentSlider("Резкость", photoFinish.sharpness, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(sharpness = it) }
+                        AdjustmentSlider("Убрать дымку", photoFinish.dehaze, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(dehaze = it) }
+                        AdjustmentSlider("Мягкое свечение", photoFinish.softGlow, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(softGlow = it) }
                     }
                     EditorTab.COLOR -> {
                         AdjustmentSlider("Насыщенность", saturation, 0f..2f, enabled = editorControlsEnabled) { saturation = it }
@@ -1840,6 +1851,9 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Тёплые оттенки и кожа", photoFinish.warmColorSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(warmColorSaturation = it) }
                         AdjustmentSlider("Зелёные оттенки", photoFinish.greenSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(greenSaturation = it) }
                         AdjustmentSlider("Синие оттенки", photoFinish.blueSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(blueSaturation = it) }
+                        Divider(color = Color(0xFFE8EAF1))
+                        Text("КИНОТОНИРОВАНИЕ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        AdjustmentSlider("Холодные тени ↔ тёплые света", photoFinish.splitTone, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(splitTone = it) }
                     }
                     EditorTab.SKIN -> {
                         FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = editorControlsEnabled, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
@@ -4335,6 +4349,12 @@ private fun renderExportBitmap(
         advance(applyPhotoColor(current, photoFinish.vibrance, photoFinish.tint, photoFinish.fade, checkCancelled))
         checkCancelled()
         advance(applySelectiveColor(current, photoFinish.warmColorSaturation, photoFinish.greenSaturation, photoFinish.blueSaturation, checkCancelled))
+        checkCancelled()
+        advance(applyPhotoSplitTone(current, photoFinish.splitTone, checkCancelled))
+        checkCancelled()
+        advance(applyPhotoClarity(current, photoFinish.clarity, photoFinish.sharpness, photoFinish.dehaze, checkCancelled))
+        checkCancelled()
+        advance(applyPhotoSoftGlow(current, photoFinish.softGlow, checkCancelled))
         checkCancelled()
         advance(applyPhotoFinish(current, photoFinish.vignette, photoFinish.grain, checkCancelled))
         checkCancelled()
