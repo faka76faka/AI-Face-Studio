@@ -293,7 +293,10 @@ private data class PhotoFinishingSettings(
     val autoWhiteBalance: Float = 0f,
     val radialLight: Float = 0f,
     val linearLight: Float = 0f,
-    val centerColor: Float = 0f
+    val centerColor: Float = 0f,
+    val backgroundExposure: Float = 0f,
+    val backgroundSaturation: Float = 0f,
+    val backgroundWarmth: Float = 0f
 )
 
 private data class EditorSnapshot(
@@ -2287,6 +2290,11 @@ private fun FaceStudioApp() {
                                 }
                                 if (portraitMask != null) {
                                     AdjustmentSlider("Сила размытия фона", backgroundBlur, 0f..1f, enabled = editorControlsEnabled) { backgroundBlur = it }
+                                    Divider(color = Color(0xFFE8EAF1))
+                                    Text("КОРРЕКЦИЯ ФОНА", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                    AdjustmentSlider("Яркость фона", photoFinish.backgroundExposure, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(backgroundExposure = it) }
+                                    AdjustmentSlider("Насыщенность фона", photoFinish.backgroundSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(backgroundSaturation = it) }
+                                    AdjustmentSlider("Теплота фона", photoFinish.backgroundWarmth, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(backgroundWarmth = it) }
                                     OutlinedButton(onClick = { portraitMask = null }, modifier = Modifier.fillMaxWidth(), enabled = editorControlsEnabled) { Text("Сбросить сегментацию") }
                                 }
 
@@ -4408,8 +4416,15 @@ private fun renderExportBitmap(
         checkCancelled()
         advance(applyFaceEffects(current, faces, faceSettings, checkCancelled, faceGeometryOverride))
         checkCancelled()
-        if (portraitMask != null && backgroundBlur > 0f) {
-            advance(applyPortraitBlur(current, portraitMask, backgroundBlur, checkCancelled))
+        if (portraitMask != null) {
+            if (backgroundBlur > 0f) {
+                advance(applyPortraitBlur(current, portraitMask, backgroundBlur, checkCancelled))
+            }
+            advance(applyPortraitBackgroundFinish(
+                current, portraitMask.confidence, portraitMask.width, portraitMask.height,
+                photoFinish.backgroundExposure, photoFinish.backgroundSaturation,
+                photoFinish.backgroundWarmth, checkCancelled
+            ))
         }
         checkCancelled()
         if (hairMask != null) {
