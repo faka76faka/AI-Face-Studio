@@ -21,8 +21,8 @@ internal fun applyPortraitBackgroundFinish(
     hueShift: Float = 0f,
     contrast: Float = 0f
 ): Bitmap {
-    val ev = exposure.coerceIn(-1f, 1f)
-    val sat = saturation.coerceIn(-1f, 1f)
+    val ev = exposure.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
+    val sat = saturation.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
     val warm = warmth.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
     val hue = hueShift.takeIf { it.isFinite() }?.coerceIn(-45f, 45f) ?: 0f
     val con = contrast.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
