@@ -502,6 +502,10 @@ private fun BeautyPresetCard(
             }
             value = generatedPreview
             generatedPreview = null
+        } catch (_: OutOfMemoryError) {
+            // Look thumbnails are optional; keep the carousel usable without
+            // a generated preview when the device is short on memory.
+            value = null
         } finally {
             generatedPreview?.takeIf { it !== photo && !it.isRecycled }?.recycle()
         }
@@ -4714,7 +4718,11 @@ private fun decodePhotoForEditing(
     checkCancelled()
 
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+    try {
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+    } catch (_: OutOfMemoryError) {
+        return null
+    }
     checkCancelled()
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
@@ -4730,7 +4738,11 @@ private fun decodePhotoForEditing(
         inSampleSize = sample
         inPreferredConfig = Bitmap.Config.ARGB_8888
     }
-    val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+    val decoded = try {
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+    } catch (_: OutOfMemoryError) {
+        return null
+    }
     var transformed: Bitmap? = null
     var keepResult = false
     try {
@@ -4759,6 +4771,8 @@ private fun decodePhotoForEditing(
             Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, transform, true)
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (_: OutOfMemoryError) {
+            null
         } catch (_: Exception) {
             null
         }
@@ -4785,7 +4799,11 @@ private fun drawFaceMap(
     val scale = minOf(1f, 960f / maxOf(source.width, source.height).toFloat())
     val targetWidth = (source.width * scale).toInt().coerceAtLeast(1)
     val targetHeight = (source.height * scale).toInt().coerceAtLeast(1)
-    val output = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+    val output = try {
+        Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     try {
         val canvas = AndroidCanvas(output)
         val basePaint = Paint(Paint.FILTER_BITMAP_FLAG)
