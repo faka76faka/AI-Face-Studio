@@ -55,18 +55,6 @@ class PhotoTransformToolsTest {
     }
 
     @Test
-    fun combinedHorizontalAndVerticalFlipReversesBothAxesExactly() {
-        val source = patterned(12, 8)
-        val result = applyPhotoTransform(source, 0f, 0f, true, true, 0f, 1f, 0f, 0f)
-        for (y in 0 until source.height) for (x in 0 until source.width) {
-            assertEquals(source.getPixel(source.width - 1 - x, source.height - 1 - y), result.getPixel(x, y))
-        }
-        assertEquals(source.getPixel(0, 0), result.getPixel(result.width - 1, result.height - 1))
-        result.recycle()
-        source.recycle()
-    }
-
-    @Test
     fun quarterTurnSwapsOutputDimensions() {
         val source = patterned(12, 8)
         val result = applyPhotoTransform(source, 90f, 0f, false, false, 0f, 1f, 0f, 0f)

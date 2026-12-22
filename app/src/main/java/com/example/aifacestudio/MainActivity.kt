@@ -819,6 +819,7 @@ private fun FaceStudioApp() {
         )
     }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
+    var showCropGrid by remember { mutableStateOf(true) }
     val latestPhotoFinish by rememberUpdatedState(photoFinish)
     LaunchedEffect(tab == EditorTab.HAIR || tab == EditorTab.HAIR_COLOR, context) {
         if ((tab == EditorTab.HAIR || tab == EditorTab.HAIR_COLOR) &&
@@ -1732,19 +1733,29 @@ private fun FaceStudioApp() {
                             modifier = Modifier.fillMaxSize().padding(7.dp),
                             contentScale = ContentScale.Fit
                         )
-                        if (tab == EditorTab.TRANSFORM) {
+                        if (tab == EditorTab.TRANSFORM && showCropGrid && previewBitmap != null) {
                             Canvas(Modifier.fillMaxSize().padding(7.dp)) {
-                                val thirdX = size.width / 3f
-                                val thirdY = size.height / 3f
-                                val guide = Color.White.copy(alpha = 0.72f)
-                                val shadow = Color.Black.copy(alpha = 0.28f)
-                                for (index in 1..2) {
-                                    val x = thirdX * index
-                                    val y = thirdY * index
-                                    drawLine(shadow, Offset(x + 1f, 0f), Offset(x + 1f, size.height), strokeWidth = 2.5f)
-                                    drawLine(shadow, Offset(0f, y + 1f), Offset(size.width, y + 1f), strokeWidth = 2.5f)
-                                    drawLine(guide, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
-                                    drawLine(guide, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+                                val image = previewBitmap
+                                if (image != null && image.width > 0 && image.height > 0) {
+                                    // Match ContentScale.Fit: guides must follow the actual photo,
+                                    // not the empty letterbox area around it.
+                                    val fit = minOf(size.width / image.width, size.height / image.height)
+                                    val photoWidth = image.width * fit
+                                    val photoHeight = image.height * fit
+                                    val left = (size.width - photoWidth) * 0.5f
+                                    val top = (size.height - photoHeight) * 0.5f
+                                    val right = left + photoWidth
+                                    val bottom = top + photoHeight
+                                    val guide = Color.White.copy(alpha = 0.78f)
+                                    val shadow = Color.Black.copy(alpha = 0.34f)
+                                    for (index in 1..2) {
+                                        val x = left + photoWidth * index / 3f
+                                        val y = top + photoHeight * index / 3f
+                                        drawLine(shadow, Offset(x + 1f, top), Offset(x + 1f, bottom), strokeWidth = 2.5f)
+                                        drawLine(shadow, Offset(left, y + 1f), Offset(right, y + 1f), strokeWidth = 2.5f)
+                                        drawLine(guide, Offset(x, top), Offset(x, bottom), strokeWidth = 1f)
+                                        drawLine(guide, Offset(left, y), Offset(right, y), strokeWidth = 1f)
+                                    }
                                 }
                             }
                         }
@@ -2266,6 +2277,30 @@ private fun FaceStudioApp() {
                                     selected = kotlin.math.abs(photoFinish.cropAspectRatio - ratio) < 0.001f,
                                     onClick = { photoFinish = photoFinish.copy(cropAspectRatio = ratio) },
                                     label = { Text(label) },
+                                    enabled = editorControlsEnabled
+                                )
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            FilterChip(
+                                selected = showCropGrid,
+                                onClick = { showCropGrid = !showCropGrid },
+                                label = { Text(if (showCropGrid) "Сетка включена" else "Показать сетку") },
+                                enabled = editorControlsEnabled
+                            )
+                            FilterChip(
+                                selected = kotlin.math.abs(photoFinish.cropOffsetX) < 0.001f && kotlin.math.abs(photoFinish.cropOffsetY) < 0.001f,
+                                onClick = { val centered = centerPhotoCrop(photoFinish.cropZoom); photoFinish = photoFinish.copy(cropZoom = centered.zoom, cropOffsetX = centered.offsetX, cropOffsetY = centered.offsetY) },
+                                label = { Text("Центрировать") },
+                                enabled = editorControlsEnabled
+                            )
+                        }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            PHOTO_CROP_ZOOM_PRESETS.forEach { zoomPreset ->
+                                FilterChip(
+                                    selected = kotlin.math.abs(photoFinish.cropZoom - zoomPreset) < 0.015f,
+                                    onClick = { photoFinish = photoFinish.copy(cropZoom = zoomPreset) },
+                                    label = { Text(if (zoomPreset == 1f) "1×" else "${zoomPreset}×") },
                                     enabled = editorControlsEnabled
                                 )
                             }
