@@ -258,14 +258,15 @@ private fun BeautyPresetCard(
             var ownedPreview: Bitmap? = null
             try {
                 presetBitmap = applyPreset(thumb, preset.base)
-                adjustedBitmap = applyAdjustments(presetBitmap, preset.brightness, preset.saturation, preset.warmth)
+                val adjusted = applyAdjustments(presetBitmap, preset.brightness, preset.saturation, preset.warmth)
+                adjustedBitmap = adjusted
                 // The preview must own its pixels independently of the source,
                 // thumbnail and intermediate preset bitmap. Transfer ownership
                 // explicitly so finally never recycles the bitmap returned to Compose.
-                ownedPreview = if (adjustedBitmap === source || adjustedBitmap === thumb || adjustedBitmap === presetBitmap) {
-                    adjustedBitmap.copy(Bitmap.Config.ARGB_8888, false)
+                ownedPreview = if (adjusted === source || adjusted === thumb || adjusted === presetBitmap) {
+                    adjusted.copy(Bitmap.Config.ARGB_8888, false)
                 } else {
-                    adjustedBitmap
+                    adjusted
                 }
                 ownedPreview
             } finally {
