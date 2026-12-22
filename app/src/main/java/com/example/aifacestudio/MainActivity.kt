@@ -3234,6 +3234,7 @@ private fun applyLipSaturation(
     for (y in top..bottom) {
         if ((y - top) % 4 == 0) checkCancelled()
         for (x in left..right) {
+            if (!face.ownsPixel(x, y)) continue
             if ((x - left) % 96 == 0) checkCancelled()
             if (!pointInsidePolygon(x + 0.5f, y + 0.5f, points)) continue
             val index = y * width + x
@@ -3275,6 +3276,7 @@ private fun applyEyeClarity(
         for (y in top..bottom) {
             if ((y - top) % 4 == 0) checkCancelled()
             for (x in left..right) {
+                if (!face.ownsPixel(x, y)) continue
                 if ((x - left) % 96 == 0) checkCancelled()
                 if (!pointInsidePolygon(x + 0.5f, y + 0.5f, polygon)) continue
                 val index = y * width + x
@@ -3330,6 +3332,7 @@ private fun applyEyeWhitesBrightening(
         for (y in top..bottom) {
             if ((y - top) % 3 == 0) checkCancelled()
             for (x in left..right) {
+                if (!face.ownsPixel(x, y)) continue
                 if ((x - left) % 64 == 0) checkCancelled()
                 if (!pointInsidePolygon(x + 0.5f, y + 0.5f, polygon)) continue
                 val offset = y * width + x
@@ -3363,7 +3366,7 @@ private fun applyUnderEyeBrightening(
     pixels: IntArray,
     width: Int,
     height: Int,
-    bounds: android.graphics.Rect,
+    face: FaceGeometry,
     eyeX: Float,
     eyeY: Float,
     amount: Float,
@@ -3373,6 +3376,7 @@ private fun applyUnderEyeBrightening(
     val centerY = eyeY + bounds.height() * 0.045f
     val radiusX = (bounds.width() * 0.105f).coerceAtLeast(3f)
     val radiusY = (bounds.height() * 0.045f).coerceAtLeast(3f)
+    val bounds = face.bounds
     val x0 = (eyeX - radiusX).toInt().coerceIn(0, width - 1)
     val x1 = (eyeX + radiusX).toInt().coerceIn(0, width - 1)
     val y0 = (centerY - radiusY).toInt().coerceIn(0, height - 1)
@@ -3380,6 +3384,7 @@ private fun applyUnderEyeBrightening(
     for (y in y0..y1) {
         if ((y - y0) % 8 == 0) checkCancelled()
         for (x in x0..x1) {
+            if (!face.ownsPixel(x, y)) continue
             if ((x - x0) % 128 == 0) checkCancelled()
             val nx = (x - eyeX) / radiusX
             val ny = (y - centerY) / radiusY
@@ -3441,6 +3446,7 @@ private fun applyEyeShadow(
         if (maxX <= minX) continue
         var segment = 0
         for (x in minX..maxX) {
+            if (!face.ownsPixel(x, y)) continue
             if ((x - minX) % 16 == 0) checkCancelled()
             val px = x + 0.5f
             while (segment < upperArc.lastIndex - 1 && px > upperArc[segment + 1].x) segment++
@@ -3455,6 +3461,7 @@ private fun applyEyeShadow(
             val edgeFade = ((x - minX).toFloat() / (bandHeight * 0.8f)).coerceIn(0f, 1f) *
                 ((maxX - x).toFloat() / (bandHeight * 0.8f)).coerceIn(0f, 1f)
             for (y in startY..endY) {
+                if (!face.ownsPixel(x, y)) continue
                 val upwardDistance = (lidY - (y + 0.5f)).coerceAtLeast(0f)
                 val verticalFade = (1f - upwardDistance / bandHeight).coerceIn(0f, 1f)
                 val alpha = strength * 0.30f * verticalFade * edgeFade
@@ -3497,6 +3504,7 @@ private fun applyEyeLiner(
         for (y in minY..maxY) {
             if ((y - minY) % 4 == 0) checkCancelled()
             for (x in minX..maxX) {
+                if (!face.ownsPixel(x, y)) continue
                 if ((x - minX) % 96 == 0) checkCancelled()
                 val px = x + 0.5f
                 val py = y + 0.5f
@@ -3563,6 +3571,7 @@ private fun applyEyebrowTint(
         for (y in minY..maxY) {
             if ((y - minY) % 4 == 0) checkCancelled()
             for (x in minX..maxX) {
+                if (!face.ownsPixel(x, y)) continue
                 if ((x - minX) % 96 == 0) checkCancelled()
                 if (!pointInsidePolygon(x + 0.5f, y + 0.5f, polygon)) continue
                 val offset = y * width + x
@@ -3610,6 +3619,7 @@ private fun applyLashEnhancement(
         for (y in minY..maxY) {
             if ((y - minY) % 4 == 0) checkCancelled()
             for (x in minX..maxX) {
+                if (!face.ownsPixel(x, y)) continue
                 if ((x - minX) % 96 == 0) checkCancelled()
                 val px = x + 0.5f
                 val py = y + 0.5f
@@ -3672,6 +3682,7 @@ private fun applyLipLiner(
         for (y in minY..maxY) {
             if ((y - minY) % 3 == 0) checkCancelled()
             for (x in minX..maxX) {
+                if (!face.ownsPixel(x, y)) continue
                 if ((x - minX) % 64 == 0) checkCancelled()
                 val px = x + 0.5f
                 val py = y + 0.5f
@@ -3728,6 +3739,7 @@ private fun applyLipGloss(
     for (y in minY..maxY) {
         if ((y - minY) % 4 == 0) checkCancelled()
         for (x in minX..maxX) {
+            if (!face.ownsPixel(x, y)) continue
             if ((x - minX) % 64 == 0) checkCancelled()
             if (!pointInsidePolygon(x + 0.5f, y + 0.5f, polygon)) continue
             val nx = (x - centerX) / radiusX
@@ -3772,6 +3784,7 @@ private fun applyTeethWhitening(
     for (y in minY..maxY) {
         if ((y - minY) % 4 == 0) checkCancelled()
         for (x in minX..maxX) {
+            if (!face.ownsPixel(x, y)) continue
             if ((x - minX) % 64 == 0) checkCancelled()
             if (!pointInsidePolygon(x.toFloat() + 0.5f, y.toFloat() + 0.5f, mouthPolygon)) continue
             val offset = y * width + x
@@ -3837,6 +3850,7 @@ private fun applyCheekSculpt(
         for (y in y0..y1) {
             if ((y - y0) % 6 == 0) checkCancelled()
             for (x in x0..x1) {
+                if (!face.ownsPixel(x, y)) continue
                 if ((x - x0) % 128 == 0) checkCancelled()
                 if (faceOval.size >= 8 && !pointInsidePolygon(x + 0.5f, y + 0.5f, faceOval)) continue
                 if (protected.any { pointInsidePolygon(x + 0.5f, y + 0.5f, it) }) continue
@@ -3884,6 +3898,7 @@ private fun applyCheekBlush(
     for (y in y0..y1) {
         if ((y - y0) % 8 == 0) checkCancelled()
         for (x in x0..x1) {
+            if (!face.ownsPixel(x, y)) continue
         if ((x - x0) % 128 == 0) checkCancelled()
         val nx = (x - centerX) / radiusX
         val ny = (y - centerY) / radiusY
@@ -3928,10 +3943,14 @@ private fun applyCheekLift(
 private data class FaceGeometry(
     val bounds: android.graphics.Rect,
     private val landmarks: Map<Int, android.graphics.PointF>,
-    private val contours: Map<Int, List<android.graphics.PointF>>
+    private val contours: Map<Int, List<android.graphics.PointF>>,
+    private val ownershipBounds: List<FaceOrderBounds>? = null,
+    private val ownerIndex: Int = -1
 ) {
     fun getLandmark(type: Int): android.graphics.PointF? = landmarks[type]
     fun getContour(type: Int): List<android.graphics.PointF>? = contours[type]
+    fun ownsPixel(x: Int, y: Int): Boolean =
+        ownershipBounds?.let { faceOwnsPixel(it, ownerIndex, x, y) } ?: true
 
     companion object {
         private val landmarkTypes = listOf(
@@ -3991,11 +4010,14 @@ private fun applyFaceEffects(
     checkCancelled: () -> Unit = {},
     faceGeometryOverride: List<FaceGeometry>? = null
 ): Bitmap {
-    val faceGeometries = faceGeometryOverride ?: faces.map { FaceGeometry.from(it) }
-    if (faceGeometries.isEmpty()) return source
-    val ownershipBounds = faceGeometries.map { geometry ->
+    val rawFaceGeometries = faceGeometryOverride ?: faces.map { FaceGeometry.from(it) }
+    if (rawFaceGeometries.isEmpty()) return source
+    val ownershipBounds = rawFaceGeometries.map { geometry ->
         val bounds = geometry.bounds
         FaceOrderBounds(bounds.left, bounds.top, bounds.right, bounds.bottom)
+    }
+    val faceGeometries = rawFaceGeometries.mapIndexed { index, geometry ->
+        geometry.copy(ownershipBounds = ownershipBounds, ownerIndex = index)
     }
     val width = source.width
     val height = source.height
@@ -4282,14 +4304,14 @@ private fun applyFaceEffects(
             val leftEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE)
             if (leftEye != null) {
                 applyUnderEyeBrightening(
-                    result, width, height, bounds, leftEye.x, leftEye.y, underEyeAmount,
+                    result, width, height, face, leftEye.x, leftEye.y, underEyeAmount,
                     face.getContour(FaceContour.LEFT_EYE).orEmpty(), checkCancelled
                 )
             }
             val rightEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE)
             if (rightEye != null) {
                 applyUnderEyeBrightening(
-                    result, width, height, bounds, rightEye.x, rightEye.y, underEyeAmount,
+                    result, width, height, face, rightEye.x, rightEye.y, underEyeAmount,
                     face.getContour(FaceContour.RIGHT_EYE).orEmpty(), checkCancelled
                 )
             }
@@ -4307,6 +4329,7 @@ private fun applyFaceEffects(
                 for (y in minY..maxY) {
                     if ((y - minY) % 8 == 0) checkCancelled()
                     for (x in minX..maxX) {
+                    if (!face.ownsPixel(x, y)) continue
                     if (!pointInsidePolygon(x + 0.5f, y + 0.5f, lipPolygon)) continue
                     val offset = y * width + x
                     result[offset] = blendOverlay(result[offset], effect.lipstickColor, lipstickAmount)
