@@ -442,6 +442,16 @@ internal fun skinTextureStroke(
     val sourcePixels = IntArray(size)
     source.getPixels(sourcePixels, 0, rw, left, top, rw, rh)
     val faceCoverage = expandFaceMaskCoverage(faceMask, maskWidth, maskHeight, w, h, left, top, rw, rh, checkCancelled)
+    // Cache 8-bit luminance once for the neighbourhood pass. Without this,
+    // each output pixel recalculates RGB-to-luma for up to nine overlapping
+    // neighbours, repeating the same channel reads many times.
+    val lumaMap = ByteArray(size)
+    for (index in sourcePixels.indices) {
+        if ((index and 4095) == 0) checkCancelled()
+        val color = sourcePixels[index]
+        val luma = 0.299f * Color.red(color) + 0.587f * Color.green(color) + 0.114f * Color.blue(color)
+        lumaMap[index] = luma.toInt().coerceIn(0, 255).toByte()
+    }
     val output = try {
         source.copy(Bitmap.Config.ARGB_8888, true) ?: return source
     } catch (_: OutOfMemoryError) {
@@ -463,7 +473,7 @@ internal fun skinTextureStroke(
                 val red = Color.red(color).toFloat()
                 val green = Color.green(color).toFloat()
                 val blue = Color.blue(color).toFloat()
-                val centerLuma = 0.299f * red + 0.587f * green + 0.114f * blue
+                val centerLuma = (lumaMap[index].toInt() and 0xFF).toFloat()
                 var sum = 0f
                 var weight = 0f
                 for (dy in -1..1) for (dx in -1..1) {
@@ -471,9 +481,8 @@ internal fun skinTextureStroke(
                     val ny = y + dy
                     if (nx !in 0 until rw || ny !in 0 until rh) continue
                     val ni = ny * rw + nx
-                    if (faceCoverage[ni] < 0.25f) continue
-                    val sample = sourcePixels[ni]
-                    val luma = 0.299f * Color.red(sample) + 0.587f * Color.green(sample) + 0.114f * Color.blue(sample)
+                    if ((faceCoverage[ni].toInt() and 0xFF) < 64) continue
+                    val luma = (lumaMap[ni].toInt() and 0xFF).toFloat()
                     val spatial = if (dx == 0 && dy == 0) 2f else 1f
                     sum += luma * spatial
                     weight += spatial
