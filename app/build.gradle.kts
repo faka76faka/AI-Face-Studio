@@ -39,4 +39,8 @@ dependencies {
     implementation("com.google.mediapipe:tasks-vision:1.1.1")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // JVM regression tests for bitmap-based photo processing.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }
