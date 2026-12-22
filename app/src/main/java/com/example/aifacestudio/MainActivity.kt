@@ -2611,14 +2611,10 @@ private fun FaceStudioApp() {
                     onClick = {
                         val uri = lastSavedUri
                         if (uri != null) {
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = context.contentResolver.getType(uri) ?: "image/*"
-                                putExtra(Intent.EXTRA_STREAM, uri)
-                                clipData = android.content.ClipData.newUri(context.contentResolver, "Отредактированное фото", uri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
                             runCatching {
-                                context.startActivity(Intent.createChooser(shareIntent, "Поделиться фото"))
+                                context.startActivity(
+                                    Intent.createChooser(createPhotoShareIntent(context, uri), "Поделиться фото")
+                                )
                             }.onFailure {
                                 Toast.makeText(context, "Не удалось открыть меню отправки", Toast.LENGTH_SHORT).show()
                             }
