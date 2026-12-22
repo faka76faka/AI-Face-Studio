@@ -3017,13 +3017,18 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
         mask.confidence.size.toLong() < mask.width.toLong() * mask.height.toLong()) return source
     val width = source.width
     val height = source.height
+    if (width <= 0 || height <= 0) return source
+    val sourceArea = width.toLong() * height.toLong()
+    if (sourceArea <= 0L || sourceArea > Int.MAX_VALUE.toLong()) return source
     val smallWidth = (width / 12).coerceAtLeast(1)
     val smallHeight = (height / 12).coerceAtLeast(1)
+    val smallArea = smallWidth.toLong() * smallHeight.toLong()
+    if (smallArea <= 0L || smallArea > Int.MAX_VALUE.toLong()) return source
     val tiny = Bitmap.createScaledBitmap(source, smallWidth, smallHeight, true)
     var outputBitmap: Bitmap? = null
     var keepOutput = false
     try {
-        val scaledPixels = IntArray(smallWidth * smallHeight)
+        val scaledPixels = IntArray(smallArea.toInt())
         tiny.getPixels(scaledPixels, 0, smallWidth, 0, 0, smallWidth, smallHeight)
 
         // Downsampling alone creates a soft but visibly pixelated background.
