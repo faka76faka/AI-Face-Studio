@@ -1579,9 +1579,9 @@ private fun FaceStudioApp() {
                                                                 smoothSkinStroke(base, activeFaceShapeMask, 256, 256, points, radius, activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.SKIN ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, faceProtectionMask = activeFaceShapeMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = activeBrushStrength)
-                                                            activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS ->
+                                                            activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS && activeHairMask != null ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, hairCategories = activeHairMask?.categories, hairMaskWidth = activeHairMask?.width ?: 0, hairMaskHeight = activeHairMask?.height ?: 0, faceProtectionMask = activeFaceShapeMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = activeBrushStrength)
-                                                            activeTab == EditorTab.HAIR && activeHairTool == HairTool.VOLUME_REDUCE ->
+                                                            activeTab == EditorTab.HAIR && activeHairTool == HairTool.VOLUME_REDUCE && activeHairMask != null ->
                                                                 liquifyStroke(base, points, radius * 2.4f, activeBrushStrength, maskWidth = activeHairMask?.width ?: 0, maskHeight = activeHairMask?.height ?: 0, checkCancelled = { renderContext.ensureActive() }, hairCategories = activeHairMask?.categories, reverseDirection = true)
                                                             activeTab == EditorTab.HAIR && activeHairTool == HairTool.POLISH && activeHairMask != null ->
                                                                 polishHairStroke(base, activeHairMask.categories, activeHairMask.width, activeHairMask.height, points, radius, activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
@@ -1591,9 +1591,7 @@ private fun FaceStudioApp() {
                                                                  hairTextureStroke(base, activeHairMask.categories, activeHairMask.width, activeHairMask.height, points, radius, activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.HAIR && activeHairTool == HairTool.DENSITY && activeHairMask != null ->
                                                                 hairDensityStroke(base, activeHairMask.categories, activeHairMask.width, activeHairMask.height, points, radius, activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
-                                                             activeTab == EditorTab.HAIR -> {
-                                                                liquifyStroke(base, points, radius * 2.4f, activeBrushStrength, maskWidth = activeHairMask?.width ?: 0, maskHeight = activeHairMask?.height ?: 0, checkCancelled = { renderContext.ensureActive() }, hairCategories = activeHairMask?.categories)
-                                                            }
+                                                             activeTab == EditorTab.HAIR -> base
                                                             else -> {
                                                                 liquifyStroke(base, points, radius * 2.4f, activeBrushStrength, activeFaceShapeMask, 256, 256, checkCancelled = { renderContext.ensureActive() })
                                                             }
