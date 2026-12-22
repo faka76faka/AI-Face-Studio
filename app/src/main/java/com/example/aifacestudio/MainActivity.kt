@@ -1529,8 +1529,8 @@ private fun FaceStudioApp() {
                             Text("Окрашивание вынесено в отдельный раздел, чтобы инструменты формы и цвета не смешивались.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             OutlinedButton(onClick = { tab = EditorTab.HAIR_COLOR }) { Text("Перейти к цвету волос") }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
-                                OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
+                                OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy && undoStack.isNotEmpty()) { Text("↶ Отменить") }
+                                OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy && redoStack.isNotEmpty()) { Text("↷ Повторить") }
                                 TextButton(onClick = { hairSmoothness = 0f; hairShine = 0f; manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }) { Text("Сбросить все локальные правки") }
                             }
                             Text("Объём, приглаживание и ретушь отдельных волосков работают по распознанной области или кисти. Окрашивание находится в отдельном разделе. Новая форма причёски не подменяется фальшивым эффектом.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
@@ -1583,8 +1583,8 @@ private fun FaceStudioApp() {
                             AdjustmentSlider("Сила ретуши", brushStrength, 0.15f..1f) { updateRetouchBrushSettings(strength = it) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
-                            OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
+                            OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy && undoStack.isNotEmpty()) { Text("↶ Отменить") }
+                            OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy && redoStack.isNotEmpty()) { Text("↷ Повторить") }
                             TextButton(onClick = { manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }) { Text("Сбросить все локальные правки") }
                         }
                     }
@@ -1811,8 +1811,8 @@ private fun FaceStudioApp() {
                             TextButton(onClick = { portraitMask = null }) { Text("Сбросить маску защиты") }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
-                            OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = redoStack.isNotEmpty()) { Text("↷ Повторить") }
+                            OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy && undoStack.isNotEmpty()) { Text("↶ Отменить") }
+                            OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy && redoStack.isNotEmpty()) { Text("↷ Повторить") }
                             TextButton(onClick = { manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }) { Text("Сброс") }
                         }
                     }
