@@ -20,15 +20,21 @@ internal fun applyPhotoColorBalance(
     val yb = yellowBlue.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
     if (cr == 0f && mg == 0f && yb == 0f) return source
     if (source.isRecycled || source.width <= 0 || source.height <= 0) return source
-    val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    val output = try {
+        Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     val row = IntArray(source.width)
     try {
         for (y in 0 until source.height) {
             if (y % 4 == 0) checkCancelled()
             source.getPixels(row, 0, source.width, 0, y, source.width, 1)
             for (x in row.indices) {
+                if ((x and 255) == 0) checkCancelled()
                 val pixel = row[x]
                 val alpha = Color.alpha(pixel)
+                if (alpha == 0) continue
                 val red = Color.red(pixel).toFloat()
                 val green = Color.green(pixel).toFloat()
                 val blue = Color.blue(pixel).toFloat()
