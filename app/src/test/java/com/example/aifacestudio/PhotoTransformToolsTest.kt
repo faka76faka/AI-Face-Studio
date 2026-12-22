@@ -165,4 +165,38 @@ class PhotoTransformToolsTest {
         result.recycle()
         source.recycle()
     }
+    @Test
+    fun cancelledMirrorDoesNotReturnPartialOutputOrMutateSource() {
+        val source = patterned(80, 48)
+        val before = source.getPixel(3, 7)
+        var checks = 0
+        var cancelled = false
+        try {
+            applyPhotoTransform(source, 0f, 0f, true, true, 0f, 1f, 0f, 0f) {
+                checks++
+                if (checks >= 2) throw java.util.concurrent.CancellationException("mirror cancelled")
+            }
+        } catch (_: java.util.concurrent.CancellationException) {
+            cancelled = true
+        }
+        assertTrue(cancelled)
+        assertEquals(before, source.getPixel(3, 7))
+        source.recycle()
+    }
+
+    @Test
+    fun mirroredOutputPreservesEverySourceAlphaValue() {
+        val source = Bitmap.createBitmap(12, 8, Bitmap.Config.ARGB_8888)
+        for (y in 0 until source.height) for (x in 0 until source.width) {
+            source.setPixel(x, y, Color.argb((x * 17 + y * 11) % 256, x * 17, y * 25, (x + y) * 11))
+        }
+        val result = applyPhotoTransform(source, 0f, 0f, true, true, 0f, 1f, 0f, 0f)
+        for (y in 0 until source.height) for (x in 0 until source.width) {
+            assertEquals(Color.alpha(source.getPixel(source.width - 1 - x, source.height - 1 - y)),
+                Color.alpha(result.getPixel(x, y)))
+        }
+        result.recycle()
+        source.recycle()
+    }
+
 }

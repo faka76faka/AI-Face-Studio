@@ -27,22 +27,35 @@ internal fun applyPhotoTransform(source: Bitmap, rotationDegrees: Float, straigh
         if (!needsRotation && (flipHorizontal || flipVertical)) {
             val width = source.width
             val height = source.height
-            val input = IntArray(width * height)
-            val outputPixels = IntArray(width * height)
-            source.getPixels(input, 0, width, 0, 0, width, height)
-            for (y in 0 until height) {
-                if (y % 16 == 0) checkCancelled()
-                val sourceY = if (flipVertical) height - 1 - y else y
-                for (x in 0 until width) {
-                    val sourceX = if (flipHorizontal) width - 1 - x else x
-                    outputPixels[y * width + x] = input[sourceY * width + sourceX]
-                }
+            // A full-frame input and output IntArray doubled peak memory for a
+            // simple mirror operation. Keep only two scanlines so 16MP photos
+            // remain practical on mid-range phones and tablets.
+            val output = try {
+                Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            } catch (_: OutOfMemoryError) {
+                return source
             }
-            val output = try { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }
-            catch (_: OutOfMemoryError) { return source }
-            output.setPixels(outputPixels, 0, width, 0, 0, width, height)
-            rotated = output
-            ownsRotated = true
+            try {
+                val sourceRow = IntArray(width)
+                val outputRow = IntArray(width)
+                for (y in 0 until height) {
+                    if ((y and 15) == 0) checkCancelled()
+                    val sourceY = if (flipVertical) height - 1 - y else y
+                    source.getPixels(sourceRow, 0, width, 0, sourceY, width, 1)
+                    if (flipHorizontal) {
+                        for (x in 0 until width) outputRow[x] = sourceRow[width - 1 - x]
+                        output.setPixels(outputRow, 0, width, 0, y, width, 1)
+                    } else {
+                        output.setPixels(sourceRow, 0, width, 0, y, width, 1)
+                    }
+                }
+                checkCancelled()
+                rotated = output
+                ownsRotated = true
+            } catch (error: Throwable) {
+                if (!output.isRecycled) output.recycle()
+                throw error
+            }
         } else if (needsRotation) {
             val radians = Math.toRadians(angle.toDouble())
             val c = abs(cos(radians)).toFloat()

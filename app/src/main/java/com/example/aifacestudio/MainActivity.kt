@@ -2273,6 +2273,23 @@ private fun FaceStudioApp() {
                             OutlinedButton(onClick = { photoFinish = photoFinish.copy(straightenDegrees = 0f) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("Горизонт 0°") }
                             OutlinedButton(onClick = { photoFinish = photoFinish.copy(straightenDegrees = adjustPhotoStraighten(photoFinish.straightenDegrees, 0.5f)) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("+0,5°") }
                         }
+                        OutlinedButton(
+                            onClick = {
+                                val reset = defaultPhotoTransformReset()
+                                photoFinish = photoFinish.copy(
+                                    rotationDegrees = reset.rotationDegrees,
+                                    straightenDegrees = reset.straightenDegrees,
+                                    flipHorizontal = reset.flipHorizontal,
+                                    flipVertical = reset.flipVertical,
+                                    cropAspectRatio = reset.cropAspectRatio,
+                                    cropZoom = reset.cropZoom,
+                                    cropOffsetX = reset.cropOffsetX,
+                                    cropOffsetY = reset.cropOffsetY
+                                )
+                            },
+                            enabled = editorControlsEnabled,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Сбросить поворот и кадрирование") }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(selected = photoFinish.flipHorizontal, onClick = { photoFinish = photoFinish.copy(flipHorizontal = !photoFinish.flipHorizontal) }, label = { Text("Отразить ↔") }, enabled = editorControlsEnabled)
                             FilterChip(selected = photoFinish.flipVertical, onClick = { photoFinish = photoFinish.copy(flipVertical = !photoFinish.flipVertical) }, label = { Text("Отразить ↕") }, enabled = editorControlsEnabled)

@@ -37,4 +37,10 @@ class PhotoCropPresetsTest {
         assertEquals(2.2f, centerPhotoCrop(99f).zoom, 0.0001f)
         assertEquals(1f, centerPhotoCrop(-3f).zoom, 0.0001f)
     }
+    @Test
+    fun centerCommandPreservesZoomAtBothSupportedLimits() {
+        assertEquals(1f, centerPhotoCrop(1f).zoom, 0.0001f)
+        assertEquals(2.2f, centerPhotoCrop(2.2f).zoom, 0.0001f)
+    }
+
 }
