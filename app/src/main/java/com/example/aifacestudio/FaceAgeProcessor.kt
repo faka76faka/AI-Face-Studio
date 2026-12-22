@@ -57,8 +57,10 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
         face: Face,
         sourceAge: Int,
         targetAge: Int,
-        strength: Float
+        strength: Float,
+        checkCancelled: () -> Unit = {}
     ): Bitmap {
+        checkCancelled()
         if (sourceAge == targetAge) return source
         val bounds = face.boundingBox
         if (bounds.width() < 16 || bounds.height() < 16) return source
@@ -92,10 +94,13 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
             val weightSums = FloatArray(INPUT_PIXELS)
 
             for (tileY in 0..2) {
+                checkCancelled()
                 for (tileX in 0..2) {
+                    checkCancelled()
                     val originX = tileX * STRIDE
                     val originY = tileY * STRIDE
                     for (y in 0 until WINDOW_SIZE) {
+                        if (y % 8 == 0) checkCancelled()
                         val globalY = originY + y
                         for (x in 0 until WINDOW_SIZE) {
                             val globalIndex = globalY * INPUT_SIZE + originX + x
@@ -129,6 +134,7 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
                     }
 
                     for (y in 0 until WINDOW_SIZE) {
+                        if (y % 8 == 0) checkCancelled()
                         val globalY = originY + y
                         val wy = when {
                             tileY > 0 && y < STRIDE -> 0.5f - 0.5f * cos(PI.toFloat() * y / STRIDE)
@@ -161,6 +167,7 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
             val radiusX = (bounds.width().toFloat() / side * 0.5f + 0.10f).coerceIn(0.28f, 0.46f)
             val radiusY = (bounds.height().toFloat() / side * 0.5f + 0.08f).coerceIn(0.34f, 0.47f)
             for (y in 0 until INPUT_SIZE) {
+                if (y % 8 == 0) checkCancelled()
                 val ny = (y - INPUT_SIZE * 0.5f) / (INPUT_SIZE * radiusY)
                 for (x in 0 until INPUT_SIZE) {
                     val nx = (x - INPUT_SIZE * 0.5f) / (INPUT_SIZE * radiusX)
