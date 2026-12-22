@@ -533,8 +533,11 @@ internal fun healAt(source: Bitmap, x: Float, y: Float, radius: Float): Bitmap {
     source.getPixels(sourcePatch, 0, patchWidth, patchLeft, patchTop, patchWidth, patchHeight)
     val rowWidth = right - left + 1
     val outputRow = IntArray(rowWidth)
-    val out = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Не удалось выделить память для кисти ретуши")
+    val out = try {
+        source.copy(Bitmap.Config.ARGB_8888, true) ?: return source
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     try {
         val radiusSquared = r * r
         val featherWidth = r * 0.28f
@@ -627,8 +630,11 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
     source.getPixels(sourcePatch, 0, patchWidth, patchLeft, patchTop, patchWidth, patchHeight)
     checkCancelled()
 
-    val output = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Не удалось выделить память для деформации")
+    val output = try {
+        source.copy(Bitmap.Config.ARGB_8888, true) ?: return source
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     try {
         val rowWidth = right - left + 1
         val outputRow = IntArray(rowWidth)
@@ -874,8 +880,11 @@ internal fun liquifyStroke(
         }
     } else null
 
-    val output = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Не удалось выделить память для деформации")
+    val output = try {
+        source.copy(Bitmap.Config.ARGB_8888, true) ?: return source
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     try {
         val outputRow = IntArray(regionWidth)
         // Precompute mask coordinates once per row/column instead of repeating
@@ -1386,8 +1395,11 @@ internal fun restoreStroke(
             (Color.blue(current) + (Color.blue(base) - Color.blue(current)) * alpha).toInt().coerceIn(0, 255)
         )
     }
-    val output = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Не удалось выделить память для ластика")
+    val output = try {
+        source.copy(Bitmap.Config.ARGB_8888, true) ?: return source
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     try {
         output.setPixels(currentPixels, 0, regionWidth, left, top, regionWidth, regionHeight)
         return output
@@ -1546,8 +1558,11 @@ internal fun polishHairStroke(
             hairCoverage[rowOffset + localX] = (sampleHairMaskCoverage(categories, maskWidth, maskHeight, w, h, left + localX, top + localY) * 255f).toInt().coerceIn(0, 255).toByte()
         }
     }
-    val output = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Не удалось выделить память для приглаживания волос")
+    val output = try {
+        source.copy(Bitmap.Config.ARGB_8888, true) ?: return source
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     try {
         val row = IntArray(rw)
         for (y in top..bottom) {
@@ -1700,8 +1715,11 @@ internal fun hairShineStroke(
             hairCoverage[y * rw + x] = (sampleHairMaskCoverage(categories, maskWidth, maskHeight, w, h, left + x, top + y) * 255f).toInt().coerceIn(0, 255).toByte()
         }
     }
-    val output = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Не удалось выделить память для кисти блеска")
+    val output = try {
+        source.copy(Bitmap.Config.ARGB_8888, true) ?: return source
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     try {
         val row = IntArray(rw)
         for (y in 0 until rh) {
@@ -1790,8 +1808,11 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
     // A compact hair mask can still map to a huge photo rectangle. Bound its
     // auxiliary pixel grid explicitly for memory-constrained Android devices.
     if (regionArea <= 0L || regionArea > MAX_HAIR_FINISH_REGION_PIXELS) return source
-    val output = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Не удалось выделить память для обработки волос")
+    val output = try {
+        source.copy(Bitmap.Config.ARGB_8888, true) ?: return source
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     try {
         val above = IntArray(regionWidth)
         val current = IntArray(regionWidth)
@@ -1994,8 +2015,11 @@ internal fun hairTextureStroke(
             hair[y * rw + x] = (sampleHairMaskCoverage(categories, maskWidth, maskHeight, w, h, left + x, top + y) * 255f).toInt().coerceIn(0, 255).toByte()
         }
     }
-    val output = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Не удалось выделить память для текстуры волос")
+    val output = try {
+        source.copy(Bitmap.Config.ARGB_8888, true) ?: return source
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     try {
         val row = IntArray(rw)
         for (y in 0 until rh) {
