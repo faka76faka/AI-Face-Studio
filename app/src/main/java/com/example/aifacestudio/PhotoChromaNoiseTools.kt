@@ -108,7 +108,8 @@ internal fun applyChromaNoiseReduction(
                 val green = ((centerY - 0.2126f * red - 0.0722f * blue) / 0.7152f).coerceIn(0f, 255f)
                 out[x] = Color.argb(Color.alpha(center), red.toInt(), green.toInt(), blue.toInt())
             }
-undefined            if (y + 1 < height) {
+            output.setPixels(out, 0, width, 0, y, width, 1)
+            if (y + 1 < height) {
                 val recycledRow = top
                 top = middle
                 middle = bottom
