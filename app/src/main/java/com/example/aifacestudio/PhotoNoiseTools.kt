@@ -4,6 +4,16 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import kotlin.math.abs
 
+private fun photoNoiseLuma(pixel: Int): Float = 0.2126f * Color.red(pixel) + 0.7152f * Color.green(pixel) + 0.0722f * Color.blue(pixel)
+
+private fun photoNoiseChromaDistance(a: Int, b: Int): Float {
+    val aRG = Color.red(a) - Color.green(a)
+    val aGB = Color.green(a) - Color.blue(a)
+    val bRG = Color.red(b) - Color.green(b)
+    val bGB = Color.green(b) - Color.blue(b)
+    return abs(aRG - bRG) * 0.55f + abs(aGB - bGB) * 0.45f
+}
+
 /**
  * Edge-aware full-photo noise reduction. A three-row ring buffer bounds working
  * memory regardless of image dimensions and keeps strong luminance edges crisp.
@@ -35,7 +45,7 @@ internal fun applyPhotoNoiseReduction(
                 val centerR = Color.red(center).toFloat()
                 val centerG = Color.green(center).toFloat()
                 val centerB = Color.blue(center).toFloat()
-                val centerLuma = 0.2126f * centerR + 0.7152f * centerG + 0.0722f * centerB
+                val centerLuma = photoNoiseLuma(center)
                 var redSum = 0f
                 var greenSum = 0f
                 var blueSum = 0f
@@ -51,9 +61,11 @@ internal fun applyPhotoNoiseReduction(
                         val sr = Color.red(sample).toFloat()
                         val sg = Color.green(sample).toFloat()
                         val sb = Color.blue(sample).toFloat()
-                        val sampleLuma = 0.2126f * sr + 0.7152f * sg + 0.0722f * sb
+                        val sampleLuma = photoNoiseLuma(sample)
                         val spatialWeight = if (dx == 0 && dy == 0) 2f else 1f
-                        val rangeWeight = 1f / (1f + abs(sampleLuma - centerLuma) * (0.045f + strength * 0.10f))
+                        val lumaDistance = abs(sampleLuma - centerLuma)
+                        val chromaDistance = photoNoiseChromaDistance(sample, center)
+                        val rangeWeight = 1f / (1f + lumaDistance * (0.045f + strength * 0.10f) + chromaDistance * (0.025f + strength * 0.055f))
                         val weight = spatialWeight * rangeWeight
                         redSum += sr * weight
                         greenSum += sg * weight
@@ -72,10 +84,8 @@ internal fun applyPhotoNoiseReduction(
                 val rightPixel = middleRow[(x + 1).coerceAtMost(width - 1)]
                 val topPixel = topRow[x]
                 val bottomPixel = bottomRow[x]
-                fun pixelLuma(pixel: Int): Float =
-                    0.2126f * Color.red(pixel) + 0.7152f * Color.green(pixel) + 0.0722f * Color.blue(pixel)
-                val horizontalDetail = abs(pixelLuma(leftPixel) - pixelLuma(rightPixel))
-                val verticalDetail = abs(pixelLuma(topPixel) - pixelLuma(bottomPixel))
+                val horizontalDetail = abs(photoNoiseLuma(leftPixel) - photoNoiseLuma(rightPixel))
+                val verticalDetail = abs(photoNoiseLuma(topPixel) - photoNoiseLuma(bottomPixel))
                 val localDetail = maxOf(horizontalDetail, verticalDetail)
                 val detailProtection = (1f - localDetail / (30f + strength * 70f)).coerceIn(0.18f, 1f)
                 val blend = strength * 0.68f * detailProtection
