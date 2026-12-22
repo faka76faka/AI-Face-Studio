@@ -53,13 +53,36 @@ internal fun applyPhotoClarity(
                 }
                 val localAverage = localSum / count.coerceAtLeast(1)
                 val highPass = luma - localAverage
-                // Clarity is deliberately restrained to avoid crunchy skin texture.
-                val detailDelta = highPass * (c * 0.48f + s * 0.72f)
+                // Estimate local edge energy from the centre-to-neighbour
+                // luminance range. Strong edges get a softer detail response,
+                // reducing bright/dark halos around hair and facial contours.
+                var localMin = luma
+                var localMax = luma
+                for (dy in -1..1) {
+                    val row = when (dy) { -1 -> top; 0 -> middle; else -> bottom }
+                    for (dx in -1..1) {
+                        if (dx == 0 && dy == 0) continue
+                        val sample = row[(x + dx).coerceIn(0, width - 1)]
+                        val sampleLuma = 0.2126f * Color.red(sample) +
+                            0.7152f * Color.green(sample) + 0.0722f * Color.blue(sample)
+                        localMin = minOf(localMin, sampleLuma)
+                        localMax = maxOf(localMax, sampleLuma)
+                    }
+                }
+                val edgeRange = localMax - localMin
+                val edgeProtection = (1f - (edgeRange - 18f).coerceAtLeast(0f) / 105f).coerceIn(0.22f, 1f)
+                // Clarity is restrained in skin-like flat regions and further
+                // tapered at hard transitions to avoid crunchy texture and halos.
+                val detailDelta = highPass * (c * 0.48f + s * 0.72f) * edgeProtection
                 val normalized = (luma / 255f).coerceIn(0f, 1f)
-                val hazeCurve = (normalized * (1f - normalized) * 4f)
+                val hazeCurve = normalized * (1f - normalized) * 4f
                 val dehazeDelta = (normalized - 0.5f) * 38f * d * hazeCurve
-                val delta = detailDelta + dehazeDelta
-                val scale = if (luma > 1f) ((luma + delta) / luma).coerceIn(0.45f, 1.65f) else 1f
+                // Soft-knee compression prevents a single high-pass sample from
+                // creating a harsh bright or dark ring around a strong edge.
+                val rawDelta = detailDelta + dehazeDelta
+                val deltaLimit = 22f + 18f * (1f - edgeProtection)
+                val delta = deltaLimit * kotlin.math.tanh(rawDelta / deltaLimit)
+                val scale = if (luma > 1f) ((luma + delta) / luma).coerceIn(0.55f, 1.5f) else 1f
                 out[x] = Color.argb(Color.alpha(center),
                     (r * scale).toInt().coerceIn(0, 255),
                     (g * scale).toInt().coerceIn(0, 255),
