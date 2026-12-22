@@ -3292,7 +3292,10 @@ private fun applyEyeClarity(
                 var sum = 0f
                 var weight = 0f
                 for (dy in -1..1) for (dx in -1..1) {
-                    val sample = sourcePixels[(y + dy) * width + x + dx]
+                    val sampleX = x + dx
+                    val sampleY = y + dy
+                    if (!face.ownsPixel(sampleX, sampleY)) continue
+                    val sample = sourcePixels[sampleY * width + sampleX]
                     val luma = 0.299f * android.graphics.Color.red(sample) +
                         0.587f * android.graphics.Color.green(sample) +
                         0.114f * android.graphics.Color.blue(sample)
@@ -4167,6 +4170,7 @@ private fun applyFaceEffects(
                     for (dy in -1..1) for (dx in -1..1) {
                         val neighborX = (x + dx).coerceIn(0, width - 1)
                         val neighborY = (y + dy).coerceIn(0, height - 1)
+                        if (!faceOwnsPixel(ownershipBounds, index, neighborX, neighborY)) continue
                         val neighbor = pixels[neighborY * width + neighborX]
                         val nr = android.graphics.Color.red(neighbor).toFloat()
                         val ng = android.graphics.Color.green(neighbor).toFloat()
@@ -4198,6 +4202,7 @@ private fun applyFaceEffects(
                     for (dy in -2..2) for (dx in -2..2) {
                         val neighborX = (x + dx).coerceIn(0, width - 1)
                         val neighborY = (y + dy).coerceIn(0, height - 1)
+                        if (!faceOwnsPixel(ownershipBounds, index, neighborX, neighborY)) continue
                         val neighbor = pixels[neighborY * width + neighborX]
                         val nr = android.graphics.Color.red(neighbor).toFloat()
                         val ng = android.graphics.Color.green(neighbor).toFloat()
