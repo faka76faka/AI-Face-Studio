@@ -2603,27 +2603,27 @@ private fun FaceStudioApp() {
                         Modifier.weight(1f),
                         enabled = original != null && editorControlsEnabled
                     ) { Text("Сохранить") }
-                    OutlinedButton(
-                        onClick = {
-                            val uri = lastSavedUri
-                            if (uri != null) {
-                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = context.contentResolver.getType(uri) ?: "image/*"
-                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                    clipData = android.content.ClipData.newUri(context.contentResolver, "Отредактированное фото", uri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                runCatching {
-                                    context.startActivity(Intent.createChooser(shareIntent, "Поделиться фото"))
-                                }.onFailure {
-                                    Toast.makeText(context, "Не удалось открыть меню отправки", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        },
-                        Modifier.weight(1f),
-                        enabled = lastSavedUri != null && !busy
-                    ) { Text("Поделиться") }
                 }
+                OutlinedButton(
+                    onClick = {
+                        val uri = lastSavedUri
+                        if (uri != null) {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = context.contentResolver.getType(uri) ?: "image/*"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                clipData = android.content.ClipData.newUri(context.contentResolver, "Отредактированное фото", uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            runCatching {
+                                context.startActivity(Intent.createChooser(shareIntent, "Поделиться фото"))
+                            }.onFailure {
+                                Toast.makeText(context, "Не удалось открыть меню отправки", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    Modifier.fillMaxWidth(),
+                    enabled = lastSavedUri != null && !busy
+                ) { Text("Поделиться сохранённым фото") }
                 Spacer(Modifier.height(12.dp))
             }
         }
