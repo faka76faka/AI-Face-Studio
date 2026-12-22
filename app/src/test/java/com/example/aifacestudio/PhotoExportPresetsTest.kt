@@ -35,6 +35,21 @@ class PhotoExportPresetsTest {
         assertEquals(1 to 1, calculatePhotoExportSize(1, 1, 0))
     }
 
+    @Test fun extremePanoramaKeepsAtLeastOnePixelAndRespectsLongestEdge() {
+        val result = calculatePhotoExportSize(100_000, 1, 2048)
+        assertEquals(2048, result.first)
+        assertEquals(1, result.second)
+    }
+
+    @Test fun onePixelPortraitIsNeverExpandedOrMadeZeroSized() {
+        assertEquals(1 to 1, calculatePhotoExportSize(1, 100_000, 1024))
+    }
+
+    @Test fun invalidQualityExtremesAreClampedWithoutOverflow() {
+        assertEquals(60, normalizePhotoExportQuality(Int.MIN_VALUE))
+        assertEquals(100, normalizePhotoExportQuality(Int.MAX_VALUE))
+    }
+
     @Test fun exportSizePresetsAreUniqueAndIncludeOriginalAndWebReadyOptions() {
         assertEquals(0, PHOTO_EXPORT_SIZE_PRESETS.first().maxDimension)
         assertTrue(PHOTO_EXPORT_SIZE_PRESETS.any { it.label == "16 Мп" })
