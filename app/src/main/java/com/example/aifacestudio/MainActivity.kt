@@ -1379,11 +1379,13 @@ private fun FaceStudioApp() {
                                             // asynchronous preview setup to release any temporary bitmaps.
                                             setupToJoin?.cancel()
                                             previewToJoin?.cancel()
+                                            // Capture the cancelled gesture's identity before suspending.
+                                            // Reading strokeBase after join could accidentally adopt a newer stroke.
+                                            val sourceBitmap = strokeBase
+                                            val untouchedBitmap = original
                                             scope.launch {
                                                 previewToJoin?.join()
                                                 setupToJoin?.join()
-                                                val sourceBitmap = strokeBase
-                                                val untouchedBitmap = original
                                                 if (sourceBitmap != null) {
                                                     val previewBitmapToRelease = previewBase.takeIf { strokeBase === sourceBitmap }
                                                     val previewOriginalToRelease = previewOriginal.takeIf { strokeBase === sourceBitmap }
