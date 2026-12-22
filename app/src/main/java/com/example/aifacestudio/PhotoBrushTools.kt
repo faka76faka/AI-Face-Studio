@@ -170,7 +170,7 @@ internal fun smoothSkinStroke(
         maskTy[y] = fy - y0
     }
     for (y in 0 until rh) {
-        if ((y and 7) == 0) checkCancelled()
+        checkCancelled()
         val row0 = maskY0[y] * maskWidth
         val row1 = maskY1[y] * maskWidth
         val ty = maskTy[y]
