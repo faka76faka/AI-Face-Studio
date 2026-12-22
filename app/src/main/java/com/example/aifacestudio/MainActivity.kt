@@ -537,6 +537,11 @@ private fun mapPreviewPoint(point: Offset, size: IntSize, bitmap: Bitmap): Offse
 }
 
 // Primary categories follow the FaceApp-style editing flow. Technical tools stay at the end.
+private enum class ExportFormat(val label: String, val extension: String, val mimeType: String, val compressFormat: Bitmap.CompressFormat) {
+    JPEG("JPEG", "jpg", "image/jpeg", Bitmap.CompressFormat.JPEG),
+    PNG("PNG", "png", "image/png", Bitmap.CompressFormat.PNG)
+}
+
 private enum class EditorTab(val title: String, val icon: String) {
     LOOKS("Впечатление", "✧"),
     HAIR("Волосы", "⌁"),
@@ -679,6 +684,9 @@ private fun FaceStudioApp() {
     }
     val faceShapeMask = faceShapeMaskState.value
     var portraitDetail by remember { mutableFloatStateOf(0f) }
+    var exportFormat by remember { mutableStateOf(ExportFormat.JPEG) }
+    var exportQuality by remember { mutableFloatStateOf(95f) }
+    var exportMaxDimension by remember { mutableIntStateOf(0) }
     var ageProcessor by remember { mutableStateOf<FaceAgeProcessor?>(null) }
     var ageModelLoading by remember { mutableStateOf(false) }
     var ageBusy by remember { mutableStateOf(false) }
@@ -2413,6 +2421,21 @@ private fun FaceStudioApp() {
                     ) { Text("↷ Повторить") }
                 }
                 Spacer(Modifier.height(10.dp))
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("ПАРАМЕТРЫ ЭКСПОРТА", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            ExportFormat.entries.forEach { format -> FilterChip(selected = exportFormat == format, onClick = { exportFormat = format }, label = { Text(format.label) }, enabled = editorControlsEnabled) }
+                        }
+                        if (exportFormat == ExportFormat.JPEG) AdjustmentSlider("Качество JPEG", exportQuality, 60f..100f, enabled = editorControlsEnabled) { exportQuality = it }
+                        else Text("PNG сохраняет изображение без потерь; настройка качества не применяется.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        Text("РАЗМЕР СОХРАНЕНИЯ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            listOf("Оригинал" to 0, "12 Мп" to 4000, "8 Мп" to 3264, "4 Мп" to 2304, "2 Мп" to 1600).forEach { (label, dimension) -> FilterChip(selected = exportMaxDimension == dimension, onClick = { exportMaxDimension = dimension }, label = { Text(label) }, enabled = editorControlsEnabled) }
+                        }
+                        Text("Уменьшается только сохраняемая копия. Рабочее фото и история правок не меняются.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = {
@@ -2465,6 +2488,9 @@ private fun FaceStudioApp() {
                                 val exportHairSmoothness = hairSmoothness
                                 val exportHairShine = hairShine
                                 val exportDetail = portraitDetail
+                                val selectedExportFormat = exportFormat
+                                val selectedExportQuality = exportQuality.toInt().coerceIn(60, 100)
+                                val selectedExportMaxDimension = exportMaxDimension
                                 scope.launch {
                                     // renderExportBitmap may finish just as its withContext caller is
                                     // cancelled. Keep ownership outside the dispatcher so that result
@@ -2482,7 +2508,7 @@ private fun FaceStudioApp() {
                                         }
                                         currentCoroutineContext().ensureActive()
                                         val saved = try {
-                                            withContext(Dispatchers.IO) { saveBitmap(context, result) }
+                                            withContext(Dispatchers.IO) { saveBitmap(context, result, selectedExportFormat, selectedExportQuality, selectedExportMaxDimension) }
                                         } finally {
                                             if (result !== sourcePhoto && !result.isRecycled) result.recycle()
                                             exportResult = null
@@ -4519,22 +4545,26 @@ private fun renderExportBitmap(
     }
 }
 
-private fun saveBitmap(context: android.content.Context, bitmap: Bitmap): Boolean {
+private fun saveBitmap(context: android.content.Context, bitmap: Bitmap, format: ExportFormat = ExportFormat.JPEG, quality: Int = 95, maxDimension: Int = 0): Boolean {
     var outputUri: android.net.Uri? = null
     val modernMediaStore = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
     return try {
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "AIFaceStudio_${System.currentTimeMillis()}.jpg")
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.DISPLAY_NAME, "AIFaceStudio_${System.currentTimeMillis()}.${format.extension}")
+            put(MediaStore.Images.Media.MIME_TYPE, format.mimeType)
             put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/AI Face Studio")
             // Keep the image invisible to gallery apps until the JPEG is complete.
             if (modernMediaStore) put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         outputUri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: return false
-        val written = context.contentResolver.openOutputStream(outputUri!!, "w")?.use { stream ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream)
-        } ?: false
+        val scale = if (maxDimension > 0 && maxOf(bitmap.width, bitmap.height) > maxDimension) maxDimension.toFloat() / maxOf(bitmap.width, bitmap.height).toFloat() else 1f
+        val outputBitmap = if (scale < 0.999f) Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true) else bitmap
+        val written = try {
+            context.contentResolver.openOutputStream(outputUri!!, "w")?.use { stream -> outputBitmap.compress(format.compressFormat, quality.coerceIn(1, 100), stream) } ?: false
+        } finally {
+            if (outputBitmap !== bitmap && !outputBitmap.isRecycled) outputBitmap.recycle()
+        }
         if (!written) {
             context.contentResolver.delete(outputUri!!, null, null)
             return false
