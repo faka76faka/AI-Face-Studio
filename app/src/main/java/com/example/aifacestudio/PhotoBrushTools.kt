@@ -152,8 +152,14 @@ internal fun smoothSkinStroke(
             face[y * rw + x] = (sampleFaceMaskCoverage(faceMask, maskWidth, maskHeight, w, h, left + x, top + y) * 255f).toInt().coerceIn(0, 255).toByte()
         }
     }
-    val out = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Не удалось выделить память для сглаживания кожи")
+    val out = try {
+        source.copy(Bitmap.Config.ARGB_8888, true)
+            ?: return source
+    } catch (_: OutOfMemoryError) {
+        // Keep the original photo intact if the device cannot allocate the
+        // full-resolution working bitmap for this local brush stroke.
+        return source
+    }
     try {
         val row = IntArray(rw)
         for (y in 0 until rh) {
