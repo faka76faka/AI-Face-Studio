@@ -27,7 +27,11 @@ internal fun applySelectiveHueShift(
     if (abs(warm) < 0.01f && abs(green) < 0.01f && abs(blue) < 0.01f &&
         abs(red) < 0.01f && abs(cyan) < 0.01f && abs(purple) < 0.01f) return source
     if (source.isRecycled || source.width <= 0 || source.height <= 0) return source
-    val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    val output = try {
+        Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     val row = IntArray(source.width)
     val hsv = FloatArray(3)
     fun weight(hue: Float, center: Float, radius: Float): Float {
