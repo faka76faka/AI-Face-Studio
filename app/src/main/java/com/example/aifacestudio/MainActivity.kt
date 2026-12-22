@@ -66,18 +66,20 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.IdentityHashMap
 
 private const val BITMAP_HISTORY_BUDGET_BYTES = 96L * 1024L * 1024L
 
 /** Keep newest immutable bitmap states within a bounded memory budget. */
 private fun pushBitmapHistory(history: List<Bitmap>, bitmap: Bitmap): List<Bitmap> {
     val retained = ArrayDeque<Bitmap>()
+    val seen = IdentityHashMap<Bitmap, Boolean>()
     var bytes = 0L
     for (item in (history + bitmap).asReversed()) {
-        // The same immutable bitmap can appear in adjacent editor states.
-        // Count and retain it once so aliases do not consume the history budget.
-        if (retained.any { it === item }) continue
-        val itemBytes = item.allocationByteCount.toLong()
+        // Count each live immutable bitmap once, even when editor states alias it.
+        if (item.isRecycled || seen.put(item, true) != null) continue
+        val itemBytes = runCatching { item.allocationByteCount.toLong() }.getOrDefault(0L)
+        if (itemBytes <= 0L) continue
         if (retained.isNotEmpty() && bytes + itemBytes > BITMAP_HISTORY_BUDGET_BYTES) break
         retained.addFirst(item)
         bytes += itemBytes
@@ -197,19 +199,30 @@ private data class EditorSnapshot(
 
 private const val SNAPSHOT_HISTORY_BUDGET_BYTES = 96L * 1024L * 1024L
 
-private fun EditorSnapshot.estimatedHistoryBytes(): Long =
-    (manualEdits?.allocationByteCount?.toLong() ?: 0L) +
-        (portraitMask?.confidence?.size?.toLong()?.times(4L) ?: 0L) +
-        (hairMask?.categories?.size?.toLong() ?: 0L)
+private fun EditorSnapshot.estimatedHistoryBytes(seen: IdentityHashMap<Any, Boolean>): Long {
+    var bytes = 0L
+    manualEdits?.takeUnless { it.isRecycled }?.let { bitmap ->
+        if (seen.put(bitmap, true) == null) bytes += runCatching { bitmap.allocationByteCount.toLong() }.getOrDefault(0L)
+    }
+    portraitMask?.confidence?.let { mask ->
+        if (seen.put(mask, true) == null) bytes += mask.size.toLong() * 4L
+    }
+    hairMask?.categories?.let { mask ->
+        if (seen.put(mask, true) == null) bytes += mask.size.toLong()
+    }
+    return bytes
+}
 
 /** Preserve a contiguous tail of the snapshot timeline within a conservative memory budget. */
 private fun pushSnapshotHistory(history: List<EditorSnapshot>, snapshot: EditorSnapshot): List<EditorSnapshot> {
     val retained = ArrayDeque<EditorSnapshot>()
+    val seenSnapshots = IdentityHashMap<EditorSnapshot, Boolean>()
+    val seenResources = IdentityHashMap<Any, Boolean>()
     var bytes = 0L
     for (item in (history + snapshot).asReversed()) {
-        // Avoid retaining the same snapshot object twice after no-op apply/restore cycles.
-        if (retained.any { it === item }) continue
-        val itemBytes = item.estimatedHistoryBytes()
+        // Avoid duplicate states and count shared bitmap/mask storage only once.
+        if (seenSnapshots.put(item, true) != null) continue
+        val itemBytes = item.estimatedHistoryBytes(seenResources)
         if (retained.isNotEmpty() && bytes + itemBytes > SNAPSHOT_HISTORY_BUDGET_BYTES) break
         retained.addFirst(item)
         bytes += itemBytes
