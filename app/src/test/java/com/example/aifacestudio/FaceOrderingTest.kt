@@ -95,8 +95,9 @@ class FaceOrderingTest {
         )
         assertTrue(faceOwnsPixel(bounds, 0, 40, 50))
         assertTrue(faceOwnsPixel(bounds, 1, 120, 50))
-        assertFalse(faceOwnsPixel(bounds, 0, 80, 50))
-        assertTrue(faceOwnsPixel(bounds, 1, 80, 50))
+        // Equal normalized distance: stable lower index owns the shared pixel.
+        assertTrue(faceOwnsPixel(bounds, 0, 80, 50))
+        assertFalse(faceOwnsPixel(bounds, 1, 80, 50))
     }
 
     @Test
