@@ -2912,8 +2912,8 @@ private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int, checkCance
     val tintLuma = (0.299f * tintR + 0.587f * tintG + 0.114f * tintB).coerceAtLeast(1f)
     val row = IntArray(width)
     // Map source coordinates to the segmentation grid once, not nine times per pixel.
-    val maskX = IntArray(width) { x -> (x.toFloat() / width * mask.width).toInt().coerceIn(0, mask.width - 1) }
-    val maskY = IntArray(height) { y -> (y.toFloat() / height * mask.height).toInt().coerceIn(0, mask.height - 1) }
+    val maskX = IntArray(width) { x -> (x.toLong() * mask.width / width).toInt().coerceIn(0, mask.width - 1) }
+    val maskY = IntArray(height) { y -> (y.toLong() * mask.height / height).toInt().coerceIn(0, mask.height - 1) }
     for (y in 1 until height - 1) {
         if (y % 4 == 0) checkCancelled()
         source.getPixels(row, 0, width, 0, y, width, 1)
@@ -3020,10 +3020,10 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
         val outputRow = IntArray(width)
         // Coordinates are constant along each axis, so calculate them once for the whole image.
         val maskX = IntArray(width) { x ->
-            (x.toFloat() / width * mask.width).toInt().coerceIn(0, mask.width - 1)
+            (x.toLong() * mask.width / width).toInt().coerceIn(0, mask.width - 1)
         }
         val maskY = IntArray(height) { y ->
-            (y.toFloat() / height * mask.height).toInt().coerceIn(0, mask.height - 1)
+            (y.toLong() * mask.height / height).toInt().coerceIn(0, mask.height - 1)
         }
         val sampleX = FloatArray(width) { x ->
             ((x + 0.5f) * smallWidth / width - 0.5f).coerceIn(0f, (smallWidth - 1).toFloat())
