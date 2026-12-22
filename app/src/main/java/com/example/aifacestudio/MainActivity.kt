@@ -318,7 +318,21 @@ private data class PhotoFinishingSettings(
     val shadowWarmth: Float = 0f,
     val shadowTint: Float = 0f,
     val highlightWarmth: Float = 0f,
-    val highlightTint: Float = 0f
+    val highlightTint: Float = 0f,
+    val rotationDegrees: Float = 0f,
+    val straightenDegrees: Float = 0f,
+    val flipHorizontal: Boolean = false,
+    val flipVertical: Boolean = false,
+    val cropAspectRatio: Float = 0f,
+    val cropZoom: Float = 1f,
+    val cropOffsetX: Float = 0f,
+    val cropOffsetY: Float = 0f,
+    val frameBorder: Float = 0f,
+    val framePadding: Float = 0f,
+    val frameCorner: Float = 0f,
+    val frameShadow: Float = 0f,
+    val frameColor: Int = android.graphics.Color.WHITE,
+    val frameBackgroundColor: Int = android.graphics.Color.WHITE
 )
 
 private data class EditorSnapshot(
@@ -557,7 +571,9 @@ private enum class EditorTab(val title: String, val icon: String) {
     COLOR("Цвет", "◐"),
     FILTERS("Фильтры", "▧"),
     AI("Фон", "▤"),
-    FACE("Лицо", "◎")
+    FACE("Лицо", "◎"),
+    TRANSFORM("Кадр", "⌗"),
+    FRAME("Рамка", "▣")
 }
 
 @Composable
@@ -2161,6 +2177,48 @@ private fun FaceStudioApp() {
                         if (original != null) FaceDetectionPanel(
                             original!!, detectedFaces, faceDetectionBusy, faceDetectionError
                         ) else Text("Сначала выбери фотографию", color = Color(0xFF687386))
+                    }
+                    EditorTab.TRANSFORM -> {
+                        Text("КОМПОЗИЦИЯ И КАДРИРОВАНИЕ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text("Поворот, выравнивание и обрезка применяются к итоговому кадру после локальной обработки лица и волос. Исходное фото не перезаписывается.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { photoFinish = photoFinish.copy(rotationDegrees = (photoFinish.rotationDegrees - 90f).let { ((it + 180f) % 360f + 360f) % 360f - 180f }) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("↶ 90°") }
+                            OutlinedButton(onClick = { photoFinish = photoFinish.copy(rotationDegrees = (photoFinish.rotationDegrees + 90f).let { ((it + 180f) % 360f + 360f) % 360f - 180f }) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("90° ↷") }
+                        }
+                        AdjustmentSlider("Поворот", photoFinish.rotationDegrees, -180f..180f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(rotationDegrees = it) }
+                        AdjustmentSlider("Выравнивание горизонта", photoFinish.straightenDegrees, -15f..15f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(straightenDegrees = it) }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = photoFinish.flipHorizontal, onClick = { photoFinish = photoFinish.copy(flipHorizontal = !photoFinish.flipHorizontal) }, label = { Text("Отразить ↔") }, enabled = editorControlsEnabled)
+                            FilterChip(selected = photoFinish.flipVertical, onClick = { photoFinish = photoFinish.copy(flipVertical = !photoFinish.flipVertical) }, label = { Text("Отразить ↕") }, enabled = editorControlsEnabled)
+                        }
+                        Divider(color = Color(0xFFE8EAF1))
+                        Text("ФОРМАТ КАДРА", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            listOf("Свободно" to 0f, "1:1" to 1f, "4:5" to 0.8f, "3:4" to 0.75f, "3:2" to 1.5f, "16:9" to (16f / 9f)).forEach { (label, ratio) ->
+                                FilterChip(selected = kotlin.math.abs(photoFinish.cropAspectRatio - ratio) < 0.001f, onClick = { photoFinish = photoFinish.copy(cropAspectRatio = ratio) }, label = { Text(label) }, enabled = editorControlsEnabled)
+                            }
+                        }
+                        AdjustmentSlider("Приближение кадра", photoFinish.cropZoom, 1f..2.2f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cropZoom = it) }
+                        AdjustmentSlider("Смещение по горизонтали", photoFinish.cropOffsetX, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cropOffsetX = it) }
+                        AdjustmentSlider("Смещение по вертикали", photoFinish.cropOffsetY, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cropOffsetY = it) }
+                        OutlinedButton(onClick = {
+                            photoFinish = photoFinish.copy(rotationDegrees = 0f, straightenDegrees = 0f, flipHorizontal = false, flipVertical = false, cropAspectRatio = 0f, cropZoom = 1f, cropOffsetX = 0f, cropOffsetY = 0f)
+                        }, enabled = editorControlsEnabled, modifier = Modifier.fillMaxWidth()) { Text("Сбросить кадрирование") }
+                    }
+                    EditorTab.FRAME -> {
+                        Text("РАМКА И ОФОРМЛЕНИЕ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text("Добавляет поля, скругление, цветную окантовку и мягкую тень. Рамка включается только при ненулевой толщине или отступе.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        AdjustmentSlider("Толщина рамки", photoFinish.frameBorder, 0f..0.08f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(frameBorder = it) }
+                        AdjustmentSlider("Внешние поля", photoFinish.framePadding, 0f..0.12f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(framePadding = it) }
+                        AdjustmentSlider("Скругление углов", photoFinish.frameCorner, 0f..0.20f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(frameCorner = it) }
+                        AdjustmentSlider("Мягкая тень", photoFinish.frameShadow, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(frameShadow = it) }
+                        Text("ЦВЕТ РАМКИ И ПОЛЕЙ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            listOf("Белый" to android.graphics.Color.WHITE, "Чёрный" to android.graphics.Color.BLACK, "Графит" to android.graphics.Color.rgb(45, 49, 58), "Кремовый" to android.graphics.Color.rgb(239, 228, 205), "Розовый" to android.graphics.Color.rgb(238, 190, 202), "Лавандовый" to android.graphics.Color.rgb(195, 188, 235)).forEach { (label, color) ->
+                                FilterChip(selected = photoFinish.frameColor == color && photoFinish.frameBackgroundColor == color, onClick = { photoFinish = photoFinish.copy(frameColor = color, frameBackgroundColor = color) }, label = { Text(label) }, enabled = editorControlsEnabled)
+                            }
+                        }
+                        OutlinedButton(onClick = { photoFinish = photoFinish.copy(frameBorder = 0f, framePadding = 0f, frameCorner = 0f, frameShadow = 0f, frameColor = android.graphics.Color.WHITE, frameBackgroundColor = android.graphics.Color.WHITE) }, enabled = editorControlsEnabled, modifier = Modifier.fillMaxWidth()) { Text("Убрать оформление") }
                     }
                     EditorTab.GLASSES -> {
                         FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = editorControlsEnabled, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
@@ -4537,6 +4595,17 @@ private fun renderExportBitmap(
         }
         checkCancelled()
         advance(applyDetailEnhancement(current, detail, checkCancelled))
+        checkCancelled()
+        advance(applyPhotoTransform(
+            current, photoFinish.rotationDegrees, photoFinish.straightenDegrees,
+            photoFinish.flipHorizontal, photoFinish.flipVertical, photoFinish.cropAspectRatio,
+            photoFinish.cropZoom, photoFinish.cropOffsetX, photoFinish.cropOffsetY, checkCancelled
+        ))
+        checkCancelled()
+        advance(applyPhotoFrame(
+            current, photoFinish.frameBorder, photoFinish.framePadding, photoFinish.frameCorner,
+            photoFinish.frameShadow, photoFinish.frameColor, photoFinish.frameBackgroundColor, checkCancelled
+        ))
         checkCancelled()
         return current
     } catch (error: Throwable) {
