@@ -1168,7 +1168,6 @@ internal fun polishHairStroke(
 /** Hair-mask-limited bilateral polish. Neighbour samples outside the hair mask are excluded,
  * preventing background/skin colours from bleeding across the hair silhouette. */
 internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: Int, maskHeight: Int, smoothness: Float, shine: Float, checkCancelled: () -> Unit = {}): Bitmap {
-    // Validate the complete segmentation grid before mapping photo coordinates into it.
     if (categories.isEmpty() || maskWidth <= 0 || maskHeight <= 0 ||
         categories.size.toLong() < maskWidth.toLong() * maskHeight.toLong()) return source
     val safeSmoothness = smoothness.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
@@ -1177,49 +1176,72 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
     val w = source.width
     val h = source.height
     if (w < 3 || h < 3) return source
+
+    // Hair occupies only a fraction of a portrait. Find its mask bounds first
+    // and limit the bilateral pass to that mapped photo rectangle.
+    var maskLeft = maskWidth
+    var maskRight = -1
+    var maskTop = maskHeight
+    var maskBottom = -1
+    for (my in 0 until maskHeight) {
+        if (my % 8 == 0) checkCancelled()
+        val row = my * maskWidth
+        for (mx in 0 until maskWidth) {
+            if ((categories[row + mx].toInt() and 0xFF) == 1) {
+                maskLeft = min(maskLeft, mx)
+                maskRight = max(maskRight, mx)
+                maskTop = min(maskTop, my)
+                maskBottom = max(maskBottom, my)
+            }
+        }
+    }
+    if (maskRight < maskLeft || maskBottom < maskTop) return source
+
+    // Expand by one mask cell for the 3x3 neighbourhood around the silhouette.
+    val left = max(1, ((maskLeft - 1).toLong() * w / maskWidth).toInt())
+    val right = min(w - 2, (((maskRight + 2).toLong() * w + maskWidth - 1) / maskWidth).toInt())
+    val top = max(1, ((maskTop - 1).toLong() * h / maskHeight).toInt())
+    val bottom = min(h - 2, (((maskBottom + 2).toLong() * h + maskHeight - 1) / maskHeight).toInt())
+    if (left > right || top > bottom) return source
+
+    val regionWidth = right - left + 1
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate hair finish output bitmap")
     try {
-        val above = IntArray(w)
-        val current = IntArray(w)
-        val below = IntArray(w)
-        val outputRow = IntArray(w)
+        val above = IntArray(regionWidth)
+        val current = IntArray(regionWidth)
+        val below = IntArray(regionWidth)
+        val outputRow = IntArray(regionWidth)
         val smooth = safeSmoothness * 0.38f
         val gloss = safeShine * 0.12f
+        val maskX = IntArray(regionWidth) { index ->
+            ((left + index).toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1)
+        }
+        val maskY = IntArray(bottom - top + 1) { index ->
+            ((top + index).toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1)
+        }
+        fun isHair(localX: Int, localY: Int): Boolean =
+            (categories[maskY[localY] * maskWidth + maskX[localX]].toInt() and 0xFF) == 1
 
-        // Map photo coordinates to the segmentation grid once. The bilateral
-        // neighbourhood checks call isHair up to nine times per output pixel;
-        // doing float division in that inner loop needlessly multiplies the cost.
-        val maskX = IntArray(w) { x ->
-            (x.toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
-        }
-        val maskY = IntArray(h) { y ->
-            (y.toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
-        }
-        fun isHair(px: Int, py: Int): Boolean {
-            return (categories[maskY[py] * maskWidth + maskX[px]].toInt() and 0xFF) == 1
-        }
-
-        for (y in 1 until h - 1) {
-            if (y % 4 == 0) checkCancelled()
-            source.getPixels(above, 0, w, 0, y - 1, w, 1)
-            source.getPixels(current, 0, w, 0, y, w, 1)
-            source.getPixels(below, 0, w, 0, y + 1, w, 1)
+        for (y in top..bottom) {
+            if ((y - top) % 4 == 0) checkCancelled()
+            source.getPixels(above, 0, regionWidth, left, y - 1, regionWidth, 1)
+            source.getPixels(current, 0, regionWidth, left, y, regionWidth, 1)
+            source.getPixels(below, 0, regionWidth, left, y + 1, regionWidth, 1)
             current.copyInto(outputRow)
-            for (x in 1 until w - 1) {
-                // A single wide row can contain thousands of pixels; keep cancellation
-                // responsive even when a newer preview supersedes this render.
-                if (x % 256 == 0) checkCancelled()
-                if (!isHair(x, y)) continue
-                val center = current[x]
+            val localY = y - top
+            for (localX in 1 until regionWidth - 1) {
+                if (localX % 256 == 0) checkCancelled()
+                if (!isHair(localX, localY)) continue
+                val center = current[localX]
                 val red = Color.red(center).toFloat()
                 val green = Color.green(center).toFloat()
                 val blue = Color.blue(center).toFloat()
                 var sumR = 0f; var sumG = 0f; var sumB = 0f; var totalWeight = 0f
                 var hairNeighbours = 0
                 for (oy in -1..1) for (ox in -1..1) {
-                    val nx = x + ox
-                    val ny = y + oy
+                    val nx = localX + ox
+                    val ny = localY + oy
                     if (!isHair(nx, ny)) continue
                     hairNeighbours++
                     val row = when (oy) { -1 -> above; 0 -> current; else -> below }
@@ -1245,18 +1267,15 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
                 val softB = if (totalWeight > 0f) blue + (sumB / totalWeight - blue) * soften else blue
                 val luminance = 0.299f * red + 0.587f * green + 0.114f * blue
                 val highlight = ((luminance - 90f) / 165f).coerceIn(0f, 1f) * gloss * edgeConfidence * 255f
-                // Raise luminance proportionally instead of adding equal RGB values.
-                // This keeps the original hair hue and avoids the grey/washed-out
-                // look that a neutral channel lift can create on saturated hair.
                 val glossScale = if (luminance > 1f) (luminance + highlight) / luminance else 1f
-                outputRow[x] = Color.argb(
+                outputRow[localX] = Color.argb(
                     255,
                     (softR * glossScale).toInt().coerceIn(0, 255),
                     (softG * glossScale).toInt().coerceIn(0, 255),
                     (softB * glossScale).toInt().coerceIn(0, 255)
                 )
             }
-            output.setPixels(outputRow, 0, w, 0, y, w, 1)
+            output.setPixels(outputRow, 0, regionWidth, left, y, regionWidth, 1)
         }
         return output
     } catch (error: Throwable) {
