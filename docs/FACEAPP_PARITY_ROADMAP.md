@@ -558,3 +558,10 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Added eye spacing adjustment using both detected eye contours. Each eye is warped in its own bounded region with mirrored horizontal offsets.
 - Extended the existing local warp with an optional horizontal offset and matching source-patch padding; existing effects retain their previous defaults.
 - Both controls are per-face, normalized before processing, and safely skip when required contours are unavailable.
+
+
+## Contour-aware cheek makeup refinement
+
+- Reworked cheek contour and highlight placement to use ML Kit's left/right cheek contours rather than generic face-box coordinates.
+- Effects are feathered around each detected cheek and clipped to the face oval; detected eye and lip polygons are protected.
+- Missing cheek contours safely skip the effect. The same per-face controls remain in place.
