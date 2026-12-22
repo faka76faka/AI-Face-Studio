@@ -106,6 +106,29 @@ internal fun hairDensityStroke(
     val maskY = IntArray(regionHeight) { i ->
         ((top + i).toLong() * maskHeight / height).toInt().coerceIn(0, maskHeight - 1)
     }
+    // Precompute bilinear coordinates independently along each axis. The
+    // feather map covers the whole brush region, so per-pixel coordinate math
+    // would otherwise repeat millions of identical scale/clamp operations.
+    val maskX0 = IntArray(regionWidth)
+    val maskX1 = IntArray(regionWidth)
+    val maskFx = FloatArray(regionWidth)
+    for (x in 0 until regionWidth) {
+        val position = ((left + x + 0.5f) * maskWidth / width - 0.5f).coerceIn(0f, (maskWidth - 1).toFloat())
+        val lower = kotlin.math.floor(position).toInt()
+        maskX0[x] = lower
+        maskX1[x] = min(maskWidth - 1, lower + 1)
+        maskFx[x] = position - lower
+    }
+    val maskY0 = IntArray(regionHeight)
+    val maskY1 = IntArray(regionHeight)
+    val maskFy = FloatArray(regionHeight)
+    for (y in 0 until regionHeight) {
+        val position = ((top + y + 0.5f) * maskHeight / height - 0.5f).coerceIn(0f, (maskHeight - 1).toFloat())
+        val lower = kotlin.math.floor(position).toInt()
+        maskY0[y] = lower
+        maskY1[y] = min(maskHeight - 1, lower + 1)
+        maskFy[y] = position - lower
+    }
     // Build a feathered *inside-only* hair coverage map. The nearest mask
     // cell decides whether a photo pixel belongs to hair at all; bilinear
     // neighbours only soften the transition for pixels already inside that
@@ -114,28 +137,26 @@ internal fun hairDensityStroke(
     val hair = ByteArray(size)
     for (y in 0 until regionHeight) {
         if ((y and 7) == 0) checkCancelled()
-        val photoY = top + y
-        val maskPositionY = ((photoY + 0.5f) * maskHeight / height - 0.5f).coerceIn(0f, (maskHeight - 1).toFloat())
-        val y0 = kotlin.math.floor(maskPositionY).toInt()
-        val y1 = min(maskHeight - 1, y0 + 1)
-        val fy = maskPositionY - y0
+        val y0 = maskY0[y]
+        val y1 = maskY1[y]
+        val fy = maskFy[y]
+        val inverseFy = 1f - fy
+        val nearestY = maskY[y]
         for (x in 0 until regionWidth) {
             if ((x and 255) == 0) checkCancelled()
-            val photoX = left + x
-            val maskPositionX = ((photoX + 0.5f) * maskWidth / width - 0.5f).coerceIn(0f, (maskWidth - 1).toFloat())
-            val x0 = kotlin.math.floor(maskPositionX).toInt()
-            val x1 = min(maskWidth - 1, x0 + 1)
-            val fx = maskPositionX - x0
+            val x0 = maskX0[x]
+            val x1 = maskX1[x]
+            val fx = maskFx[x]
+            val inverseFx = 1f - fx
             val nearestX = maskX[x]
-            val nearestY = maskY[y]
             if ((categories[nearestY * maskWidth + nearestX].toInt() and 0xFF) != 1) continue
             val topLeft = if ((categories[y0 * maskWidth + x0].toInt() and 0xFF) == 1) 1f else 0f
             val topRight = if ((categories[y0 * maskWidth + x1].toInt() and 0xFF) == 1) 1f else 0f
             val bottomLeft = if ((categories[y1 * maskWidth + x0].toInt() and 0xFF) == 1) 1f else 0f
             val bottomRight = if ((categories[y1 * maskWidth + x1].toInt() and 0xFF) == 1) 1f else 0f
-            val topCoverage = topLeft * (1f - fx) + topRight * fx
-            val bottomCoverage = bottomLeft * (1f - fx) + bottomRight * fx
-            val bilinear = (topCoverage * (1f - fy) + bottomCoverage * fy).coerceIn(0f, 1f)
+            val topCoverage = topLeft * inverseFx + topRight * fx
+            val bottomCoverage = bottomLeft * inverseFx + bottomRight * fx
+            val bilinear = (topCoverage * inverseFy + bottomCoverage * fy).coerceIn(0f, 1f)
             // Smoothstep removes a visible linear ramp at the segmentation edge.
             hair[y * regionWidth + x] = (bilinear * bilinear * (3f - 2f * bilinear) * 255f).toInt().coerceIn(0, 255).toByte()
         }
