@@ -449,6 +449,7 @@ private fun FaceStudioApp() {
     var selectedFaceIndex by remember { mutableIntStateOf(-1) }
     var portraitMask by remember { mutableStateOf<PortraitMask?>(null) }
     var segmentationBusy by remember { mutableStateOf(false) }
+    var portraitSegmentationJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var backgroundBlur by remember { mutableFloatStateOf(0.65f) }
     var hairMask by remember { mutableStateOf<HairMask?>(null) }
     var hairBusy by remember { mutableStateOf(false) }
@@ -633,7 +634,7 @@ private fun FaceStudioApp() {
     fun startPortraitSegmentation(photo: Bitmap) {
         if (segmentationBusy || ageBusy || brushBusy || busy || hairBusy) return
         segmentationBusy = true
-        scope.launch {
+        portraitSegmentationJob = scope.launch {
             try {
                 val mask = withContext(Dispatchers.Default) {
                     suspendCancellableCoroutine<PortraitMask> { continuation ->
@@ -662,10 +663,16 @@ private fun FaceStudioApp() {
                     portraitMask = mask
                     Toast.makeText(context, "Человек отделён от фона", Toast.LENGTH_SHORT).show()
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 Toast.makeText(context, "Ошибка сегментации: ${error.localizedMessage ?: "неизвестно"}", Toast.LENGTH_LONG).show()
             } finally {
-                segmentationBusy = false
+                val completedJob = currentCoroutineContext()[kotlinx.coroutines.Job]
+                if (portraitSegmentationJob === completedJob) {
+                    portraitSegmentationJob = null
+                    segmentationBusy = false
+                }
             }
         }
     }
@@ -729,6 +736,9 @@ private fun FaceStudioApp() {
         }
     }
     LaunchedEffect(original) {
+        portraitSegmentationJob?.cancel()
+        portraitSegmentationJob = null
+        segmentationBusy = false
         hairSegmentationJob?.cancel()
         hairSegmentationJob = null
         hairBusy = false
