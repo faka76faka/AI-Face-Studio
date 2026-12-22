@@ -1576,7 +1576,7 @@ private fun FaceStudioApp() {
                                                             activeTab == EditorTab.SKIN ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, faceProtectionMask = activeFaceShapeMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = activeBrushStrength)
                                                             activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS ->
-                                                                healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, hairCategories = activeHairMask?.categories, hairMaskWidth = activeHairMask?.width ?: 0, hairMaskHeight = activeHairMask?.height ?: 0, strength = activeBrushStrength)
+                                                                healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, hairCategories = activeHairMask?.categories, hairMaskWidth = activeHairMask?.width ?: 0, hairMaskHeight = activeHairMask?.height ?: 0, faceProtectionMask = activeFaceShapeMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = activeBrushStrength)
                                                             activeTab == EditorTab.HAIR && activeHairTool == HairTool.VOLUME_REDUCE ->
                                                                 liquifyStroke(base, points, radius * 2.4f, activeBrushStrength, maskWidth = activeHairMask?.width ?: 0, maskHeight = activeHairMask?.height ?: 0, checkCancelled = { renderContext.ensureActive() }, hairCategories = activeHairMask?.categories, reverseDirection = true)
                                                             activeTab == EditorTab.HAIR && activeHairTool == HairTool.POLISH && activeHairMask != null ->
@@ -1894,7 +1894,7 @@ private fun FaceStudioApp() {
                                     AdjustmentSlider("Размер области", brushSize, 12f..72f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
                                 }
                                 HairTool.VOLUME_REDUCE -> {
-                                    Text("Проведи по слишком пышному участку в направлении внутрь причёски. Инструмент уменьшает объём, не затрагивая кожу и фон.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                    Text("Начинай штрих с внешнего края пышного участка и веди внутрь причёски. Инструмент уменьшает объём в пределах маски волос.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                                     AdjustmentSlider("Сила уменьшения", brushStrength, 0.10f..0.75f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
                                     AdjustmentSlider("Размер области", brushSize, 12f..72f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
                                 }
@@ -1907,7 +1907,7 @@ private fun FaceStudioApp() {
                                     Text("Проводи кистью по участкам волос, которые нужно слегка пригладить. Кожа и фон за пределами маски не затрагиваются.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                                     AdjustmentSlider("Сила приглаживания", brushStrength, 0.10f..0.85f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
                                     AdjustmentSlider("Размер кисти", brushSize, 8f..56f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
-                                    Text("Общая мягкая обработка всей маски волос", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                    Text("Общая мягкая обработка всей маски волос. Настройка применяется ко всей распознанной причёске", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                                     AdjustmentSlider("Общее сглаживание волос", hairSmoothness, 0f..1f, enabled = editorControlsEnabled) { hairSmoothness = it }
                                 }
                                 HairTool.SHINE -> {
@@ -1926,6 +1926,36 @@ private fun FaceStudioApp() {
                                     AdjustmentSlider("Сила плотности", brushStrength, 0.05f..0.45f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
                                     AdjustmentSlider("Размер кисти плотности", brushSize, 8f..52f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
                                 }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val defaults = when (selectedHairTool) {
+                                        HairTool.VOLUME -> 28f to 0.55f
+                                        HairTool.VOLUME_REDUCE -> 28f to 0.45f
+                                        HairTool.FLYAWAYS -> 12f to 0.70f
+                                        HairTool.POLISH -> 24f to 0.55f
+                                        HairTool.SHINE -> 28f to 0.55f
+                                        HairTool.TEXTURE -> 20f to 0.55f
+                                        HairTool.DENSITY -> 22f to 0.30f
+                                    }
+                                    brushSize = defaults.first
+                                    brushStrength = defaults.second
+                                    hairBrushSettings = hairBrushSettings + (selectedHairTool to defaults)
+                                },
+                                enabled = editorControlsEnabled,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Сбросить настройки этой кисти") }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { hairSmoothness = 0f; hairShine = 0f },
+                                    enabled = editorControlsEnabled,
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Сбросить общие эффекты") }
+                                OutlinedButton(
+                                    onClick = { hairMask = null; selectedHairColor = null; hairSmoothness = 0f; hairShine = 0f },
+                                    enabled = editorControlsEnabled,
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Перераспознать волосы") }
                             }
                             Text("Окрашивание вынесено в отдельный раздел, чтобы инструменты формы и цвета не смешивались.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             OutlinedButton(onClick = { tab = EditorTab.HAIR_COLOR }, enabled = editorControlsEnabled) { Text("Перейти к цвету волос") }
@@ -2134,6 +2164,24 @@ private fun FaceStudioApp() {
                                 SkinTool.SHARPEN -> "Сила восстановления текстуры"
                                 else -> "Сила удаления дефектов"
                             }, brushStrength, 0.15f..1f, enabled = editorControlsEnabled) { updateSkinBrushSettings(strength = it) }
+                            OutlinedButton(
+                                onClick = {
+                                    val defaults = when (selectedSkinTool) {
+                                        SkinTool.HEAL -> 18f to 0.75f
+                                        SkinTool.SMOOTH -> 30f to 0.45f
+                                        SkinTool.EVEN -> 34f to 0.38f
+                                        SkinTool.REDNESS -> 28f to 0.42f
+                                        SkinTool.DODGE -> 24f to 0.35f
+                                        SkinTool.BURN -> 24f to 0.35f
+                                        SkinTool.SHARPEN -> 24f to 0.35f
+                                    }
+                                    brushSize = defaults.first
+                                    brushStrength = defaults.second
+                                    skinBrushSettings = skinBrushSettings + (selectedSkinTool to defaults)
+                                },
+                                enabled = editorControlsEnabled,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Сбросить настройки кисти кожи") }
                         }
                     }
                     EditorTab.MAKEUP -> {
@@ -2375,7 +2423,7 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Приближение кадра", photoFinish.cropZoom, 1f..2.2f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cropZoom = it) }
                         AdjustmentSlider("Смещение по горизонтали", photoFinish.cropOffsetX, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cropOffsetX = it) }
                         AdjustmentSlider("Смещение по вертикали", photoFinish.cropOffsetY, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cropOffsetY = it) }
-                        OutlinedButton(onClick = { photoFinish = photoFinish.copy(rotationDegrees = 0f, straightenDegrees = 0f, flipHorizontal = false, flipVertical = false, cropAspectRatio = 0f, cropZoom = 1f, cropOffsetX = 0f, cropOffsetY = 0f) }, enabled = editorControlsEnabled, modifier = Modifier.fillMaxWidth()) { Text("Сбросить кадрирование") }
+                        OutlinedButton(onClick = { photoFinish = photoFinish.copy(rotationDegrees = 0f, straightenDegrees = 0f, flipHorizontal = false, flipVertical = false, cropAspectRatio = 0f, cropZoom = 1f, cropOffsetX = 0f, cropOffsetY = 0f) }, enabled = editorControlsEnabled, modifier = Modifier.fillMaxWidth()) { Text("Сбросить поворот и кадрирование") }
                     }
                     EditorTab.FRAME -> {
                         Text("РАМКА И ОФОРМЛЕНИЕ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
@@ -2414,6 +2462,17 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Толщина рамки", photoFinish.frameBorder, 0f..0.08f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(frameBorder = it) }
                         AdjustmentSlider("Внешние поля", photoFinish.framePadding, 0f..0.12f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(framePadding = it) }
                         AdjustmentSlider("Скругление углов", photoFinish.frameCorner, 0f..0.20f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(frameCorner = it) }
+                        OutlinedButton(
+                            onClick = {
+                                photoFinish = photoFinish.copy(
+                                    frameBorder = 0f, framePadding = 0f, frameCorner = 0f, frameShadow = 0f,
+                                    frameColor = android.graphics.Color.WHITE,
+                                    frameBackgroundColor = android.graphics.Color.WHITE
+                                )
+                            },
+                            enabled = editorControlsEnabled,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Сбросить оформление рамки") }
                         AdjustmentSlider("Мягкая тень", photoFinish.frameShadow, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(frameShadow = it) }
                         Text("ЦВЕТ РАМКИ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -2714,6 +2773,15 @@ private fun FaceStudioApp() {
                             }
                         }
                         Text("Уменьшается только сохраняемая копия. Рабочее фото и история правок не меняются.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(
+                            onClick = {
+                                exportFormat = ExportFormat.JPEG
+                                exportQuality = 95f
+                                exportMaxDimension = 0
+                            },
+                            enabled = editorControlsEnabled,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Сбросить параметры экспорта") }
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
