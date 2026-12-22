@@ -701,3 +701,13 @@ Based on the supplied reference video and current official FaceApp feature descr
 - This targets coloured speckles without using a broad RGB blur that would soften pores, hair strands and other fine luminance detail.
 - Uses three scanline buffers, preserves alpha, checks cancellation every four rows and releases incomplete output on cancellation.
 - Integrated into shared preview/export settings and the existing undo/redo snapshot.
+
+
+## Composition, crop and frame suite
+
+- Added arbitrary rotation, quick 90-degree rotation, horizon straightening and horizontal/vertical mirroring.
+- Crop supports free ratio plus 1:1, 4:5, 3:4, 3:2 and 16:9, with zoom and horizontal/vertical positioning.
+- Rotation expands the canvas to preserve image corners. Transform and frame output are capped at 16 megapixels to limit peak memory use.
+- Added frame border, outer padding, rounded corners, soft shadow and six colour presets.
+- Composition and frame rendering run after face, hair and background effects, keeping ML masks in their original coordinate space.
+- All settings live in PhotoFinishingSettings and participate in preview, export, reset, apply/cancel and undo/redo snapshots. Existing configurable JPEG/PNG export settings remain intact.
