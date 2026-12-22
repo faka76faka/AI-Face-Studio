@@ -994,6 +994,13 @@ internal fun liquifyStroke(
     }
 }
 
+private fun brushRgbDistanceSquared(a: Int, b: Int): Long {
+    val dr = Color.red(a) - Color.red(b)
+    val dg = Color.green(a) - Color.green(b)
+    val db = Color.blue(a) - Color.blue(b)
+    return dr.toLong() * dr + dg.toLong() * dg + db.toLong() * db
+}
+
 internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, checkCancelled: () -> Unit = {}, hairCategories: ByteArray? = null, hairMaskWidth: Int = 0, hairMaskHeight: Int = 0, faceProtectionMask: FloatArray? = null, faceMaskWidth: Int = 0, faceMaskHeight: Int = 0, strength: Float = 1f): Bitmap {
     if (points.isEmpty() || !radius.isFinite()) return source
     if (source.isRecycled || points.any { !it.x.isFinite() || !it.y.isFinite() }) return source
@@ -1142,6 +1149,13 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
         val targetR = Color.red(targetColor)
         val targetG = Color.green(targetColor)
         val targetB = Color.blue(targetColor)
+        // For flyaway cleanup, compare a tiny four-neighbour texture signature
+        // as well as the center colour. This helps choose a clone patch whose
+        // strand direction and local contrast resemble the wispy target.
+        val targetLeft = if (hairCategories != null) source.getPixel((centerX - 1).coerceAtLeast(0), centerY) else targetColor
+        val targetRight = if (hairCategories != null) source.getPixel((centerX + 1).coerceAtMost(w - 1), centerY) else targetColor
+        val targetAbove = if (hairCategories != null) source.getPixel(centerX, (centerY - 1).coerceAtLeast(0)) else targetColor
+        val targetBelow = if (hairCategories != null) source.getPixel(centerX, (centerY + 1).coerceAtMost(h - 1)) else targetColor
         var bestX = -1
         var bestDistance = Long.MAX_VALUE
         // Keep the clone source on a consistent side of the stroke when two
@@ -1163,10 +1177,20 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
             val dg = Color.green(candidate) - targetG
             val db = Color.blue(candidate) - targetB
             val colourDistance = dr.toLong() * dr + dg.toLong() * dg + db.toLong() * db
+            val textureDistance = if (hairCategories != null) {
+                val candidateLeft = source.getPixel((candidateX - 1).coerceAtLeast(0), centerY)
+                val candidateRight = source.getPixel((candidateX + 1).coerceAtMost(w - 1), centerY)
+                val candidateAbove = source.getPixel(candidateX, (centerY - 1).coerceAtLeast(0))
+                val candidateBelow = source.getPixel(candidateX, (centerY + 1).coerceAtMost(h - 1))
+                (brushRgbDistanceSquared(candidateLeft, targetLeft) +
+                    brushRgbDistanceSquared(candidateRight, targetRight) +
+                    brushRgbDistanceSquared(candidateAbove, targetAbove) +
+                    brushRgbDistanceSquared(candidateBelow, targetBelow)) / 4L
+            } else 0L
             val continuityPenalty = if (previousSampleX >= 0) {
                 kotlin.math.abs(candidateX - previousSampleX).toLong() * continuityCostPerPixel
             } else 0L
-            val distance = colourDistance + continuityPenalty
+            val distance = colourDistance + textureDistance + continuityPenalty
             if (distance < bestDistance) {
                 bestDistance = distance
                 bestX = candidateX
