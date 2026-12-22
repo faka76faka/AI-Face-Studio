@@ -4682,6 +4682,18 @@ private fun drawGlassesOverlay(
         if (leftEye.size < 5 || rightEye.size < 5) return@forEachIndexed
 
         val bounds = face.bounds
+        canvas.save()
+        val faceOutline = face.getContour(FaceContour.FACE).orEmpty()
+        if (faceOutline.size >= 8) {
+            val clipPath = android.graphics.Path().apply {
+                moveTo(faceOutline.first().x, faceOutline.first().y)
+                faceOutline.drop(1).forEach { lineTo(it.x, it.y) }
+                close()
+            }
+            canvas.clipPath(clipPath)
+        } else {
+            canvas.clipRect(bounds)
+        }
         val scale = bounds.width().coerceAtLeast(1).toFloat()
         val strokeWidth = when (style) {
             0 -> scale * 0.026f
@@ -4774,6 +4786,7 @@ private fun drawGlassesOverlay(
                 canvas.drawLine(it.x, it.y, templeX, it.y - scale * 0.025f, templePaint)
             }
         }
+        canvas.restore()
     }
 }
 
