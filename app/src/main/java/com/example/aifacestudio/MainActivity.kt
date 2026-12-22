@@ -1642,7 +1642,7 @@ private fun FaceStudioApp() {
                                 }
                             }
                             Text("Окрашивание вынесено в отдельный раздел, чтобы инструменты формы и цвета не смешивались.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                            OutlinedButton(onClick = { tab = EditorTab.HAIR_COLOR }) { Text("Перейти к цвету волос") }
+                            OutlinedButton(onClick = { tab = EditorTab.HAIR_COLOR }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { Text("Перейти к цвету волос") }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy && undoStack.isNotEmpty()) { Text("↶ Отменить") }
                                 OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy && redoStack.isNotEmpty()) { Text("↷ Повторить") }
