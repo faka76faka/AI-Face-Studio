@@ -81,6 +81,7 @@ internal fun smoothSkinStroke(
         for (y in y0..y1) {
             if ((y - y0) % 8 == 0) checkCancelled()
             for (x in x0..x1) {
+                if ((x - x0) % 256 == 0) checkCancelled()
                 val dx = x - center.x
                 val dy = y - center.y
                 val d2 = dx * dx + dy * dy
@@ -786,6 +787,7 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
                 val left = centerLefts[centerIndex]
                 val right = centerRights[centerIndex]
                 for (px in left..right) {
+                    if ((px - left) % 256 == 0) checkCancelled()
                     val dx = px - cx
                     val distanceSquared = dx * dx + dy * dy
                     if (distanceSquared >= radiusSquared) continue
@@ -1062,6 +1064,7 @@ internal fun polishHairStroke(
             // during rasterization too, not only between path centers.
             if ((y - y0) % 8 == 0) checkCancelled()
             for (x in x0..x1) {
+                if ((x - x0) % 256 == 0) checkCancelled()
                 val dx = x - cx
                 val dy = y - cy
                 val d2 = dx * dx + dy * dy
