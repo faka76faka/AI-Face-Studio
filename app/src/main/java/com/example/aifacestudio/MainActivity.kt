@@ -282,37 +282,44 @@ private fun BeautyPresetCard(
     // scaled/filter bitmaps during composition made opening the Looks carousel
     // block touch and animation on mid-range phones.
     val previewState = produceState<Bitmap?>(initialValue = null, photo, preset) {
-        value = photo?.let { source ->
-            withContext(Dispatchers.Default) {
-                val scale = minOf(1f, 240f / maxOf(source.width, source.height).toFloat())
-                val thumb = if (scale < 1f) Bitmap.createScaledBitmap(
-                    source, (source.width * scale).toInt().coerceAtLeast(1), (source.height * scale).toInt().coerceAtLeast(1), true
-                ) else source
-                var presetBitmap: Bitmap? = null
-                var adjustedBitmap: Bitmap? = null
-                var ownedPreview: Bitmap? = null
-                try {
-                    presetBitmap = applyPreset(thumb, preset.base)
-                    val adjusted = applyAdjustments(presetBitmap, preset.brightness, preset.saturation, preset.warmth)
-                    adjustedBitmap = adjusted
-                    // The preview must own its pixels independently of the source,
-                    // thumbnail and intermediate preset bitmap.
-                    ownedPreview = if (adjusted === source || adjusted === thumb || adjusted === presetBitmap) {
-                        adjusted.copy(Bitmap.Config.ARGB_8888, false)
-                    } else {
-                        adjusted
+        var generatedPreview: Bitmap? = null
+        try {
+            photo?.let { source ->
+                withContext(Dispatchers.Default) {
+                    val scale = minOf(1f, 240f / maxOf(source.width, source.height).toFloat())
+                    val thumb = if (scale < 1f) Bitmap.createScaledBitmap(
+                        source, (source.width * scale).toInt().coerceAtLeast(1), (source.height * scale).toInt().coerceAtLeast(1), true
+                    ) else source
+                    var presetBitmap: Bitmap? = null
+                    var adjustedBitmap: Bitmap? = null
+                    var ownedPreview: Bitmap? = null
+                    try {
+                        presetBitmap = applyPreset(thumb, preset.base)
+                        val adjusted = applyAdjustments(presetBitmap, preset.brightness, preset.saturation, preset.warmth)
+                        adjustedBitmap = adjusted
+                        // The preview must own its pixels independently of the source,
+                        // thumbnail and intermediate preset bitmap.
+                        ownedPreview = if (adjusted === source || adjusted === thumb || adjusted === presetBitmap) {
+                            adjusted.copy(Bitmap.Config.ARGB_8888, false)
+                        } else {
+                            adjusted
+                        }
+                        generatedPreview = ownedPreview
+                    } finally {
+                        adjustedBitmap?.let {
+                            if (it !== ownedPreview && it !== source && it !== thumb && !it.isRecycled) it.recycle()
+                        }
+                        presetBitmap?.let {
+                            if (it !== ownedPreview && it !== source && it !== thumb && !it.isRecycled) it.recycle()
+                        }
+                        if (thumb !== source && !thumb.isRecycled) thumb.recycle()
                     }
-                    ownedPreview
-                } finally {
-                    adjustedBitmap?.let {
-                        if (it !== ownedPreview && it !== source && it !== thumb && !it.isRecycled) it.recycle()
-                    }
-                    presetBitmap?.let {
-                        if (it !== ownedPreview && it !== source && it !== thumb && !it.isRecycled) it.recycle()
-                    }
-                    if (thumb !== source && !thumb.isRecycled) thumb.recycle()
                 }
             }
+            value = generatedPreview
+            generatedPreview = null
+        } finally {
+            generatedPreview?.takeIf { it !== photo && !it.isRecycled }?.recycle()
         }
     }
     val preview = previewState.value
@@ -2713,30 +2720,35 @@ private fun FaceSelector(
                 // Face chips are small UI previews. Crop and scale them off the
                 // main thread so switching between detected faces stays responsive.
                 val thumbnailState = produceState<Bitmap?>(initialValue = null, bitmap, face) {
-                    value = bitmap?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }?.let { source ->
-                        withContext(Dispatchers.Default) {
-                            if (source.isRecycled) {
-                                null
-                            } else {
-                                val bounds = face.boundingBox
-                                val left = bounds.left.coerceIn(0, source.width - 1)
-                                val top = bounds.top.coerceIn(0, source.height - 1)
-                                val right = bounds.right.coerceIn(left + 1, source.width)
-                                val bottom = bounds.bottom.coerceIn(top + 1, source.height)
-                                val cropWidth = right - left
-                                val cropHeight = bottom - top
-                                // Never allocate a full-resolution face crop for a 30 dp chip.
-                                val scale = minOf(96f / cropWidth, 96f / cropHeight, 1f)
-                                val targetWidth = (cropWidth * scale).toInt().coerceAtLeast(1)
-                                val targetHeight = (cropHeight * scale).toInt().coerceAtLeast(1)
-                                Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888).also { preview ->
-                                    val sourceRect = android.graphics.Rect(left, top, right, bottom)
-                                    val targetRect = android.graphics.Rect(0, 0, targetWidth, targetHeight)
-                                    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-                                    AndroidCanvas(preview).drawBitmap(source, sourceRect, targetRect, paint)
+                    var generatedThumbnail: Bitmap? = null
+                    try {
+                        bitmap?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }?.let { source ->
+                            withContext(Dispatchers.Default) {
+                                if (!source.isRecycled) {
+                                    val bounds = face.boundingBox
+                                    val left = bounds.left.coerceIn(0, source.width - 1)
+                                    val top = bounds.top.coerceIn(0, source.height - 1)
+                                    val right = bounds.right.coerceIn(left + 1, source.width)
+                                    val bottom = bounds.bottom.coerceIn(top + 1, source.height)
+                                    val cropWidth = right - left
+                                    val cropHeight = bottom - top
+                                    // Never allocate a full-resolution face crop for a 30 dp chip.
+                                    val scale = minOf(96f / cropWidth, 96f / cropHeight, 1f)
+                                    val targetWidth = (cropWidth * scale).toInt().coerceAtLeast(1)
+                                    val targetHeight = (cropHeight * scale).toInt().coerceAtLeast(1)
+                                    generatedThumbnail = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888).also { preview ->
+                                        val sourceRect = android.graphics.Rect(left, top, right, bottom)
+                                        val targetRect = android.graphics.Rect(0, 0, targetWidth, targetHeight)
+                                        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                                        AndroidCanvas(preview).drawBitmap(source, sourceRect, targetRect, paint)
+                                    }
                                 }
                             }
                         }
+                        value = generatedThumbnail
+                        generatedThumbnail = null
+                    } finally {
+                        generatedThumbnail?.takeIf { it !== bitmap && !it.isRecycled }?.recycle()
                     }
                 }
                 val thumbnail = thumbnailState.value
