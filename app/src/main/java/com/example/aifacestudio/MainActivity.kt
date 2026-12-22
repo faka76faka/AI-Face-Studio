@@ -3904,6 +3904,8 @@ private fun applyCheekLift(
     contour: Int,
     bounds: android.graphics.Rect,
     amount: Float,
+    ownershipBounds: List<FaceOrderBounds>? = null,
+    ownerFaceIndex: Int = -1,
     checkCancelled: () -> Unit = {}
 ) {
     val points = face.getContour(contour) ?: return
@@ -3912,6 +3914,8 @@ private fun applyCheekLift(
         pixels, width, height, averagePointX(points), averagePointY(points),
         bounds.width() * 0.17f, bounds.height() * 0.12f,
         1f, 1f, bounds.height() * 0.025f * amount.coerceIn(0f, 1f),
+        ownershipBounds = ownershipBounds,
+        ownerFaceIndex = ownerFaceIndex,
         checkCancelled = checkCancelled
     )
 }
@@ -4531,8 +4535,8 @@ private fun applyFaceEffects(
             }
         }
         if (effect.cheekLift > 0f) {
-            applyCheekLift(result, width, height, face, FaceContour.LEFT_CHEEK, bounds, effect.cheekLift, checkCancelled)
-            applyCheekLift(result, width, height, face, FaceContour.RIGHT_CHEEK, bounds, effect.cheekLift, checkCancelled)
+            applyCheekLift(result, width, height, face, FaceContour.LEFT_CHEEK, bounds, effect.cheekLift, ownershipBounds, index, checkCancelled)
+            applyCheekLift(result, width, height, face, FaceContour.RIGHT_CHEEK, bounds, effect.cheekLift, ownershipBounds, index, checkCancelled)
         }
         if (effect.teethWhitening > 0f) {
             applyTeethWhitening(result, width, height, face, effect.teethWhitening, checkCancelled)
