@@ -23,6 +23,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -588,9 +589,9 @@ private enum class EditorTab(val title: String, val icon: String) {
 }
 
 @Composable
-private fun EditorToolTile(item: EditorTab, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+private fun EditorToolTile(item: EditorTab, selected: Boolean, enabled: Boolean = true, tileWidth: Dp = 72.dp, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.width(72.dp).height(78.dp).clickable(enabled = enabled, onClick = onClick)
+        modifier = Modifier.width(tileWidth).height(78.dp).clickable(enabled = enabled, onClick = onClick)
             .semantics {
                 contentDescription = if (!enabled) "Категория ${item.title}, временно недоступна" else if (selected) "Категория ${item.title}, выбрана" else "Категория ${item.title}"
                 this.selected = selected
@@ -1308,12 +1309,16 @@ private fun FaceStudioApp() {
                 )
             }
         ) { padding ->
-            Column(
-                Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+            BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+                val expandedLayout = maxWidth >= 600.dp
+                Column(
+                    Modifier.fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = if (expandedLayout) 24.dp else 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                 Box(
-                    Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp, bottom = 10.dp)
+                    Modifier.fillMaxWidth().height(if (expandedLayout) 520.dp else 340.dp).padding(top = 4.dp, bottom = 10.dp)
                         .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
                         .onSizeChanged { previewSize = it }
                         .pointerInput(tab, editorControlsEnabled, previewSize) {
@@ -1839,7 +1844,8 @@ private fun FaceStudioApp() {
                         EditorToolTile(
                             item = item,
                             selected = tab == item,
-                            enabled = editorControlsEnabled
+                            enabled = editorControlsEnabled,
+                            tileWidth = if (expandedLayout) 88.dp else 72.dp
                         ) { tab = item }
                     }
                 }
@@ -2963,6 +2969,7 @@ private fun FaceStudioApp() {
                     enabled = lastSavedUri != null && !busy
                 ) { Text("Поделиться сохранённым фото") }
                 Spacer(Modifier.height(12.dp))
+                }
             }
         }
     }
