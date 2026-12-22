@@ -596,3 +596,10 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Added an optional full-photo noise reduction stage with luminance-aware 3×3 weights, reducing noise while protecting stronger edges.
 - Uses a three-row ring buffer rather than a full-frame pixel array, so working memory remains bounded as image resolution grows.
 - Preserves alpha, checks cancellation during processing, and runs in both preview and full-resolution export.
+
+
+## Selective colour controls
+
+- Added independent saturation controls for warm/skin tones, greens and blues using soft hue-range masks in HSV space.
+- The transitions between colour ranges are feathered, so adjustments do not create hard bands or shift unrelated colours.
+- Selective colour runs in the shared preview/export pipeline and is stored as part of the photo finishing snapshot.
