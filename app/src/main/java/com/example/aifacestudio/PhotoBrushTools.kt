@@ -1101,6 +1101,12 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
         val targetB = Color.blue(targetColor)
         var bestX = -1
         var bestDistance = Long.MAX_VALUE
+        // Keep the clone source on a consistent side of the stroke when two
+        // nearby hair patches have similar colour. Without this small continuity
+        // cost, neighbouring centers can alternate left/right and leave a faint
+        // zipper-like texture seam in long flyaway cleanup strokes.
+        val previousSampleX = if (index > 0) sampleXs[index - 1] else -1
+        val continuityCostPerPixel = max(96L, (r * 2.2f).toLong())
         for (candidateOffset in sourceOffsets) for (direction in sourceDirections) {
             val candidateX = centerX + candidateOffset * direction
             if (candidateX !in 0 until w) continue
@@ -1113,7 +1119,11 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
             val dr = Color.red(candidate) - targetR
             val dg = Color.green(candidate) - targetG
             val db = Color.blue(candidate) - targetB
-            val distance = dr.toLong() * dr + dg.toLong() * dg + db.toLong() * db
+            val colourDistance = dr.toLong() * dr + dg.toLong() * dg + db.toLong() * db
+            val continuityPenalty = if (previousSampleX >= 0) {
+                kotlin.math.abs(candidateX - previousSampleX).toLong() * continuityCostPerPixel
+            } else 0L
+            val distance = colourDistance + continuityPenalty
             if (distance < bestDistance) {
                 bestDistance = distance
                 bestX = candidateX
