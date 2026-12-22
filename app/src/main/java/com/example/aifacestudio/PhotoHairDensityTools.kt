@@ -172,29 +172,34 @@ internal fun hairDensityStroke(
     }
     var keepOutput = false
     try {
-        val row = IntArray(regionWidth)
-        val aboveRow = IntArray(regionWidth)
-        val belowRow = IntArray(regionWidth)
+        // Keep a three-row source window and advance it by one row. The old
+        // implementation fetched current/above/below rows separately for every
+        // scanline (three bitmap reads per row); this reads only one new row
+        // after the initial window while retaining the untouched source pixels.
+        var aboveRow = IntArray(regionWidth)
+        var currentRow = IntArray(regionWidth)
+        var belowRow = IntArray(regionWidth)
+        val outputRow = IntArray(regionWidth)
+        source.getPixels(aboveRow, 0, regionWidth, left, (top - 1).coerceAtLeast(0), regionWidth, 1)
+        source.getPixels(currentRow, 0, regionWidth, left, top, regionWidth, 1)
+        source.getPixels(belowRow, 0, regionWidth, left, (top + 1).coerceAtMost(height - 1), regionWidth, 1)
         for (y in 0 until regionHeight) {
             if ((y and 3) == 0) checkCancelled()
-            val photoY = top + y
-            source.getPixels(row, 0, regionWidth, left, photoY, regionWidth, 1)
-            source.getPixels(aboveRow, 0, regionWidth, left, (photoY - 1).coerceAtLeast(0), regionWidth, 1)
-            source.getPixels(belowRow, 0, regionWidth, left, (photoY + 1).coerceAtMost(height - 1), regionWidth, 1)
             for (x in 0 until regionWidth) {
                 val index = y * regionWidth + x
+                val pixel = currentRow[x]
+                outputRow[x] = pixel
                 val alpha = (coverage[index].toInt() and 0xFF) / 255f
                 val hairCoverage = (hair[index].toInt() and 0xFF) / 255f
                 if (alpha <= 0.001f || hairCoverage <= 0.001f) continue
-                val pixel = row[x]
                 val r = Color.red(pixel).toFloat()
                 val g = Color.green(pixel).toFloat()
                 val b = Color.blue(pixel).toFloat()
                 val luma = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
                 // Preserve bright strand reflections and deepen darker ridges
                 // slightly more than adjacent highlights to avoid a flat tint.
-                val leftPixel = row[(x - 1).coerceAtLeast(0)]
-                val rightPixel = row[(x + 1).coerceAtMost(regionWidth - 1)]
+                val leftPixel = currentRow[(x - 1).coerceAtLeast(0)]
+                val rightPixel = currentRow[(x + 1).coerceAtMost(regionWidth - 1)]
                 val leftLuma = (0.2126f * Color.red(leftPixel) + 0.7152f * Color.green(leftPixel) + 0.0722f * Color.blue(leftPixel)) / 255f
                 val rightLuma = (0.2126f * Color.red(rightPixel) + 0.7152f * Color.green(rightPixel) + 0.0722f * Color.blue(rightPixel)) / 255f
                 val above = aboveRow[x]
@@ -206,12 +211,20 @@ internal fun hairDensityStroke(
                 val effective = alpha * hairCoverage * (1f - highlightProtection)
                 val strandGain = 0.15f + ridgeDepth * 0.09f
                 val gain = (1f - effective * strandGain).coerceIn(0.76f, 1f)
-                row[x] = Color.argb(Color.alpha(pixel),
+                outputRow[x] = Color.argb(Color.alpha(pixel),
                     (r * gain).toInt().coerceIn(0, 255),
                     (g * gain).toInt().coerceIn(0, 255),
                     (b * gain).toInt().coerceIn(0, 255))
             }
-            output.setPixels(row, 0, regionWidth, left, top + y, regionWidth, 1)
+            output.setPixels(outputRow, 0, regionWidth, left, top + y, regionWidth, 1)
+            if (y + 1 < regionHeight) {
+                val recycledRow = aboveRow
+                aboveRow = currentRow
+                currentRow = belowRow
+                belowRow = recycledRow
+                val nextPhotoY = top + y + 2
+                source.getPixels(belowRow, 0, regionWidth, left, nextPhotoY.coerceAtMost(height - 1), regionWidth, 1)
+            }
         }
         checkCancelled()
         keepOutput = true
