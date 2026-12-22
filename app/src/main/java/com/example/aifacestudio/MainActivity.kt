@@ -2691,7 +2691,7 @@ private fun applyFaceEffects(
     faceGeometries.forEachIndexed { index, face ->
         checkCancelled()
         val effect = safeSettings.getOrNull(index) ?: FaceEffectSettings()
-        val bounds = face.boundingBox
+        val bounds = face.bounds
         val blushAmount = effect.blush.coerceIn(0f, 1f) * 0.34f
         if (blushAmount > 0f) {
             applyCheekBlush(result, width, height, face, FaceContour.LEFT_CHEEK, bounds, blushAmount, checkCancelled)
@@ -2863,7 +2863,7 @@ private fun applyFaceEffects(
             if (rightX - leftX < 4f) return@forEachIndexed
             val centerX = (leftX + rightX) / 2f
             val centerY = averagePointY(mouthPoints)
-            val bounds = face.boundingBox
+            val bounds = face.bounds
             val radiusX = ((rightX - leftX) * 0.78f).coerceAtLeast(6f)
             val radiusY = (bounds.height() * 0.105f).coerceAtLeast(5f)
             val lift = bounds.height() * 0.025f * amount
