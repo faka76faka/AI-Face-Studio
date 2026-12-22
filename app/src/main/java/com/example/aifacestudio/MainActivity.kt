@@ -201,6 +201,14 @@ private data class BrushPreviewWork(
 private enum class HairTool(val title: String, val icon: String) {
     VOLUME("Объём у корней", "↗"), FLYAWAYS("Убрать волоски", "✂"), POLISH("Пригладить", "〰"), SHINE("Блеск", "✦")
 }
+private val blushColors = listOf(
+    "Персиковый" to android.graphics.Color.rgb(232, 142, 112),
+    "Нежно-розовый" to android.graphics.Color.rgb(238, 153, 171),
+    "Розовый" to android.graphics.Color.rgb(224, 112, 132),
+    "Коралловый" to android.graphics.Color.rgb(226, 104, 91),
+    "Ягодный" to android.graphics.Color.rgb(190, 82, 119)
+)
+
 private val lipstickColors = listOf(
     "Нюд" to android.graphics.Color.rgb(181, 126, 111),
     "Розовый" to android.graphics.Color.rgb(218, 105, 135),
@@ -221,7 +229,7 @@ private val hairColors = listOf(
     "Фиолетовый" to android.graphics.Color.rgb(120, 70, 165)
 )
 
-private data class FaceEffectSettings(val smoothing: Float = 0f, val wrinkleReduction: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val lipstickColor: Int = android.graphics.Color.rgb(176, 48, 82), val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val teethWhitening: Float = 0f, val faceSlimming: Float = 0f, val jawSlimming: Float = 0f, val chinLength: Float = 0f, val eyeEnlarge: Float = 0f, val cheekVolume: Float = 0f, val foreheadHeight: Float = 0f, val glassesStyle: Int = -1)
+private data class FaceEffectSettings(val smoothing: Float = 0f, val wrinkleReduction: Float = 0f, val blush: Float = 0f, val blushColor: Int = android.graphics.Color.rgb(224, 112, 132), val lipstick: Float = 0f, val lipstickColor: Int = android.graphics.Color.rgb(176, 48, 82), val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val teethWhitening: Float = 0f, val faceSlimming: Float = 0f, val jawSlimming: Float = 0f, val chinLength: Float = 0f, val eyeEnlarge: Float = 0f, val cheekVolume: Float = 0f, val foreheadHeight: Float = 0f, val glassesStyle: Int = -1)
 
 private data class EditorSnapshot(
     val preset: Preset,
@@ -1772,6 +1780,20 @@ private fun FaceStudioApp() {
                             AdjustmentSlider("Румяна", activeSettings.blush, 0f..1f, enabled = editorControlsEnabled) { value ->
                                 updateFaceSetting { settings -> settings.copy(blush = value.coerceIn(0f, 1f)) }
                             }
+                            Text("Оттенок румян", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                blushColors.forEach { (name, color) ->
+                                    FilterChip(
+                                        selected = activeSettings.blushColor == color,
+                                        onClick = { updateFaceSetting { it.copy(blushColor = color) } },
+                                        enabled = editorControlsEnabled,
+                                        label = { Text(name, maxLines = 1) }
+                                    )
+                                }
+                            }
                             AdjustmentSlider("Помада", activeSettings.lipstick, 0f..1f, enabled = editorControlsEnabled) { value ->
                                 updateFaceSetting { settings -> settings.copy(lipstick = value.coerceIn(0f, 1f)) }
                             }
@@ -2484,6 +2506,7 @@ private fun applyCheekBlush(
     contour: Int,
     bounds: android.graphics.Rect,
     amount: Float,
+    color: Int,
     checkCancelled: () -> Unit = {}
 ) {
     val points = face.getContour(contour) ?: return
@@ -2496,7 +2519,7 @@ private fun applyCheekBlush(
     val x1 = (centerX + radiusX).toInt().coerceIn(0, width - 1)
     val y0 = (centerY - radiusY).toInt().coerceIn(0, height - 1)
     val y1 = (centerY + radiusY).toInt().coerceIn(0, height - 1)
-    val blushColor = android.graphics.Color.rgb(224, 112, 132)
+    val blushColor = color
     for (y in y0..y1) {
         if ((y - y0) % 8 == 0) checkCancelled()
         for (x in x0..x1) {
@@ -2777,8 +2800,8 @@ private fun applyFaceEffects(
         val bounds = face.bounds
         val blushAmount = effect.blush.coerceIn(0f, 1f) * 0.34f
         if (blushAmount > 0f) {
-            applyCheekBlush(result, width, height, face, FaceContour.LEFT_CHEEK, bounds, blushAmount, checkCancelled)
-            applyCheekBlush(result, width, height, face, FaceContour.RIGHT_CHEEK, bounds, blushAmount, checkCancelled)
+            applyCheekBlush(result, width, height, face, FaceContour.LEFT_CHEEK, bounds, blushAmount, effect.blushColor, checkCancelled)
+            applyCheekBlush(result, width, height, face, FaceContour.RIGHT_CHEEK, bounds, blushAmount, effect.blushColor, checkCancelled)
         }
         val underEyeAmount = effect.underEyeBrightening.coerceIn(0f, 1f) * 0.32f
         if (underEyeAmount > 0f) {
