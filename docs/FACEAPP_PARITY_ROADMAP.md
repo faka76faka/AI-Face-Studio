@@ -535,3 +535,10 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Added per-face eye clarity, using local micro-contrast only inside ML Kit eye contours and immutable source pixels.
 - Added per-face lip saturation, clipped to the detected outer lip polygon. It enhances existing colour rather than applying another lipstick shade; dark inner-mouth pixels are skipped.
 - Missing or incomplete facial contours safely skip the effect. Both controls follow normal reset and snapshot behaviour.
+
+
+## Local hair shine brush
+
+- Added a feathered shine brush that works only on pixels classified as hair by the segmentation mask.
+- The brush preserves the existing strand hue, applies a restrained luminance lift, interpolates fast pointer movement, and checks cancellation during rasterization.
+- Added brush strength and radius controls alongside the existing global hair shine slider.
