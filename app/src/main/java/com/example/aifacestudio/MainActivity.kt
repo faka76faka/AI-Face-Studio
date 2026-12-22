@@ -3147,6 +3147,68 @@ private fun applyTeethWhitening(
     }
 }
 
+/**
+ * Applies cheek contour and highlight from detected cheek contours rather than
+ * fixed face-box coordinates. The face oval and facial-detail polygons act as
+ * hard guards so makeup does not spill onto eyes, lips or the background.
+ */
+private fun applyCheekSculpt(
+    pixels: IntArray,
+    width: Int,
+    height: Int,
+    face: FaceGeometry,
+    bounds: android.graphics.Rect,
+    contourAmount: Float,
+    highlightAmount: Float,
+    checkCancelled: () -> Unit = {}
+) {
+    val contourStrength = contourAmount.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+    val highlightStrength = highlightAmount.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+    if (contourStrength <= 0.001f && highlightStrength <= 0.001f) return
+    val faceOval = face.getContour(FaceContour.FACE).orEmpty()
+    val protected = listOf(FaceContour.LEFT_EYE, FaceContour.RIGHT_EYE,
+        FaceContour.UPPER_LIP_TOP, FaceContour.LOWER_LIP_BOTTOM)
+        .mapNotNull { face.getContour(it)?.takeIf { points -> points.size >= 4 } }
+    val contourColor = android.graphics.Color.rgb(104, 70, 57)
+    val highlightColor = android.graphics.Color.rgb(255, 224, 202)
+    for (cheekType in listOf(FaceContour.LEFT_CHEEK, FaceContour.RIGHT_CHEEK)) {
+        checkCancelled()
+        val cheek = face.getContour(cheekType) ?: continue
+        if (cheek.size < 3) continue
+        val centerX = averagePointX(cheek)
+        val centerY = averagePointY(cheek)
+        val radiusX = (bounds.width() * 0.135f).coerceAtLeast(3f)
+        val radiusY = (bounds.height() * 0.075f).coerceAtLeast(3f)
+        val x0 = (centerX - radiusX).toInt().coerceIn(0, width - 1)
+        val x1 = (centerX + radiusX).toInt().coerceIn(0, width - 1)
+        val y0 = (centerY - radiusY * 0.65f).toInt().coerceIn(0, height - 1)
+        val y1 = (centerY + radiusY * 1.35f).toInt().coerceIn(0, height - 1)
+        if (x1 <= x0 || y1 <= y0) continue
+        for (y in y0..y1) {
+            if ((y - y0) % 6 == 0) checkCancelled()
+            for (x in x0..x1) {
+                if ((x - x0) % 128 == 0) checkCancelled()
+                if (faceOval.size >= 8 && !pointInsidePolygon(x + 0.5f, y + 0.5f, faceOval)) continue
+                if (protected.any { pointInsidePolygon(x + 0.5f, y + 0.5f, it) }) continue
+                val nx = (x - centerX) / radiusX
+                val ny = (y - centerY) / radiusY
+                val distance = nx * nx + ny * ny
+                if (distance >= 1f) continue
+                val falloff = (1f - distance) * (1f - distance)
+                val offset = y * width + x
+                if (contourStrength > 0f && ny > -0.15f) {
+                    val alpha = contourStrength * 0.17f * falloff * ((ny + 0.15f) / 1.15f).coerceIn(0f, 1f)
+                    pixels[offset] = blendOverlay(pixels[offset], contourColor, alpha)
+                }
+                if (highlightStrength > 0f && ny < 0.35f) {
+                    val alpha = highlightStrength * 0.15f * falloff * (1f - ((ny - 0.35f) / -1.35f).coerceIn(0f, 1f))
+                    pixels[offset] = blendOverlay(pixels[offset], highlightColor, alpha)
+                }
+            }
+        }
+    }
+}
+
 private fun applyCheekBlush(
     pixels: IntArray,
     width: Int,
@@ -3482,26 +3544,6 @@ private fun applyFaceEffects(
                         g += (neutral - g) * foundation * 0.82f
                         b += (neutral - b) * foundation * 0.72f
                     }
-                    val contour = effect.contour.coerceIn(0f, 1f) * 0.20f
-                    val cheekBand = (1f - kotlin.math.abs(ny - 0.62f) / 0.19f).coerceIn(0f, 1f)
-                    val sideBand = ((kotlin.math.abs(nx - 0.5f) - 0.12f) / 0.30f).coerceIn(0f, 1f)
-                    val contourGate = cheekBand * sideBand * (1f - ((luminance - 205f) / 50f).coerceIn(0f, 1f))
-                    if (contour > 0f && contourGate > 0f) {
-                        val shade = 1f - contour * contourGate
-                        r *= shade; g *= shade; b *= shade
-                    }
-                    val highlight = effect.highlight.coerceIn(0f, 1f) * 0.18f
-                    val cheekHighlight = (1f - kotlin.math.abs(ny - 0.53f) / 0.12f).coerceIn(0f, 1f) *
-                        (1f - kotlin.math.abs(kotlin.math.abs(nx - 0.5f) - 0.20f) / 0.11f).coerceIn(0f, 1f)
-                    val noseHighlight = (1f - kotlin.math.abs(nx - 0.5f) / 0.055f).coerceIn(0f, 1f) *
-                        (1f - kotlin.math.abs(ny - 0.48f) / 0.25f).coerceIn(0f, 1f)
-                    val highlightGate = maxOf(cheekHighlight, noseHighlight) * (1f - ((luminance - 224f) / 31f).coerceIn(0f, 1f))
-                    if (highlight > 0f && highlightGate > 0f) {
-                        val lift = highlight * highlightGate
-                        r += (255f - r) * lift
-                        g += (255f - g) * lift
-                        b += (255f - b) * lift
-                    }
                     val redness = effect.rednessReduction.coerceIn(0f, 1f)
                     if (redness > 0f && luminance in 48f..218f) {
                         val redExcess = originalR - maxOf(originalG, originalB)
@@ -3536,6 +3578,11 @@ private fun applyFaceEffects(
         checkCancelled()
         val effect = safeSettings.getOrNull(index) ?: FaceEffectSettings()
         val bounds = face.bounds
+        val contourAmount = effect.contour.coerceIn(0f, 1f)
+        val highlightAmount = effect.highlight.coerceIn(0f, 1f)
+        if (contourAmount > 0f || highlightAmount > 0f) {
+            applyCheekSculpt(result, width, height, face, bounds, contourAmount, highlightAmount, checkCancelled)
+        }
         val blushAmount = effect.blush.coerceIn(0f, 1f) * 0.34f
         if (blushAmount > 0f) {
             applyCheekBlush(result, width, height, face, FaceContour.LEFT_CHEEK, bounds, blushAmount, effect.blushColor, checkCancelled)
