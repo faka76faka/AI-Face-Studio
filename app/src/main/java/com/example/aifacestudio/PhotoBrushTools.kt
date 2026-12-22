@@ -1126,6 +1126,7 @@ internal fun polishHairStroke(
         val maskRow = maskY[localY] * maskWidth
         val rowOffset = localY * rw
         for (localX in 0 until rw) {
+            if (localX % 512 == 0) checkCancelled()
             if ((categories[maskRow + maskX[localX]].toInt() and 0xFF) == 1) {
                 hairPixels[rowOffset + localX] = 1
             }
