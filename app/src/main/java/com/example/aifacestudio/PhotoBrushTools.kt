@@ -1244,6 +1244,11 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
     val readRight = right + 1
     val readBottom = bottom + 1
     val regionWidth = readRight - readLeft + 1
+    val regionHeight = readBottom - readTop + 1
+    // ByteArray uses an Int length. Check the product in Long before multiplying
+    // so unusually large source images cannot wrap the allocation size negative.
+    val regionArea = regionWidth.toLong() * regionHeight.toLong()
+    if (regionArea <= 0L || regionArea > Int.MAX_VALUE.toLong()) return source
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate hair finish output bitmap")
     try {
@@ -1262,8 +1267,7 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
         // Expand the low-resolution segmentation into a compact region mask once.
         // The bilateral hot loop then performs direct byte lookups instead of
         // repeating coordinate mapping and category decoding for every neighbour.
-        val hairPixels = ByteArray(regionWidth * (readBottom - readTop + 1))
-        val regionHeight = readBottom - readTop + 1
+        val hairPixels = ByteArray(regionArea.toInt())
         for (localY in 0 until regionHeight) {
             if (localY % 8 == 0) checkCancelled()
             val maskRow = maskY[localY] * maskWidth
