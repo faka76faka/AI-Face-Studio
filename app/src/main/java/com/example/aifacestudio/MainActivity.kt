@@ -275,6 +275,7 @@ private data class PhotoFinishingSettings(
     val vignette: Float = 0f,
     val grain: Float = 0f,
     val noiseReduction: Float = 0f,
+    val chromaNoiseReduction: Float = 0f,
     val warmColorSaturation: Float = 0f,
     val greenSaturation: Float = 0f,
     val blueSaturation: Float = 0f,
@@ -1893,7 +1894,8 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Плёночное зерно", photoFinish.grain, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(grain = it) }
                         AdjustmentSlider("Размер зерна", photoFinish.grainSize, 1f..4f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(grainSize = it) }
                         AdjustmentSlider("Цветное зерно", photoFinish.grainChroma, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(grainChroma = it) }
-                        AdjustmentSlider("Уменьшить шум", photoFinish.noiseReduction, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(noiseReduction = it) }
+                        AdjustmentSlider("Уменьшить яркостный шум", photoFinish.noiseReduction, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(noiseReduction = it) }
+                        AdjustmentSlider("Уменьшить цветной шум", photoFinish.chromaNoiseReduction, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(chromaNoiseReduction = it) }
                         Divider(color = Color(0xFFE8EAF1))
                         Text("ДЕТАЛИ И РЕЗКОСТЬ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         AdjustmentSlider("Чёткость", photoFinish.clarity, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(clarity = it) }
@@ -4447,6 +4449,8 @@ private fun renderExportBitmap(
         advance(applyAdjustments(current, brightness, saturation, warmth, checkCancelled))
         checkCancelled()
         advance(applyPhotoNoiseReduction(current, photoFinish.noiseReduction, checkCancelled))
+        checkCancelled()
+        advance(applyChromaNoiseReduction(current, photoFinish.chromaNoiseReduction, checkCancelled))
         checkCancelled()
         advance(applyPhotoTone(current, photoFinish.contrast, photoFinish.highlights, photoFinish.shadows, photoFinish.whites, photoFinish.blacks, checkCancelled))
         checkCancelled()

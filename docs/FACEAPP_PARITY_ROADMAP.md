@@ -692,3 +692,12 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Both controls are weighted by the existing feathered person/background confidence mask, so the subject remains protected.
 - Hue rotation is applied only when enabled, using a reusable HSV buffer; contrast is applied around middle grey with conservative limits.
 - All input values are sanitized, neutral settings return the source unchanged, and the shared preview/export path remains cancellation-aware.
+
+
+## Chroma-only noise reduction
+
+- Added a separate colour-noise reduction pass alongside the existing luminance/detail noise reduction.
+- The new pass averages colour-difference channels with an edge-aware 3×3 neighbourhood while retaining the centre pixel's luminance.
+- This targets coloured speckles without using a broad RGB blur that would soften pores, hair strands and other fine luminance detail.
+- Uses three scanline buffers, preserves alpha, checks cancellation every four rows and releases incomplete output on cancellation.
+- Integrated into shared preview/export settings and the existing undo/redo snapshot.
