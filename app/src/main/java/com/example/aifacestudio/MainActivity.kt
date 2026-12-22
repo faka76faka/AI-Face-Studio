@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -431,7 +432,7 @@ private fun FaceStudioApp() {
     var backgroundBlur by remember { mutableFloatStateOf(0.65f) }
     var hairMask by remember { mutableStateOf<HairMask?>(null) }
     var hairBusy by remember { mutableStateOf(false) }
-    var hairModelLoading by remember { mutableStateOf(true) }
+    var hairModelLoading by remember { mutableStateOf(false) }
     var hairSegmenter by remember { mutableStateOf<ImageSegmenter?>(null) }
     var selectedHairColor by remember { mutableStateOf<Int?>(null) }
     var selectedHairTool by remember { mutableStateOf(HairTool.VOLUME) }
@@ -464,22 +465,35 @@ private fun FaceStudioApp() {
     var brushStrength by remember { mutableFloatStateOf(0.55f) }
     var selectedSkinTool by remember { mutableStateOf(SkinTool.HEAL) }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
-    LaunchedEffect(context) {
-        try {
-            val loaded = withContext(Dispatchers.IO) {
-                val options = ImageSegmenter.ImageSegmenterOptions.builder()
-                    .setBaseOptions(BaseOptions.builder().setModelAssetPath("hair_segmenter.tflite").build())
-                    .setRunningMode(RunningMode.IMAGE)
-                    .setOutputCategoryMask(true)
-                    .setOutputConfidenceMasks(false)
-                    .build()
-                ImageSegmenter.createFromOptions(context, options)
+    LaunchedEffect(tab, context) {
+        if ((tab == EditorTab.HAIR || tab == EditorTab.HAIR_COLOR) &&
+            hairSegmenter == null && !hairModelLoading
+        ) {
+            hairModelLoading = true
+            var createdSegmenter: ImageSegmenter? = null
+            try {
+                // Model initialization is synchronous. Finish it off the UI thread,
+                // then close the result if the user has already left the hair tools.
+                createdSegmenter = withContext(NonCancellable + Dispatchers.IO) {
+                    val options = ImageSegmenter.ImageSegmenterOptions.builder()
+                        .setBaseOptions(BaseOptions.builder().setModelAssetPath("hair_segmenter.tflite").build())
+                        .setRunningMode(RunningMode.IMAGE)
+                        .setOutputCategoryMask(true)
+                        .setOutputConfidenceMasks(false)
+                        .build()
+                    ImageSegmenter.createFromOptions(context, options)
+                }
+                currentCoroutineContext().ensureActive()
+                hairSegmenter = createdSegmenter
+                createdSegmenter = null
+            } catch (cancelled: CancellationException) {
+                createdSegmenter?.close()
+                throw cancelled
+            } catch (error: Exception) {
+                Toast.makeText(context, "Не удалось загрузить модель волос: ${error.localizedMessage ?: "ошибка"}", Toast.LENGTH_LONG).show()
+            } finally {
+                hairModelLoading = false
             }
-            hairSegmenter = loaded
-        } catch (error: Exception) {
-            Toast.makeText(context, "Не удалось загрузить модель волос: ${error.localizedMessage ?: "ошибка"}", Toast.LENGTH_LONG).show()
-        } finally {
-            hairModelLoading = false
         }
     }
     DisposableEffect(hairSegmenter) { onDispose { hairSegmenter?.close() } }
