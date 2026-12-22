@@ -102,7 +102,8 @@ internal fun smoothSkinStroke(
         checkCancelled()
         val maskRow = maskYs[y] * maskWidth
         for (x in 0 until rw) {
-            face[y * rw + x] = faceMask[maskRow + maskXs[x]].coerceIn(0f, 1f)
+            val coverage = faceMask[maskRow + maskXs[x]]
+            face[y * rw + x] = if (coverage.isFinite()) coverage.coerceIn(0f, 1f) else 0f
         }
     }
     val out = source.copy(Bitmap.Config.ARGB_8888, true)
@@ -309,7 +310,8 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
             // Avoid square roots for pixels outside the circular brush footprint.
             val dist = sqrt(distanceSquared)
             if (protectionMask != null && maskX != null && maskY != null) {
-                if (protectionMask[maskY[py - top] * maskWidth + maskX[px - left]] < 0.30f) continue
+                val coverage = protectionMask[maskY[py - top] * maskWidth + maskX[px - left]]
+                if (!coverage.isFinite() || coverage < 0.30f) continue
             }
             val weight = 1f - dist / r
             val influence = weight * weight * amount
@@ -332,10 +334,12 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
                 val maskX1 = ((patchLeft + x1).toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
                 val maskY0 = ((patchTop + y0).toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
                 val maskY1 = ((patchTop + y1).toFloat() / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
-                if (protectionMask[maskY0 * maskWidth + maskX0] < 0.30f ||
-                    protectionMask[maskY0 * maskWidth + maskX1] < 0.30f ||
-                    protectionMask[maskY1 * maskWidth + maskX0] < 0.30f ||
-                    protectionMask[maskY1 * maskWidth + maskX1] < 0.30f) continue
+                val c00 = protectionMask[maskY0 * maskWidth + maskX0]
+                val c10 = protectionMask[maskY0 * maskWidth + maskX1]
+                val c01 = protectionMask[maskY1 * maskWidth + maskX0]
+                val c11 = protectionMask[maskY1 * maskWidth + maskX1]
+                if (!c00.isFinite() || !c10.isFinite() || !c01.isFinite() || !c11.isFinite() ||
+                    c00 < 0.30f || c10 < 0.30f || c01 < 0.30f || c11 < 0.30f) continue
             }
             val fx = localX - x0
             val fy = localY - y0
@@ -802,7 +806,10 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
                         // Source and destination share the current output row,
                         // so reuse its precomputed face-mask row index.
                         val sampleMaskIndex = faceMaskRow + faceSampleMaskX[sampleX - sampleLeft]
-                        if (faceProtectionMask[destinationMaskIndex] < 0.5f || faceProtectionMask[sampleMaskIndex] < 0.5f) continue
+                        val destinationCoverage = faceProtectionMask[destinationMaskIndex]
+                        val sampleCoverage = faceProtectionMask[sampleMaskIndex]
+                        if (!destinationCoverage.isFinite() || !sampleCoverage.isFinite() ||
+                            destinationCoverage < 0.5f || sampleCoverage < 0.5f) continue
                     }
                     // Flyaway strands can sit just outside the model's hair silhouette.
                     // Allow a one-cell destination halo so the brush can cover those
