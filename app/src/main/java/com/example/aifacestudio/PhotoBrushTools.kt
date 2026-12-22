@@ -1905,7 +1905,7 @@ internal fun hairTextureStroke(
         throw IllegalArgumentException("Область усиления текстуры слишком большая. Используйте несколько коротких мазков.")
     }
     val size = area.toInt()
-    val coverage = FloatArray(size)
+    val coverage = ByteArray(size)
     val radiusSquared = r * r
     val feather = (r * 0.34f).coerceAtLeast(1f)
     for (center in centers) {
@@ -1925,19 +1925,19 @@ internal fun hairTextureStroke(
                 val t = ((r - sqrt(d2)) / feather).coerceIn(0f, 1f)
                 val alpha = t * t * (3f - 2f * t) * amount
                 val index = (y - top) * rw + x - left
-                coverage[index] = 1f - (1f - coverage[index]) * (1f - alpha)
+                val previous = (coverage[index].toInt() and 0xFF) / 255f
+                coverage[index] = ((1f - (1f - previous) * (1f - alpha)) * 255f).toInt().coerceIn(0, 255).toByte()
             }
         }
     }
     val pixels = IntArray(size)
     source.getPixels(pixels, 0, rw, left, top, rw, rh)
-    val hair = FloatArray(size)
+    val hair = ByteArray(size)
     for (y in 0 until rh) {
         checkCancelled()
         for (x in 0 until rw) {
             if (x % 512 == 0) checkCancelled()
-            hair[y * rw + x] =
-                sampleHairMaskCoverage(categories, maskWidth, maskHeight, w, h, left + x, top + y)
+            hair[y * rw + x] = (sampleHairMaskCoverage(categories, maskWidth, maskHeight, w, h, left + x, top + y) * 255f).toInt().coerceIn(0, 255).toByte()
         }
     }
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
@@ -1950,8 +1950,8 @@ internal fun hairTextureStroke(
                 if (x % 256 == 0) checkCancelled()
                 val index = y * rw + x
                 val center = pixels[index]
-                val brush = coverage[index]
-                val centerHairCoverage = hair[index]
+                val brush = (coverage[index].toInt() and 0xFF) / 255f
+                val centerHairCoverage = (hair[index].toInt() and 0xFF) / 255f
                 if (brush <= 0f || centerHairCoverage <= 0.001f) {
                     row[x] = center
                     continue
