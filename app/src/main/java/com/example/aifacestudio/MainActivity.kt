@@ -303,6 +303,8 @@ private data class PhotoFinishingSettings(
     val backgroundExposure: Float = 0f,
     val backgroundSaturation: Float = 0f,
     val backgroundWarmth: Float = 0f,
+    val backgroundHueShift: Float = 0f,
+    val backgroundContrast: Float = 0f,
     val vignetteCenterX: Float = 0f,
     val vignetteCenterY: Float = 0f,
     val vignetteRoundness: Float = 0f,
@@ -2347,6 +2349,8 @@ private fun FaceStudioApp() {
                                     AdjustmentSlider("Яркость фона", photoFinish.backgroundExposure, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(backgroundExposure = it) }
                                     AdjustmentSlider("Насыщенность фона", photoFinish.backgroundSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(backgroundSaturation = it) }
                                     AdjustmentSlider("Теплота фона", photoFinish.backgroundWarmth, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(backgroundWarmth = it) }
+                                    AdjustmentSlider("Оттенок фона", photoFinish.backgroundHueShift, -45f..45f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(backgroundHueShift = it) }
+                                    AdjustmentSlider("Контраст фона", photoFinish.backgroundContrast, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(backgroundContrast = it) }
                                     OutlinedButton(onClick = { portraitMask = null }, modifier = Modifier.fillMaxWidth(), enabled = editorControlsEnabled) { Text("Сбросить сегментацию") }
                                 }
 
@@ -4492,7 +4496,8 @@ private fun renderExportBitmap(
             advance(applyPortraitBackgroundFinish(
                 current, portraitMask.confidence, portraitMask.width, portraitMask.height,
                 photoFinish.backgroundExposure, photoFinish.backgroundSaturation,
-                photoFinish.backgroundWarmth, checkCancelled
+                photoFinish.backgroundWarmth, checkCancelled,
+                photoFinish.backgroundHueShift, photoFinish.backgroundContrast
             ))
         }
         checkCancelled()
