@@ -5147,34 +5147,61 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
         // Use pixel-centre coordinates for a bilinear portrait-mask sample.
         // Nearest-neighbour mask expansion creates stair-step blur halos around
         // hair and shoulders, especially when a low-resolution mask is enlarged.
-        val maskSampleX = FloatArray(width) { x ->
-            ((x + 0.5f) * mask.width / width - 0.5f).coerceIn(0f, (mask.width - 1).toFloat())
+        // Precompute integer taps and interpolation fractions for both masks
+        // and the reduced blur image. The full-resolution loop then performs
+        // only array reads instead of repeated floor/clamp calculations.
+        val maskX0 = IntArray(width)
+        val maskX1 = IntArray(width)
+        val maskFx = FloatArray(width)
+        val sampleX0 = IntArray(width)
+        val sampleX1 = IntArray(width)
+        val sampleFx = FloatArray(width)
+        for (x in 0 until width) {
+            val maskPosition = ((x + 0.5f) * mask.width / width - 0.5f).coerceIn(0f, (mask.width - 1).toFloat())
+            val maskLower = maskPosition.toInt()
+            maskX0[x] = maskLower
+            maskX1[x] = (maskLower + 1).coerceAtMost(mask.width - 1)
+            maskFx[x] = maskPosition - maskLower
+            val samplePosition = ((x + 0.5f) * smallWidth / width - 0.5f).coerceIn(0f, (smallWidth - 1).toFloat())
+            val sampleLower = samplePosition.toInt()
+            sampleX0[x] = sampleLower
+            sampleX1[x] = (sampleLower + 1).coerceAtMost(smallWidth - 1)
+            sampleFx[x] = samplePosition - sampleLower
         }
-        val maskSampleY = FloatArray(height) { y ->
-            ((y + 0.5f) * mask.height / height - 0.5f).coerceIn(0f, (mask.height - 1).toFloat())
-        }
-        val sampleX = FloatArray(width) { x ->
-            ((x + 0.5f) * smallWidth / width - 0.5f).coerceIn(0f, (smallWidth - 1).toFloat())
-        }
-        val sampleY = FloatArray(height) { y ->
-            ((y + 0.5f) * smallHeight / height - 0.5f).coerceIn(0f, (smallHeight - 1).toFloat())
+        val maskY0 = IntArray(height)
+        val maskY1 = IntArray(height)
+        val maskFy = FloatArray(height)
+        val sampleY0 = IntArray(height)
+        val sampleY1 = IntArray(height)
+        val sampleFy = FloatArray(height)
+        for (y in 0 until height) {
+            val maskPosition = ((y + 0.5f) * mask.height / height - 0.5f).coerceIn(0f, (mask.height - 1).toFloat())
+            val maskLower = maskPosition.toInt()
+            maskY0[y] = maskLower
+            maskY1[y] = (maskLower + 1).coerceAtMost(mask.height - 1)
+            maskFy[y] = maskPosition - maskLower
+            val samplePosition = ((y + 0.5f) * smallHeight / height - 0.5f).coerceIn(0f, (smallHeight - 1).toFloat())
+            val sampleLower = samplePosition.toInt()
+            sampleY0[y] = sampleLower
+            sampleY1[y] = (sampleLower + 1).coerceAtMost(smallHeight - 1)
+            sampleFy[y] = samplePosition - sampleLower
         }
 
         for (y in 0 until height) {
             if (y % 4 == 0) checkCancelled()
             source.getPixels(originalRow, 0, width, 0, y, width, 1)
             originalRow.copyInto(outputRow)
-            val py = maskSampleY[y]
-            val my0 = kotlin.math.floor(py).toInt()
-            val my1 = (my0 + 1).coerceAtMost(mask.height - 1)
-            val fyMask = py - my0
-            val sy = sampleY[y]
+            val my0 = maskY0[y]
+            val my1 = maskY1[y]
+            val fyMask = maskFy[y]
+            val sy0 = sampleY0[y]
+            val sy1 = sampleY1[y]
+            val fySample = sampleFy[y]
             for (x in 0 until width) {
                 if (x % 256 == 0) checkCancelled()
-                val px = maskSampleX[x]
-                val mx0 = kotlin.math.floor(px).toInt()
-                val mx1 = (mx0 + 1).coerceAtMost(mask.width - 1)
-                val fxMask = px - mx0
+                val mx0 = maskX0[x]
+                val mx1 = maskX1[x]
+                val fxMask = maskFx[x]
                 val c00 = mask.confidence[my0 * mask.width + mx0]
                 val c10 = mask.confidence[my0 * mask.width + mx1]
                 val c01 = mask.confidence[my1 * mask.width + mx0]
@@ -5192,13 +5219,12 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
                 val foreground = rawForeground * rawForeground * (3f - 2f * rawForeground)
                 val blurMix = (1f - foreground) * strength
                 if (blurMix <= 0.001f) continue
-                val sx = sampleX[x]
-                val x0 = sx.toInt()
-                val y0 = sy.toInt()
-                val x1 = (x0 + 1).coerceAtMost(smallWidth - 1)
-                val y1 = (y0 + 1).coerceAtMost(smallHeight - 1)
-                val fxSample = sx - x0
-                val fySample = sy - y0
+                val x0 = sampleX0[x]
+                val y0 = sy0
+                val x1 = sampleX1[x]
+                val y1 = sy1
+                val fxSample = sampleFx[x]
+                val fySample = fySample
                 val topLeft = tinyPixels[y0 * smallWidth + x0]
                 val topRight = tinyPixels[y0 * smallWidth + x1]
                 val bottomLeft = tinyPixels[y1 * smallWidth + x0]
