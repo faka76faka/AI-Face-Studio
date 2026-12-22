@@ -715,6 +715,8 @@ private fun FaceStudioApp() {
                     hairMask = result
                     // Segmentation only prepares the mask; never recolor hair until the user chooses a shade.
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 Toast.makeText(context, "Не удалось распознать волосы: ${error.localizedMessage ?: "ошибка модели"}", Toast.LENGTH_LONG).show()
             } finally {
