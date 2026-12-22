@@ -69,7 +69,11 @@ internal fun applyPortraitBackgroundFinish(
                     val bottom = i01 * (1f - fx) + i11 * fx
                     top * (1f - fy) + bottom * fy
                 } else 1f
-                val foreground = ((raw.coerceIn(0f, 1f) - 0.30f) / 0.42f).coerceIn(0f, 1f)
+                val foregroundLinear = ((raw.coerceIn(0f, 1f) - 0.26f) / 0.48f).coerceIn(0f, 1f)
+                // Feather background-only colour and exposure adjustments at
+                // the subject boundary. This avoids a visible colour seam and
+                // protects fine hair edges from abrupt tonal changes.
+                val foreground = foregroundLinear * foregroundLinear * (3f - 2f * foregroundLinear)
                 val background = 1f - foreground
                 if (background <= 0.005f) continue
 
