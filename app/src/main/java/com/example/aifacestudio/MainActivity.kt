@@ -95,6 +95,32 @@ private fun pushBitmapHistory(history: List<Bitmap>, bitmap: Bitmap): List<Bitma
     return retained.toList()
 }
 
+/** Enforce one shared memory ceiling across both directions of brush history. */
+private fun trimBitmapHistoryPair(undo: List<Bitmap>, redo: List<Bitmap>): Pair<List<Bitmap>, List<Bitmap>> {
+    var keptUndo = undo
+    var keptRedo = redo
+    while (true) {
+        val seen = IdentityHashMap<Bitmap, Boolean>()
+        var bytes = 0L
+        var entries = 0
+        (keptUndo + keptRedo).forEach { bitmap ->
+            if (!bitmap.isRecycled && seen.put(bitmap, true) == null) {
+                bytes += runCatching { bitmap.allocationByteCount.toLong() }.getOrDefault(0L)
+                entries++
+            }
+        }
+        if ((bytes <= BITMAP_HISTORY_BUDGET_BYTES && entries <= MAX_BITMAP_HISTORY_ENTRIES) || entries <= 1) {
+            break
+        }
+        if (keptUndo.isNotEmpty() && (keptRedo.isEmpty() || keptUndo.size >= keptRedo.size)) {
+            keptUndo = keptUndo.drop(1)
+        } else {
+            keptRedo = keptRedo.drop(1)
+        }
+    }
+    return if (keptUndo === undo && keptRedo === redo) undo to redo else keptUndo to keptRedo
+}
+
 private enum class Preset(val title: String, val matrix: FloatArray?) {
     ORIGINAL("Оригинал", null),
     WARM("Тёплый", floatArrayOf(
@@ -240,6 +266,36 @@ private fun pushSnapshotHistory(history: List<EditorSnapshot>, snapshot: EditorS
         if (bytes >= SNAPSHOT_HISTORY_BUDGET_BYTES || retained.size >= MAX_SNAPSHOT_HISTORY_ENTRIES) break
     }
     return retained.toList()
+}
+
+/** Enforce one shared memory ceiling across applied Undo and Redo snapshots. */
+private fun trimSnapshotHistoryPair(
+    undo: List<EditorSnapshot>,
+    redo: List<EditorSnapshot>
+): Pair<List<EditorSnapshot>, List<EditorSnapshot>> {
+    var keptUndo = undo
+    var keptRedo = redo
+    while (true) {
+        val seenSnapshots = IdentityHashMap<EditorSnapshot, Boolean>()
+        val seenResources = IdentityHashMap<Any, Boolean>()
+        var bytes = 0L
+        var entries = 0
+        (keptUndo + keptRedo).forEach { snapshot ->
+            if (seenSnapshots.put(snapshot, true) == null) {
+                bytes += snapshot.estimatedHistoryBytes(seenResources)
+                entries++
+            }
+        }
+        if ((bytes <= SNAPSHOT_HISTORY_BUDGET_BYTES && entries <= MAX_SNAPSHOT_HISTORY_ENTRIES) || entries <= 1) {
+            break
+        }
+        if (keptUndo.isNotEmpty() && (keptRedo.isEmpty() || keptUndo.size >= keptRedo.size)) {
+            keptUndo = keptUndo.drop(1)
+        } else {
+            keptRedo = keptRedo.drop(1)
+        }
+    }
+    return if (keptUndo === undo && keptRedo === redo) undo to redo else keptUndo to keptRedo
 }
 
 private data class BeautyPreset(
@@ -526,6 +582,22 @@ private fun FaceStudioApp() {
     var snapshotRefreshToken by remember { mutableIntStateOf(0) }
     var appliedUndo by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
     var appliedRedo by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
+    // The two directions share one memory budget. Without this guard, Undo and
+    // Redo could each retain the full allowance at the same time.
+    LaunchedEffect(undoStack, redoStack) {
+        val bounded = trimBitmapHistoryPair(undoStack, redoStack)
+        if (bounded.first != undoStack || bounded.second != redoStack) {
+            undoStack = bounded.first
+            redoStack = bounded.second
+        }
+    }
+    LaunchedEffect(appliedUndo, appliedRedo) {
+        val bounded = trimSnapshotHistoryPair(appliedUndo, appliedRedo)
+        if (bounded.first != appliedUndo || bounded.second != appliedRedo) {
+            appliedUndo = bounded.first
+            appliedRedo = bounded.second
+        }
+    }
     var selectedSkinTool by remember { mutableStateOf(SkinTool.HEAL) }
     // Keep independent brush tuning for every local-edit mode. Switching tools
     // must not silently change the user's carefully chosen radius or intensity.
