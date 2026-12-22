@@ -2325,6 +2325,7 @@ private fun FaceStudioApp() {
                                 val exportBrightness = brightness
                                 val exportSaturation = saturation
                                 val exportWarmth = warmth
+                                val exportPhotoFinish = photoFinish
                                 val exportFaces = detectedFaces
                                 val exportFaceSettings = faceSettings
                                 val exportMask = portraitMask
@@ -2343,7 +2344,7 @@ private fun FaceStudioApp() {
                                         val result = withContext(Dispatchers.Default) {
                                             val renderContext = currentCoroutineContext()
                                             renderExportBitmap(
-                                                sourcePhoto, exportPreset, exportBrightness, exportSaturation, exportWarmth, photoFinish,
+                                                sourcePhoto, exportPreset, exportBrightness, exportSaturation, exportWarmth, exportPhotoFinish,
                                                 exportFaces, exportFaceSettings, exportMask, exportBlur, exportHairMask,
                                                 exportHairColor, exportHairSmoothness, exportHairShine, exportDetail,
                                                 checkCancelled = { renderContext.ensureActive() }
