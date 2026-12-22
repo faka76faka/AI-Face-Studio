@@ -73,7 +73,7 @@ internal fun hairDensityStroke(
     val area = regionWidth.toLong() * regionHeight.toLong()
     if (area <= 0L || area > 8_000_000L) throw IllegalArgumentException("Область кисти слишком большая. Используйте несколько коротких мазков.")
     val size = area.toInt()
-    val coverage = FloatArray(size)
+    val coverage = ByteArray(size)
     val radiusSquared = brushRadius * brushRadius
     val feather = (brushRadius * 0.36f).coerceAtLeast(1f)
     for (center in centers) {
@@ -94,7 +94,8 @@ internal fun hairDensityStroke(
                 val t = ((brushRadius - distance) / feather).coerceIn(0f, 1f)
                 val alpha = t * t * (3f - 2f * t) * amount
                 val index = (y - top) * regionWidth + x - left
-                coverage[index] = 1f - (1f - coverage[index]) * (1f - alpha)
+                val previous = (coverage[index].toInt() and 0xFF) / 255f
+                coverage[index] = ((1f - (1f - previous) * (1f - alpha)) * 255f).toInt().coerceIn(0, 255).toByte()
             }
         }
     }
@@ -110,7 +111,7 @@ internal fun hairDensityStroke(
     // neighbours only soften the transition for pixels already inside that
     // category. This avoids painting into skin/background while reducing the
     // hard stair-step edge produced by nearest-neighbour mask expansion.
-    val hair = FloatArray(size)
+    val hair = ByteArray(size)
     for (y in 0 until regionHeight) {
         if ((y and 7) == 0) checkCancelled()
         val photoY = top + y
@@ -128,13 +129,15 @@ internal fun hairDensityStroke(
             val nearestX = maskX[x]
             val nearestY = maskY[y]
             if ((categories[nearestY * maskWidth + nearestX].toInt() and 0xFF) != 1) continue
-            fun isHair(mx: Int, my: Int): Float =
-                if ((categories[my * maskWidth + mx].toInt() and 0xFF) == 1) 1f else 0f
-            val topCoverage = isHair(x0, y0) * (1f - fx) + isHair(x1, y0) * fx
-            val bottomCoverage = isHair(x0, y1) * (1f - fx) + isHair(x1, y1) * fx
+            val topLeft = if ((categories[y0 * maskWidth + x0].toInt() and 0xFF) == 1) 1f else 0f
+            val topRight = if ((categories[y0 * maskWidth + x1].toInt() and 0xFF) == 1) 1f else 0f
+            val bottomLeft = if ((categories[y1 * maskWidth + x0].toInt() and 0xFF) == 1) 1f else 0f
+            val bottomRight = if ((categories[y1 * maskWidth + x1].toInt() and 0xFF) == 1) 1f else 0f
+            val topCoverage = topLeft * (1f - fx) + topRight * fx
+            val bottomCoverage = bottomLeft * (1f - fx) + bottomRight * fx
             val bilinear = (topCoverage * (1f - fy) + bottomCoverage * fy).coerceIn(0f, 1f)
             // Smoothstep removes a visible linear ramp at the segmentation edge.
-            hair[y * regionWidth + x] = bilinear * bilinear * (3f - 2f * bilinear)
+            hair[y * regionWidth + x] = (bilinear * bilinear * (3f - 2f * bilinear) * 255f).toInt().coerceIn(0, 255).toByte()
         }
     }
 
@@ -148,8 +151,8 @@ internal fun hairDensityStroke(
             source.getPixels(row, 0, regionWidth, left, top + y, regionWidth, 1)
             for (x in 0 until regionWidth) {
                 val index = y * regionWidth + x
-                val alpha = coverage[index]
-                val hairCoverage = hair[index]
+                val alpha = (coverage[index].toInt() and 0xFF) / 255f
+                val hairCoverage = (hair[index].toInt() and 0xFF) / 255f
                 if (alpha <= 0.001f || hairCoverage <= 0.001f) continue
                 val pixel = row[x]
                 val r = Color.red(pixel).toFloat()
