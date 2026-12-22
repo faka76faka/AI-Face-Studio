@@ -518,3 +518,13 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Added a soft upper-eyelid eyeshadow band with five selectable colors. It follows the detected upper eyelid arc, tapers at the corners, and fades upward; it does not fill the eye interior. Intensity and color are per-face settings and are included in normal reset/history behavior.
 - Added a natural lip-gloss highlight effect. It is clipped to the detected lip polygon, fades by local brightness and does not flood-fill dark mouth pixels; intensity is stored per face.
 - Added per-face eyebrow tint with five natural shades. The tint is clipped to the polygon between ML Kit's upper and lower eyebrow contours; missing/incomplete contours safely skip the operation rather than painting an estimated rectangle.
+
+
+## Expanded portrait makeup batch
+
+- Added a restrained foundation pass that reduces small chroma differences while preserving luminance and local texture.
+- Added cheek contouring with a soft lower-cheek/outer-face falloff rather than a full-face dark overlay.
+- Added cheekbone and nose-bridge highlight with brightness gating to avoid clipping already-bright pixels.
+- Added a subtle warm tan adjustment with luminance protection.
+- Added a soft under-eye concealer adjustment with a bounded eye-area falloff; eye interiors and mouth regions remain excluded by the existing facial-detail protection.
+- All five controls are stored per face and use the editor's shared processing lock and cancellation path. Visual quality still needs real-photo review on target devices.
