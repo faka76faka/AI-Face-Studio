@@ -1804,10 +1804,6 @@ private fun FaceStudioApp() {
                             AdjustmentSlider("Чёткость глаз", activeSettings.eyeClarity, 0f..1f, enabled = editorControlsEnabled) { value ->
                                 updateFaceSetting { settings -> settings.copy(eyeClarity = value.coerceIn(0f, 1f)) }
                             }
-                            // Eye clarity sharpens only detected eye contours, leaving surrounding skin untouched.
-                            /*
-                                updateFaceSetting { settings -> settings.copy(eyeWhitesBrightening = value.coerceIn(0f, 1f)) }
-                            */
                             Text(if (selectedFaceIndex == -1) "Настройка применяется ко всем найденным лицам." else "Настройка применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Divider(color = Color(0xFFE8EAF1))
                             Text("Локальная кисть", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
