@@ -263,7 +263,7 @@ private val hairColors = listOf(
     "Фиолетовый" to android.graphics.Color.rgb(120, 70, 165)
 )
 
-private data class FaceEffectSettings(val smoothing: Float = 0f, val wrinkleReduction: Float = 0f, val blush: Float = 0f, val blushColor: Int = android.graphics.Color.rgb(224, 112, 132), val lipstick: Float = 0f, val lipstickColor: Int = android.graphics.Color.rgb(176, 48, 82), val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val noseTipLift: Float = 0f, val noseShortening: Float = 0f, val lipPlump: Float = 0f, val lipWidth: Float = 0f, val eyeSpacing: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val rednessReduction: Float = 0f, val shineControl: Float = 0f, val eyeWhitesBrightening: Float = 0f, val teethWhitening: Float = 0f, val eyeLiner: Float = 0f, val eyeLinerColor: Int = android.graphics.Color.rgb(55, 42, 48), val eyeShadow: Float = 0f, val eyeShadowColor: Int = android.graphics.Color.rgb(132, 91, 115), val lipGloss: Float = 0f, val lipLiner: Float = 0f, val lipLinerColor: Int = android.graphics.Color.rgb(125, 65, 68), val lashEnhancement: Float = 0f, val eyebrowTint: Float = 0f, val eyebrowColor: Int = android.graphics.Color.rgb(75, 48, 38), val foundation: Float = 0f, val contour: Float = 0f, val highlight: Float = 0f, val tan: Float = 0f, val concealer: Float = 0f, val eyeClarity: Float = 0f, val lipSaturation: Float = 0f, val faceSlimming: Float = 0f, val jawSlimming: Float = 0f, val chinLength: Float = 0f, val eyeEnlarge: Float = 0f, val cheekVolume: Float = 0f, val foreheadHeight: Float = 0f, val glassesStyle: Int = -1)
+private data class FaceEffectSettings(val smoothing: Float = 0f, val wrinkleReduction: Float = 0f, val blush: Float = 0f, val blushColor: Int = android.graphics.Color.rgb(224, 112, 132), val lipstick: Float = 0f, val lipstickColor: Int = android.graphics.Color.rgb(176, 48, 82), val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val noseTipLift: Float = 0f, val noseShortening: Float = 0f, val lipPlump: Float = 0f, val lipWidth: Float = 0f, val eyeSpacing: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val rednessReduction: Float = 0f, val shineControl: Float = 0f, val eyeWhitesBrightening: Float = 0f, val teethWhitening: Float = 0f, val eyeLiner: Float = 0f, val eyeLinerColor: Int = android.graphics.Color.rgb(55, 42, 48), val eyeShadow: Float = 0f, val eyeShadowColor: Int = android.graphics.Color.rgb(132, 91, 115), val lipGloss: Float = 0f, val lipLiner: Float = 0f, val lipLinerColor: Int = android.graphics.Color.rgb(125, 65, 68), val lashEnhancement: Float = 0f, val eyebrowTint: Float = 0f, val eyebrowColor: Int = android.graphics.Color.rgb(75, 48, 38), val foundation: Float = 0f, val contour: Float = 0f, val highlight: Float = 0f, val tan: Float = 0f, val concealer: Float = 0f, val eyeClarity: Float = 0f, val lipSaturation: Float = 0f, val faceSlimming: Float = 0f, val jawSlimming: Float = 0f, val leftFaceSlimming: Float = 0f, val rightFaceSlimming: Float = 0f, val leftJawSlimming: Float = 0f, val rightJawSlimming: Float = 0f, val chinLength: Float = 0f, val eyeEnlarge: Float = 0f, val cheekVolume: Float = 0f, val foreheadHeight: Float = 0f, val glassesStyle: Int = -1)
 
 private data class PhotoFinishingSettings(
     val contrast: Float = 0f,
@@ -2608,6 +2608,19 @@ private fun FaceStudioApp() {
                             AdjustmentSlider("Сузить линию челюсти", activeSettings.jawSlimming, 0f..1f, enabled = editorControlsEnabled) { value ->
                                 updateFaceSetting { settings -> settings.copy(jawSlimming = value.coerceIn(0f, 1f)) }
                             }
+                            Text("АСИММЕТРИЯ И КОРРЕКЦИЯ СТОРОН", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            AdjustmentSlider("Сузить левую сторону лица", activeSettings.leftFaceSlimming, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                updateFaceSetting { settings -> settings.copy(leftFaceSlimming = value.coerceIn(0f, 1f)) }
+                            }
+                            AdjustmentSlider("Сузить правую сторону лица", activeSettings.rightFaceSlimming, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                updateFaceSetting { settings -> settings.copy(rightFaceSlimming = value.coerceIn(0f, 1f)) }
+                            }
+                            AdjustmentSlider("Сузить левую сторону челюсти", activeSettings.leftJawSlimming, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                updateFaceSetting { settings -> settings.copy(leftJawSlimming = value.coerceIn(0f, 1f)) }
+                            }
+                            AdjustmentSlider("Сузить правую сторону челюсти", activeSettings.rightJawSlimming, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                updateFaceSetting { settings -> settings.copy(rightJawSlimming = value.coerceIn(0f, 1f)) }
+                            }
                             AdjustmentSlider("Удлинить подбородок", activeSettings.chinLength, 0f..1f, enabled = editorControlsEnabled) { value ->
                                 updateFaceSetting { settings -> settings.copy(chinLength = value.coerceIn(0f, 1f)) }
                             }
@@ -4243,6 +4256,31 @@ private fun applyFaceEffects(
                     checkCancelled = checkCancelled
                 )
             }
+        }
+        // Independent left/right shaping is applied after global slimming so users
+        // can correct natural asymmetry without forcing the opposite side to match.
+        val faceSideContour = face.getContour(FaceContour.FACE).orEmpty()
+        if (faceSideContour.size >= 8) {
+            val faceCenterX = averagePointX(faceSideContour)
+            val upperSideY = bounds.top + bounds.height() * 0.28f
+            val lowerSideY = bounds.top + bounds.height() * 0.88f
+            val leftSide = faceSideContour.filter { it.x < faceCenterX && it.y in upperSideY..lowerSideY }
+            val rightSide = faceSideContour.filter { it.x >= faceCenterX && it.y in upperSideY..lowerSideY }
+            fun applySideSlimming(points: List<android.graphics.PointF>, amount: Float, verticalRadius: Float, horizontalRadius: Float) {
+                val strength = amount.coerceIn(0f, 1f)
+                if (points.size < 3 || strength <= 0f) return
+                warpFaceFeature(
+                    result, width, height, averagePointX(points), averagePointY(points),
+                    horizontalRadius, verticalRadius, 1f + strength * 0.11f, 1f,
+                    checkCancelled = checkCancelled
+                )
+            }
+            applySideSlimming(leftSide, effect.leftFaceSlimming, bounds.height() * 0.29f, bounds.width() * 0.22f)
+            applySideSlimming(rightSide, effect.rightFaceSlimming, bounds.height() * 0.29f, bounds.width() * 0.22f)
+            val lowerLeft = leftSide.filter { it.y >= bounds.top + bounds.height() * 0.55f }
+            val lowerRight = rightSide.filter { it.y >= bounds.top + bounds.height() * 0.55f }
+            applySideSlimming(lowerLeft, effect.leftJawSlimming, bounds.height() * 0.17f, bounds.width() * 0.19f)
+            applySideSlimming(lowerRight, effect.rightJawSlimming, bounds.height() * 0.17f, bounds.width() * 0.19f)
         }
         if (effect.chinLength > 0f) {
             val faceOval = face.getContour(FaceContour.FACE).orEmpty()
