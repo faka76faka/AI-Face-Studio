@@ -818,6 +818,7 @@ private fun FaceStudioApp() {
         )
     }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
+    val latestPhotoFinish by rememberUpdatedState(photoFinish)
     LaunchedEffect(tab == EditorTab.HAIR || tab == EditorTab.HAIR_COLOR, context) {
         if ((tab == EditorTab.HAIR || tab == EditorTab.HAIR_COLOR) &&
             hairSegmenter == null && !hairModelLoading
@@ -1280,20 +1281,20 @@ private fun FaceStudioApp() {
                     Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp, bottom = 10.dp)
                         .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
                         .onSizeChanged { previewSize = it }
-                        .pointerInput(tab, editorControlsEnabled, previewSize, photoFinish.cropZoom, photoFinish.cropOffsetX, photoFinish.cropOffsetY) {
+                        .pointerInput(tab, editorControlsEnabled, previewSize) {
                             if (tab == EditorTab.TRANSFORM && editorControlsEnabled) {
                                 detectTransformGestures { _, pan, zoomChange, _ ->
                                     val update = updatePhotoCropGesture(
-                                        photoFinish.cropZoom,
-                                        photoFinish.cropOffsetX,
-                                        photoFinish.cropOffsetY,
+                                        latestPhotoFinish.cropZoom,
+                                        latestPhotoFinish.cropOffsetX,
+                                        latestPhotoFinish.cropOffsetY,
                                         pan.x,
                                         pan.y,
                                         previewSize.width.toFloat(),
                                         previewSize.height.toFloat(),
                                         zoomChange
                                     )
-                                    photoFinish = photoFinish.copy(
+                                    photoFinish = latestPhotoFinish.copy(
                                         cropZoom = update.zoom,
                                         cropOffsetX = update.offsetX,
                                         cropOffsetY = update.offsetY
