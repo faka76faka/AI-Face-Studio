@@ -3989,13 +3989,19 @@ private fun applyFaceEffects(
             lipSaturation = safeAmount(effect.lipSaturation),
             faceSlimming = safeAmount(effect.faceSlimming),
             jawSlimming = safeAmount(effect.jawSlimming),
+            leftFaceSlimming = safeAmount(effect.leftFaceSlimming),
+            rightFaceSlimming = safeAmount(effect.rightFaceSlimming),
+            leftJawSlimming = safeAmount(effect.leftJawSlimming),
+            rightJawSlimming = safeAmount(effect.rightJawSlimming),
             chinLength = safeAmount(effect.chinLength),
             eyeEnlarge = safeAmount(effect.eyeEnlarge),
+            leftEyeEnlarge = safeAmount(effect.leftEyeEnlarge),
+            rightEyeEnlarge = safeAmount(effect.rightEyeEnlarge),
             cheekVolume = safeAmount(effect.cheekVolume),
             foreheadHeight = safeAmount(effect.foreheadHeight)
         )
     }
-    if (safeSettings.none { it.smoothing > 0f || it.wrinkleReduction > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.noseTipLift > 0f || it.noseShortening > 0f || it.eyeSpacing > 0f || it.lipPlump > 0f || it.lipWidth > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.rednessReduction > 0f || it.shineControl > 0f || it.eyeWhitesBrightening > 0f || it.teethWhitening > 0f || it.eyeLiner > 0f || it.eyeShadow > 0f || it.lipGloss > 0f || it.lipLiner > 0f || it.lashEnhancement > 0f || it.eyebrowTint > 0f || it.foundation > 0f || it.contour > 0f || it.highlight > 0f || it.tan > 0f || it.concealer > 0f || it.eyeClarity > 0f || it.lipSaturation > 0f || it.faceSlimming > 0f || it.jawSlimming > 0f || it.chinLength > 0f || it.eyeEnlarge > 0f || it.cheekVolume > 0f || it.foreheadHeight > 0f || it.glassesStyle >= 0 }) return source
+    if (safeSettings.none { it.smoothing > 0f || it.wrinkleReduction > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.noseTipLift > 0f || it.noseShortening > 0f || it.eyeSpacing > 0f || it.lipPlump > 0f || it.lipWidth > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.rednessReduction > 0f || it.shineControl > 0f || it.eyeWhitesBrightening > 0f || it.teethWhitening > 0f || it.eyeLiner > 0f || it.eyeShadow > 0f || it.lipGloss > 0f || it.lipLiner > 0f || it.lashEnhancement > 0f || it.eyebrowTint > 0f || it.foundation > 0f || it.contour > 0f || it.highlight > 0f || it.tan > 0f || it.concealer > 0f || it.eyeClarity > 0f || it.lipSaturation > 0f || it.faceSlimming > 0f || it.jawSlimming > 0f || it.leftFaceSlimming > 0f || it.rightFaceSlimming > 0f || it.leftJawSlimming > 0f || it.rightJawSlimming > 0f || it.chinLength > 0f || it.eyeEnlarge > 0f || it.leftEyeEnlarge > 0f || it.rightEyeEnlarge > 0f || it.cheekVolume > 0f || it.foreheadHeight > 0f || it.glassesStyle >= 0 }) return source
     val needsImmutableSourcePixels = safeSettings.any { it.smoothing > 0f || it.wrinkleReduction > 0f || it.eyeBrightening > 0f || it.eyeClarity > 0f }
     val pixels = IntArray(pixelCount.toInt())
     source.getPixels(pixels, 0, width, 0, 0, width, height)
