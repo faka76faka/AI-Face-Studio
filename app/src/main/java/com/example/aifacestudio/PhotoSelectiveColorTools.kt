@@ -26,7 +26,11 @@ internal fun applySelectiveColor(
     val purple = purpleAmount.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
     if (warm == 0f && green == 0f && blue == 0f && red == 0f && cyan == 0f && purple == 0f) return source
     if (source.isRecycled || source.width <= 0 || source.height <= 0) return source
-    val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    val output = try {
+        Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     val row = IntArray(source.width)
     val hsv = FloatArray(3)
     fun hueWeight(hue: Float, center: Float, radius: Float): Float {
