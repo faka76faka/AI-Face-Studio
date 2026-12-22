@@ -1734,7 +1734,7 @@ private fun FaceStudioApp() {
                             modifier = Modifier.fillMaxSize().padding(7.dp),
                             contentScale = ContentScale.Fit
                         )
-                        if (tab == EditorTab.TRANSFORM && showCropGrid && previewBitmap != null) {
+                        if (tab == EditorTab.TRANSFORM && showCropGrid && !showOriginal && previewBitmap != null) {
                             Canvas(Modifier.fillMaxSize().padding(7.dp)) {
                                 val image = previewBitmap
                                 if (image != null && image.width > 0 && image.height > 0) {
