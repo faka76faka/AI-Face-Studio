@@ -3145,6 +3145,8 @@ private fun warpFaceFeature(
     scaleY: Float,
     offsetY: Float = 0f,
     offsetX: Float = 0f,
+    ownershipBounds: List<FaceOrderBounds>? = null,
+    ownerFaceIndex: Int = -1,
     checkCancelled: () -> Unit = {}
 ) {
     val rx = radiusX.coerceAtLeast(4f)
@@ -3169,6 +3171,7 @@ private fun warpFaceFeature(
     for (y in y0..y1) {
         if ((y - y0) % 8 == 0) checkCancelled()
         for (x in x0..x1) {
+        if (ownershipBounds != null && !faceOwnsPixel(ownershipBounds, ownerFaceIndex, x, y)) continue
         val nx = (x - centerX) / rx
         val ny = (y - centerY) / ry
         val distance = nx * nx + ny * ny
@@ -3986,6 +3989,10 @@ private fun applyFaceEffects(
 ): Bitmap {
     val faceGeometries = faceGeometryOverride ?: faces.map { FaceGeometry.from(it) }
     if (faceGeometries.isEmpty()) return source
+    val ownershipBounds = faceGeometries.map { geometry ->
+        val bounds = geometry.bounds
+        FaceOrderBounds(bounds.left, bounds.top, bounds.right, bounds.bottom)
+    }
     val width = source.width
     val height = source.height
     if (width < 3 || height < 3) return source
@@ -4106,6 +4113,7 @@ private fun applyFaceEffects(
                 if ((x - left) % 256 == 0) checkCancelled()
                 val nx = normalizedX[x - left]
                 if (nx * nx + nySquared > 1f) continue
+                if (!faceOwnsPixel(ownershipBounds, index, x, y)) continue
                 if (faceOvalSpans != null && !faceOvalSpans.contains(x, y)) continue
                 val nearEye = hasEyeLandmarks && (
                     (hasLeftEye && (x - leftEyeX) * (x - leftEyeX) + (y - leftEyeY) * (y - leftEyeY) < eyeRadius2) ||
@@ -4309,7 +4317,7 @@ private fun applyFaceEffects(
                     result, width, height, averagePointX(faceOval), averagePointY(faceOval),
                     bounds.width() * 0.47f, bounds.height() * 0.47f,
                     1f + effect.faceSlimming.coerceIn(0f, 1f) * 0.14f - effect.faceWidening.coerceIn(0f, 1f) * 0.12f, 1f,
-                    checkCancelled = checkCancelled
+                    ownershipBounds = ownershipBounds, ownerFaceIndex = index, checkCancelled = checkCancelled
                 )
             }
         }
@@ -4321,7 +4329,7 @@ private fun applyFaceEffects(
                     result, width, height, averagePointX(lowerFacePoints), averagePointY(lowerFacePoints),
                     bounds.width() * 0.36f, bounds.height() * 0.22f,
                     1f + effect.jawSlimming.coerceIn(0f, 1f) * 0.12f - effect.jawWidening.coerceIn(0f, 1f) * 0.10f, 1f,
-                    checkCancelled = checkCancelled
+                    ownershipBounds = ownershipBounds, ownerFaceIndex = index, checkCancelled = checkCancelled
                 )
             }
         }
@@ -4340,7 +4348,7 @@ private fun applyFaceEffects(
                 warpFaceFeature(
                     result, width, height, averagePointX(points), averagePointY(points),
                     horizontalRadius, verticalRadius, 1f + strength * 0.11f, 1f,
-                    checkCancelled = checkCancelled
+                    ownershipBounds = ownershipBounds, ownerFaceIndex = index, checkCancelled = checkCancelled
                 )
             }
             applySideSlimming(leftSide, effect.leftFaceSlimming, bounds.height() * 0.29f, bounds.width() * 0.22f)
@@ -4359,7 +4367,7 @@ private fun applyFaceEffects(
                     bounds.width() * 0.22f, bounds.height() * 0.13f,
                     1f, 1f - effect.chinLength.coerceIn(0f, 1f) * 0.12f,
                     offsetY = -bounds.height() * 0.012f * effect.chinLength.coerceIn(0f, 1f),
-                    checkCancelled = checkCancelled
+                    ownershipBounds = ownershipBounds, ownerFaceIndex = index, checkCancelled = checkCancelled
                 )
             }
         }
@@ -4371,12 +4379,12 @@ private fun applyFaceEffects(
                 warpFaceFeature(
                     result, width, height, averagePointX(leftEye), averagePointY(leftEye),
                     bounds.width() * 0.105f, bounds.height() * 0.065f,
-                    1f, 1f, offsetX = shift, checkCancelled = checkCancelled
+                    1f, 1f, offsetX = shift, ownershipBounds = ownershipBounds, ownerFaceIndex = index, checkCancelled = checkCancelled
                 )
                 warpFaceFeature(
                     result, width, height, averagePointX(rightEye), averagePointY(rightEye),
                     bounds.width() * 0.105f, bounds.height() * 0.065f,
-                    1f, 1f, offsetX = -shift, checkCancelled = checkCancelled
+                    1f, 1f, offsetX = -shift, ownershipBounds = ownershipBounds, ownerFaceIndex = index, checkCancelled = checkCancelled
                 )
             }
         }
@@ -4389,7 +4397,7 @@ private fun applyFaceEffects(
                         result, width, height, averagePointX(eyePoints), averagePointY(eyePoints),
                         bounds.width() * 0.105f, bounds.height() * 0.065f,
                         eyeScale, eyeScale,
-                        checkCancelled = checkCancelled
+                        ownershipBounds = ownershipBounds, ownerFaceIndex = index, checkCancelled = checkCancelled
                     )
                 }
             }
@@ -4405,7 +4413,7 @@ private fun applyFaceEffects(
                     warpFaceFeature(
                         result, width, height, averagePointX(eyePoints), averagePointY(eyePoints),
                         bounds.width() * 0.105f, bounds.height() * 0.065f,
-                        scaleX, scaleY, checkCancelled = checkCancelled
+                        scaleX, scaleY, ownershipBounds = ownershipBounds, ownerFaceIndex = index, checkCancelled = checkCancelled
                     )
                 }
             }
@@ -4423,7 +4431,7 @@ private fun applyFaceEffects(
                 warpFaceFeature(
                     result, width, height, averagePointX(eyePoints), averagePointY(eyePoints),
                     bounds.width() * 0.105f, bounds.height() * 0.065f,
-                    eyeScale, eyeScale, checkCancelled = checkCancelled
+                    eyeScale, eyeScale, ownershipBounds = ownershipBounds, ownerFaceIndex = index, checkCancelled = checkCancelled
                 )
             }
         }
@@ -4435,7 +4443,7 @@ private fun applyFaceEffects(
                     result, width, height, averagePointX(upperFacePoints), averagePointY(upperFacePoints),
                     bounds.width() * 0.30f, bounds.height() * 0.17f,
                     1f, 1f - effect.foreheadHeight.coerceIn(0f, 1f) * 0.08f,
-                    checkCancelled = checkCancelled
+                    ownershipBounds = ownershipBounds, ownerFaceIndex = index, checkCancelled = checkCancelled
                 )
             }
         }
@@ -4448,7 +4456,7 @@ private fun applyFaceEffects(
                         result, width, height, averagePointX(cheekPoints), averagePointY(cheekPoints),
                         bounds.width() * 0.15f, bounds.height() * 0.10f,
                         cheekScale, cheekScale,
-                        checkCancelled = checkCancelled
+                        ownershipBounds = ownershipBounds, ownerFaceIndex = index, checkCancelled = checkCancelled
                     )
                 }
             }
@@ -4461,7 +4469,7 @@ private fun applyFaceEffects(
                     bounds.width() * 0.085f, bounds.height() * 0.065f,
                     1f, 1f,
                     offsetY = -bounds.height() * 0.025f * effect.noseTipLift.coerceIn(0f, 1f),
-                    checkCancelled = checkCancelled
+                    ownershipBounds = ownershipBounds, ownerFaceIndex = index, checkCancelled = checkCancelled
                 )
             }
         }
@@ -4473,7 +4481,7 @@ private fun applyFaceEffects(
                     result, width, height, averagePointX(nosePoints), averagePointY(nosePoints),
                     bounds.width() * 0.13f, bounds.height() * 0.17f,
                     1f, 1f + effect.noseShortening.coerceIn(0f, 1f) * 0.12f,
-                    checkCancelled = checkCancelled
+                    ownershipBounds = ownershipBounds, ownerFaceIndex = index, checkCancelled = checkCancelled
                 )
             }
         }
@@ -4487,7 +4495,7 @@ private fun applyFaceEffects(
                     result, width, height, centerX, centerY,
                     bounds.width() * 0.15f, bounds.height() * 0.18f,
                     1f + effect.noseSlimming.coerceIn(0f, 1f) * 0.16f, 1.01f,
-                    checkCancelled = checkCancelled
+                    ownershipBounds = ownershipBounds, ownerFaceIndex = index, checkCancelled = checkCancelled
                 )
             }
         }
@@ -4504,7 +4512,7 @@ private fun applyFaceEffects(
                     (rightX - leftX) * 0.78f, bounds.height() * 0.095f,
                     1f - effect.lipPlump.coerceIn(0f, 1f) * 0.06f,
                     1f - effect.lipPlump.coerceIn(0f, 1f) * 0.18f,
-                    checkCancelled = checkCancelled
+                    ownershipBounds = ownershipBounds, ownerFaceIndex = index, checkCancelled = checkCancelled
                 )
             }
         }
@@ -4518,7 +4526,7 @@ private fun applyFaceEffects(
                     result, width, height, averagePointX(lipPoints), averagePointY(lipPoints),
                     (maxX - minX) * 0.62f, bounds.height() * 0.09f,
                     1f - effect.lipWidth.coerceIn(0f, 1f) * 0.10f, 1f,
-                    checkCancelled = checkCancelled
+                    ownershipBounds = ownershipBounds, ownerFaceIndex = index, checkCancelled = checkCancelled
                 )
             }
         }
@@ -4596,6 +4604,7 @@ private fun applyFaceEffects(
                 val ny = (y - centerY) / radiusY
                 val distance = nx * nx + ny * ny
                 if (distance >= 1f) continue
+                if (!faceOwnsPixel(ownershipBounds, index, x, y)) continue
                 val weight = (1f - distance) * (1f - distance)
                 val sourceX = centerX + (x - centerX) / (1f + 0.12f * amount * weight)
                 val sourceY = y + nx * nx * lift * weight * 2f

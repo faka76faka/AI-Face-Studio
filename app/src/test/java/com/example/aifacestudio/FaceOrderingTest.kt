@@ -84,4 +84,33 @@ class FaceOrderingTest {
         assertEquals(emptyList<String>(), association.settings)
         assertEquals(-1, association.selectedIndex)
     }
+
+    @Test
+    fun overlappingFacesAssignSharedPixelsToNearestFace() {
+        val bounds = listOf(
+            FaceOrderBounds(0, 0, 100, 100),
+            FaceOrderBounds(60, 0, 160, 100)
+        )
+        assertTrue(faceOwnsPixel(bounds, 0, 40, 50))
+        assertTrue(faceOwnsPixel(bounds, 1, 120, 50))
+        assertFalse(faceOwnsPixel(bounds, 0, 80, 50))
+        assertFalse(faceOwnsPixel(bounds, 1, 80, 50))
+    }
+
+    @Test
+    fun overlappingFaceTieIsResolvedByStableIndex() {
+        val bounds = listOf(
+            FaceOrderBounds(0, 0, 100, 100),
+            FaceOrderBounds(60, 0, 160, 100)
+        )
+        assertTrue(faceOwnsPixel(bounds, 0, 80, 50))
+        assertFalse(faceOwnsPixel(bounds, 1, 80, 50))
+    }
+
+    @Test
+    fun pixelOutsideOwnerEllipseIsRejected() {
+        val bounds = listOf(FaceOrderBounds(10, 10, 90, 90))
+        assertFalse(faceOwnsPixel(bounds, 0, 95, 50))
+        assertFalse(faceOwnsPixel(bounds, -1, 50, 50))
+    }
 }

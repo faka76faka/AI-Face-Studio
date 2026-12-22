@@ -80,3 +80,35 @@ internal fun <T> associateFaceSettings(
         }
     return FaceSettingsAssociation(result, oldToNew.getOrNull(selectedPreviousIndex) ?: -1)
 }
+
+/**
+ * Resolves overlapping face regions to the closest normalized face centre.
+ * Distances are normalized independently by each face's half-width/height,
+ * so differently sized faces compete fairly. Ties retain the lower stable index.
+ */
+internal fun faceOwnsPixel(
+    bounds: List<FaceOrderBounds>,
+    ownerIndex: Int,
+    x: Int,
+    y: Int
+): Boolean {
+    if (ownerIndex !in bounds.indices) return false
+    val owner = bounds[ownerIndex]
+    if (owner.width <= 0L || owner.height <= 0L) return false
+    fun distance(face: FaceOrderBounds): Double {
+        if (face.width <= 0L || face.height <= 0L) return Double.POSITIVE_INFINITY
+        val halfWidth = face.width.toDouble() * 0.5
+        val halfHeight = face.height.toDouble() * 0.5
+        val dx = (x.toDouble() - (face.left.toDouble() + face.right.toDouble()) * 0.5) / halfWidth
+        val dy = (y.toDouble() - (face.top.toDouble() + face.bottom.toDouble()) * 0.5) / halfHeight
+        return dx * dx + dy * dy
+    }
+    val ownerDistance = distance(owner)
+    if (ownerDistance > 1.0) return false
+    for (index in bounds.indices) {
+        if (index == ownerIndex) continue
+        val otherDistance = distance(bounds[index])
+        if (otherDistance < ownerDistance || (otherDistance == ownerDistance && index < ownerIndex)) return false
+    }
+    return true
+}
