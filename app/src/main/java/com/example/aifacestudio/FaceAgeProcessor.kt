@@ -61,7 +61,8 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
         checkCancelled: () -> Unit = {}
     ): Bitmap {
         checkCancelled()
-        if (sourceAge == targetAge) return source
+        val amount = strength.takeIf { it.isFinite() }?.coerceIn(0f, 1.5f) ?: 0f
+        if (amount <= 0.001f || sourceAge.coerceIn(1, 100) == targetAge.coerceIn(1, 100)) return source
         val bounds = face.boundingBox
         if (bounds.width() < 16 || bounds.height() < 16) return source
 
@@ -160,7 +161,6 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
                 }
             }
 
-            val amount = strength.coerceIn(0f, 1.5f)
             val editedPixels = IntArray(INPUT_PIXELS)
             // Derive the feathered oval from the detector's actual face box,
             // rather than masking almost the entire square crop.
@@ -170,6 +170,7 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
                 if (y % 8 == 0) checkCancelled()
                 val ny = (y - INPUT_SIZE * 0.5f) / (INPUT_SIZE * radiusY)
                 for (x in 0 until INPUT_SIZE) {
+                    if (x % 256 == 0) checkCancelled()
                     val nx = (x - INPUT_SIZE * 0.5f) / (INPUT_SIZE * radiusX)
                     val distance = sqrt(nx * nx + ny * ny)
                     val edge = ((1f - distance) / 0.12f).coerceIn(0f, 1f)
