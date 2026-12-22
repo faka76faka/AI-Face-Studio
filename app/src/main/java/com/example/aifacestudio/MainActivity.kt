@@ -876,18 +876,24 @@ private fun FaceStudioApp() {
             detectedFaces = emptyList()
             faceDetectionBusy = false
         } else try {
-            detectedFaces = suspendCancellableCoroutine { continuation ->
+            val result = suspendCancellableCoroutine<List<Face>> { continuation ->
                 effectsDetector.process(InputImage.fromBitmap(photo, 0))
-                    .addOnSuccessListener { result -> if (continuation.isActive) continuation.resume(result) }
+                    .addOnSuccessListener { value -> if (continuation.isActive) continuation.resume(value) }
                     .addOnFailureListener { error -> if (continuation.isActive) continuation.resumeWithException(error) }
             }
+            // The detector task itself cannot be stopped once submitted. Its callback
+            // may still arrive after a photo switch, so publish only for the same source.
+            if (original === photo) detectedFaces = result
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            detectedFaces = emptyList()
-            faceDetectionError = error.localizedMessage ?: "Не удалось распознать лицо"
+            if (original === photo) {
+                detectedFaces = emptyList()
+                faceDetectionError = error.localizedMessage ?: "Не удалось распознать лицо"
+            }
         } finally {
-            faceDetectionBusy = false
+            // An older effect must not hide the loading state of the newer photo.
+            if (original === photo) faceDetectionBusy = false
         }
     }
 
