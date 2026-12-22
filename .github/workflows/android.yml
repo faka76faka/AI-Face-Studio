@@ -62,6 +62,9 @@ jobs:
             sleep $((attempt * 20))
           done
 
+      - name: Run JVM regression tests
+        run: gradle --no-daemon testDebugUnitTest
+
       - name: Verify APK package, models and ARM64 runtime
         shell: bash
         run: |
