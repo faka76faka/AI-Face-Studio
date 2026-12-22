@@ -1297,10 +1297,15 @@ private fun FaceStudioApp() {
                         val renderFaces = if (livePreview == null) detectedFaces else emptyList()
                         var rendered by remember { mutableStateOf<Bitmap?>(null) }
                         var renderedForPhoto by remember { mutableStateOf<Bitmap?>(null) }
+                        var renderedForSource by remember { mutableStateOf<Bitmap?>(null) }
                         LaunchedEffect(photo, renderSource, selected, brightness, saturation, warmth, showOriginal, faceSettings, renderFaces, portraitMask, backgroundBlur, hairMask, selectedHairColor, portraitDetail, hairSmoothness, hairShine) {
-                            if (renderedForPhoto !== photo) {
-                                rendered = photo
+                            // A previous preview is recycled when its source bitmap changes.
+                            // Switch the displayed reference to the new source first, otherwise
+                            // Compose can briefly try to draw that already-recycled preview.
+                            if (renderedForPhoto !== photo || renderedForSource !== renderSource) {
+                                rendered = renderSource
                                 renderedForPhoto = photo
+                                renderedForSource = renderSource
                             }
                             // Coalesce rapid slider updates into the next display frame.
                             // LaunchedEffect cancellation then discards superseded renders before CPU work starts.
