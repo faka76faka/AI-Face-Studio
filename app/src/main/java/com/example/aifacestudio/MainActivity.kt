@@ -164,7 +164,6 @@ private data class BrushPreviewWork(
     val hairTool: HairTool,
     val skinTool: SkinTool,
     val strength: Float,
-    val hairProtection: FloatArray?,
     val hairMask: HairMask?,
     val faceMask: FloatArray?,
     val retouchMode: RetouchMode,
@@ -487,11 +486,6 @@ private fun FaceStudioApp() {
     }
     var hairSmoothness by remember { mutableFloatStateOf(0f) }
     var hairShine by remember { mutableFloatStateOf(0f) }
-    val hairProtectionMask = remember(hairMask) {
-        hairMask?.categories?.let { categories ->
-            FloatArray(categories.size) { index -> if ((categories[index].toInt() and 0xFF) == 1) 1f else 0f }
-        }
-    }
     val faceShapeMaskState = produceState<FloatArray?>(null, original, detectedFaces, selectedFaceIndex) {
         val photo = original
         val faces = detectedFaces
@@ -962,7 +956,7 @@ private fun FaceStudioApp() {
                     Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp, bottom = 10.dp)
                         .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
                         .onSizeChanged { previewSize = it }
-                        .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, selectedSkinTool, hairMask, hairProtectionMask, portraitMask, faceShapeMask, brushBusy, ageBusy, retouchMode) {
+                        .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, selectedSkinTool, hairMask, portraitMask, faceShapeMask, brushBusy, ageBusy, retouchMode) {
                             if (!brushBusy && !ageBusy && (tab == EditorTab.RETOUCH || (tab == EditorTab.SKIN && faceShapeMask != null) || (tab == EditorTab.SHAPE && portraitMask != null && faceShapeMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS || selectedHairTool == HairTool.POLISH)))) {
                                 val path = mutableListOf<Offset>()
                                 var strokeBase: Bitmap? = null
@@ -1065,8 +1059,7 @@ private fun FaceStudioApp() {
                                                 val activeSkinTool = selectedSkinTool
                                                 val activeStrength = brushStrength
                                                 val activeHairMask = hairMask
-                                                val activeHairProtection = hairProtectionMask
-                                                val activeFaceMask = faceShapeMask
+                                                                                                val activeFaceMask = faceShapeMask
                                                 val activeRetouchMode = retouchMode
                                                 val activeOriginal = previewOriginal
                                                 val request = previewSequence.incrementAndGet()
@@ -1079,7 +1072,7 @@ private fun FaceStudioApp() {
                                                     else if (activeTab == EditorTab.HAIR && activeHairTool == HairTool.POLISH) radius
                                                     else radius * 2.4f,
                                                     activeTab, activeHairTool, activeSkinTool, activeStrength,
-                                                    activeHairProtection, activeHairMask, activeFaceMask,
+                                                    activeHairMask, activeFaceMask,
                                                     activeRetouchMode, activeOriginal
                                                 )
                                                 if (previewJob?.isActive != true) {
@@ -1109,7 +1102,7 @@ private fun FaceStudioApp() {
                                                                         work.tab == EditorTab.HAIR && work.hairTool == HairTool.POLISH && work.hairMask != null ->
                                                                             polishHairStroke(work.bitmap, work.hairMask.categories, work.hairMask.width, work.hairMask.height, work.points, work.radius, work.strength, checkCancelled = checkPreviewActive)
                                                                         work.tab == EditorTab.HAIR ->
-                                                                            liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.hairProtection, work.hairMask?.width ?: 0, work.hairMask?.height ?: 0, checkCancelled = checkPreviewActive)
+                                                                            liquifyStroke(work.bitmap, work.points, work.radius, work.strength, maskWidth = work.hairMask?.width ?: 0, maskHeight = work.hairMask?.height ?: 0, checkCancelled = checkPreviewActive, hairCategories = work.hairMask?.categories)
                                                                         else ->
                                                                             liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.faceMask, 256, 256, checkCancelled = checkPreviewActive)
                                                                     }
@@ -1187,7 +1180,7 @@ private fun FaceStudioApp() {
                                                             activeTab == EditorTab.HAIR && activeHairTool == HairTool.POLISH && activeHairMask != null ->
                                                                 polishHairStroke(base, activeHairMask.categories, activeHairMask.width, activeHairMask.height, points, radius, activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.HAIR -> {
-                                                                liquifyStroke(base, points, radius * 2.4f, activeBrushStrength, activeHairProtection, activeHairMask?.width ?: 0, activeHairMask?.height ?: 0, checkCancelled = { renderContext.ensureActive() })
+                                                                liquifyStroke(base, points, radius * 2.4f, activeBrushStrength, maskWidth = activeHairMask?.width ?: 0, maskHeight = activeHairMask?.height ?: 0, checkCancelled = { renderContext.ensureActive() }, hairCategories = activeHairMask?.categories)
                                                             }
                                                             else -> {
                                                                 liquifyStroke(base, points, radius * 2.4f, activeBrushStrength, activeFaceShapeMask, 256, 256, checkCancelled = { renderContext.ensureActive() })

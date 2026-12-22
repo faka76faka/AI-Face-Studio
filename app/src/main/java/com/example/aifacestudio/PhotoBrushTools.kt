@@ -409,7 +409,8 @@ internal fun liquifyStroke(
     protectionMask: FloatArray? = null,
     maskWidth: Int = 0,
     maskHeight: Int = 0,
-    checkCancelled: () -> Unit = {}
+    checkCancelled: () -> Unit = {},
+    hairCategories: ByteArray? = null
 ): Bitmap {
     if (points.size < 2) return source
     // A stationary pointer path has no displacement. Avoid allocating the
@@ -420,9 +421,10 @@ internal fun liquifyStroke(
     val h = source.height
     // A malformed or stale mask must never turn a protected edit into an
     // unmasked deformation, nor may it index beyond the supplied pixel grid.
-    if (protectionMask != null &&
+    if ((protectionMask != null || hairCategories != null) &&
         (maskWidth <= 0 || maskHeight <= 0 ||
-            protectionMask.size.toLong() < maskWidth.toLong() * maskHeight.toLong())) {
+            (protectionMask != null && protectionMask.size.toLong() < maskWidth.toLong() * maskHeight.toLong()) ||
+            (hairCategories != null && hairCategories.size.toLong() < maskWidth.toLong() * maskHeight.toLong()))) {
         return source
     }
     if (points.any { !it.x.isFinite() || !it.y.isFinite() }) return source
@@ -544,12 +546,12 @@ internal fun liquifyStroke(
     // The segmentation grid is much smaller than the photo. Map patch coordinates
     // once so every output pixel can validate its four interpolation taps without
     // repeating integer division in the hot loop.
-    val patchMaskX = if (protectionMask != null) {
+    val patchMaskX = if (protectionMask != null || hairCategories != null) {
         IntArray(patchWidth) { index ->
             ((patchLeft + index).toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1)
         }
     } else null
-    val patchMaskY = if (protectionMask != null) {
+    val patchMaskY = if (protectionMask != null || hairCategories != null) {
         IntArray(patchHeight) { index ->
             ((patchTop + index).toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1)
         }
@@ -561,7 +563,7 @@ internal fun liquifyStroke(
         val outputRow = IntArray(regionWidth)
         // Precompute mask coordinates once per row/column instead of repeating
         // floating-point division and clamping for every pixel in the hot loop.
-        val maskX = if (protectionMask != null && maskWidth > 0 && maskHeight > 0) {
+        val maskX = if ((protectionMask != null || hairCategories != null) && maskWidth > 0 && maskHeight > 0) {
             IntArray(regionWidth) { index ->
                 ((left + index).toFloat() / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
             }
@@ -577,9 +579,12 @@ internal fun liquifyStroke(
             val localY = py - top
             for (px in left..right) {
                 if ((px - left) % 256 == 0) checkCancelled()
-                if (protectionMask != null && maskX != null && maskY != null) {
-                    val destinationCoverage = protectionMask[maskY[localY] * maskWidth + maskX[px - left]]
-                    if (!destinationCoverage.isFinite() || destinationCoverage < 0.30f) continue
+                if (maskX != null && maskY != null) {
+                    val maskIndex = maskY[localY] * maskWidth + maskX[px - left]
+                    if (protectionMask != null) {
+                        val coverage = protectionMask[maskIndex]
+                        if (!coverage.isFinite() || coverage < 0.30f) continue
+                    } else if (hairCategories != null && (hairCategories[maskIndex].toInt() and 0xFF) != 1) continue
                 }
                 val index = (py - top) * regionWidth + (px - left)
                 val total = sumWeight[index]
@@ -592,11 +597,14 @@ internal fun liquifyStroke(
                 // Keep the interpolation source inside the hair segmentation too.
                 // Checking only the destination still lets a boundary pixel pull
                 // forehead or background color into the hair during a volume stroke.
-                if (protectionMask != null) {
+                if (protectionMask != null || hairCategories != null) {
                     val sourceMaskX = (sampleX / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
                     val sourceMaskY = (sampleY / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
-                    val sourceCoverage = protectionMask[sourceMaskY * maskWidth + sourceMaskX]
-                    if (!sourceCoverage.isFinite() || sourceCoverage < 0.30f) continue
+                    val sourceMaskIndex = sourceMaskY * maskWidth + sourceMaskX
+                    if (protectionMask != null) {
+                        val coverage = protectionMask[sourceMaskIndex]
+                        if (!coverage.isFinite() || coverage < 0.30f) continue
+                    } else if (hairCategories != null && (hairCategories[sourceMaskIndex].toInt() and 0xFF) != 1) continue
                 }
                 val localX = (sampleX - patchLeft).coerceIn(0f, (patchWidth - 1).toFloat())
                 val localY = (sampleY - patchTop).coerceIn(0f, (patchHeight - 1).toFloat())
@@ -607,17 +615,28 @@ internal fun liquifyStroke(
                 // Bilinear interpolation reads four neighboring pixels. Validate all
                 // four taps, not only the floating-point sample coordinate, so a
                 // hair-boundary pixel cannot pull skin or background into the strand.
-                if (protectionMask != null) {
+                if (protectionMask != null || hairCategories != null) {
                     val tapMaskX0 = patchMaskX!![x0]
                     val tapMaskX1 = patchMaskX[x1]
                     val tapMaskY0 = patchMaskY!![y0]
                     val tapMaskY1 = patchMaskY[y1]
-                    val tap00 = protectionMask[tapMaskY0 * maskWidth + tapMaskX0]
-                    val tap10 = protectionMask[tapMaskY0 * maskWidth + tapMaskX1]
-                    val tap01 = protectionMask[tapMaskY1 * maskWidth + tapMaskX0]
-                    val tap11 = protectionMask[tapMaskY1 * maskWidth + tapMaskX1]
-                    if (!tap00.isFinite() || !tap10.isFinite() || !tap01.isFinite() || !tap11.isFinite() ||
-                        tap00 < 0.30f || tap10 < 0.30f || tap01 < 0.30f || tap11 < 0.30f) continue
+                    val tap00 = tapMaskY0 * maskWidth + tapMaskX0
+                    val tap10 = tapMaskY0 * maskWidth + tapMaskX1
+                    val tap01 = tapMaskY1 * maskWidth + tapMaskX0
+                    val tap11 = tapMaskY1 * maskWidth + tapMaskX1
+                    if (protectionMask != null) {
+                        val c00 = protectionMask[tap00]
+                        val c10 = protectionMask[tap10]
+                        val c01 = protectionMask[tap01]
+                        val c11 = protectionMask[tap11]
+                        if (!c00.isFinite() || !c10.isFinite() || !c01.isFinite() || !c11.isFinite() ||
+                            c00 < 0.30f || c10 < 0.30f || c01 < 0.30f || c11 < 0.30f) continue
+                    } else if (hairCategories != null) {
+                        if ((hairCategories[tap00].toInt() and 0xFF) != 1 ||
+                            (hairCategories[tap10].toInt() and 0xFF) != 1 ||
+                            (hairCategories[tap01].toInt() and 0xFF) != 1 ||
+                            (hairCategories[tap11].toInt() and 0xFF) != 1) continue
+                    }
                 }
                 val fx = localX - x0
                 val fy = localY - y0
