@@ -933,6 +933,7 @@ private fun FaceStudioApp() {
                                 var previewOriginal: Bitmap? = null
                                 var previewFactor = 1f
                                 var previewJob: kotlinx.coroutines.Job? = null
+                                var previewSetupJob: kotlinx.coroutines.Job? = null
                                 var pendingPreview: BrushPreviewWork? = null
                                 val previewSequence = AtomicLong(0L)
                                 detectDragGestures(
@@ -941,20 +942,45 @@ private fun FaceStudioApp() {
                                         path.add(point)
                                         strokeBase = manualEdits ?: original
                                         livePreview = null
+                                        previewSetupJob?.cancel()
+                                        previewBase = null
+                                        previewOriginal = null
                                         val base = strokeBase
                                         if (base != null) {
                                             // Keep interactive brush previews lightweight on mid-range phones/tablets.
-                                            // The final stroke is still rendered from the full-resolution source on drag end.
+                                            // Scaling a multi-megapixel photo is asynchronous so the first touch
+                                            // never stalls the UI thread. Final rendering still uses full resolution.
                                             previewFactor = minOf(1f, 720f / maxOf(base.width, base.height).toFloat())
-                                            previewBase = if (previewFactor < 1f) Bitmap.createScaledBitmap(base,
-                                                (base.width * previewFactor).toInt().coerceAtLeast(1),
-                                                (base.height * previewFactor).toInt().coerceAtLeast(1), true) else base
                                             val untouched = original
-                                            previewOriginal = if (untouched != null && previewFactor < 1f) Bitmap.createScaledBitmap(
-                                                untouched,
-                                                (base.width * previewFactor).toInt().coerceAtLeast(1),
-                                                (base.height * previewFactor).toInt().coerceAtLeast(1), true
-                                            ) else untouched
+                                            if (previewFactor < 1f) {
+                                                val targetWidth = (base.width * previewFactor).toInt().coerceAtLeast(1)
+                                                val targetHeight = (base.height * previewFactor).toInt().coerceAtLeast(1)
+                                                previewSetupJob = scope.launch {
+                                                    var scaledBase: Bitmap? = null
+                                                    var scaledOriginal: Bitmap? = null
+                                                    try {
+                                                        withContext(Dispatchers.Default) {
+                                                            scaledBase = Bitmap.createScaledBitmap(base, targetWidth, targetHeight, true)
+                                                            scaledOriginal = untouched?.takeUnless { it.isRecycled }?.let {
+                                                                Bitmap.createScaledBitmap(it, targetWidth, targetHeight, true)
+                                                            }
+                                                        }
+                                                        // A new gesture/photo may supersede setup before the worker returns.
+                                                        if (strokeBase === base && path.isNotEmpty()) {
+                                                            previewBase = scaledBase
+                                                            previewOriginal = scaledOriginal ?: untouched
+                                                            scaledBase = null
+                                                            scaledOriginal = null
+                                                        }
+                                                    } finally {
+                                                        scaledBase?.takeIf { it !== base && !it.isRecycled }?.recycle()
+                                                        scaledOriginal?.takeIf { it !== untouched && it !== scaledBase && !it.isRecycled }?.recycle()
+                                                    }
+                                                }
+                                            } else {
+                                                previewBase = base
+                                                previewOriginal = untouched
+                                            }
                                         }
                                     },
                                     onDrag = { change, _ ->
@@ -1064,6 +1090,8 @@ private fun FaceStudioApp() {
                                     },
                                     onDragEnd = {
                                         val previewToJoin = previewJob
+                                        val setupToJoin = previewSetupJob
+                                        previewSetupJob = null
                                         pendingPreview = null
                                         previewJob?.cancel()
                                         previewSequence.incrementAndGet()
@@ -1088,12 +1116,15 @@ private fun FaceStudioApp() {
                                             val activeHairMask = hairMask
                                             val activePortraitMask = portraitMask
                                             val activeFaceShapeMask = faceShapeMask
-                                            val previewBitmapToRelease = previewBase
-                                            val previewOriginalToRelease = previewOriginal
                                             val displayScale = minOf((previewSize.width - 14f) / photo.width, (previewSize.height - 14f) / photo.height).coerceAtLeast(0.001f)
                                             val radius = (activeBrushSize / displayScale).coerceIn(5f, photo.width * 0.22f)
                                             scope.launch {
+                                                var previewBitmapToRelease: Bitmap? = null
+                                                var previewOriginalToRelease: Bitmap? = null
                                                 try {
+                                                    setupToJoin?.join()
+                                                    previewBitmapToRelease = previewBase
+                                                    previewOriginalToRelease = previewOriginal
                                                     previewToJoin?.join()
                                                     val result = withContext(Dispatchers.Default) {
                                                         val renderContext = currentCoroutineContext()
@@ -1152,13 +1183,17 @@ private fun FaceStudioApp() {
                                         pendingPreview = null
                                         val cancelledPreviewJob = previewJob
                                         cancelledPreviewJob?.cancel()
+                                        val cancelledSetupJob = previewSetupJob
+                                        cancelledSetupJob?.cancel()
+                                        previewSetupJob = null
                                         previewSequence.incrementAndGet()
-                                        val previewBitmapToRelease = previewBase
-                                        val previewOriginalToRelease = previewOriginal
                                         val sourceBitmap = strokeBase
                                         val untouchedBitmap = original
                                         scope.launch {
                                             cancelledPreviewJob?.join()
+                                            cancelledSetupJob?.join()
+                                            val previewBitmapToRelease = previewBase
+                                            val previewOriginalToRelease = previewOriginal
                                             if (previewBitmapToRelease != null && previewBitmapToRelease !== sourceBitmap && !previewBitmapToRelease.isRecycled) previewBitmapToRelease.recycle()
                                             if (previewOriginalToRelease != null && previewOriginalToRelease !== untouchedBitmap && previewOriginalToRelease !== previewBitmapToRelease && !previewOriginalToRelease.isRecycled) previewOriginalToRelease.recycle()
                                             livePreview = null
