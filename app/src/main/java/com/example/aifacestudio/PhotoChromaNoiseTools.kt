@@ -33,16 +33,16 @@ internal fun applyChromaNoiseReduction(
     }
     var keepOutput = false
     try {
-        val top = IntArray(width)
-        val middle = IntArray(width)
-        val bottom = IntArray(width)
+        var top = IntArray(width)
+        var middle = IntArray(width)
+        var bottom = IntArray(width)
+        source.getPixels(top, 0, width, 0, 0, width, 1)
+        source.getPixels(middle, 0, width, 0, 0, width, 1)
+        source.getPixels(bottom, 0, width, 0, 1, width, 1)
         val out = IntArray(width)
         val blend = strength * 0.78f
         for (y in 0 until height) {
             if ((y and 3) == 0) checkCancelled()
-            source.getPixels(top, 0, width, 0, (y - 1).coerceAtLeast(0), width, 1)
-            source.getPixels(middle, 0, width, 0, y, width, 1)
-            source.getPixels(bottom, 0, width, 0, (y + 1).coerceAtMost(height - 1), width, 1)
             for (x in 0 until width) {
                 val center = middle[x]
                 val centerR = Color.red(center).toFloat()
@@ -108,7 +108,13 @@ internal fun applyChromaNoiseReduction(
                 val green = ((centerY - 0.2126f * red - 0.0722f * blue) / 0.7152f).coerceIn(0f, 255f)
                 out[x] = Color.argb(Color.alpha(center), red.toInt(), green.toInt(), blue.toInt())
             }
-            output.setPixels(out, 0, width, 0, y, width, 1)
+undefined            if (y + 1 < height) {
+                val recycledRow = top
+                top = middle
+                middle = bottom
+                bottom = recycledRow
+                source.getPixels(bottom, 0, width, 0, (y + 2).coerceAtMost(height - 1), width, 1)
+            }
         }
         checkCancelled()
         keepOutput = true
