@@ -701,3 +701,11 @@ Based on the supplied reference video and current official FaceApp feature descr
 - This targets coloured speckles without using a broad RGB blur that would soften pores, hair strands and other fine luminance detail.
 - Uses three scanline buffers, preserves alpha, checks cancellation every four rows and releases incomplete output on cancellation.
 - Integrated into shared preview/export settings and the existing undo/redo snapshot.
+
+
+## Composition safety hardening
+
+- Transform and frame renderers validate bitmap state and sanitize non-finite slider values before allocating output.
+- Bitmap creation catches allocation failures and returns the last valid source image rather than crashing the editor.
+- Rotation and frame output remain capped at 16 megapixels; cancellation still releases partially-created bitmaps.
+- Crop, rotation, reflection and frame settings remain non-destructive and part of the shared preview/export settings snapshot.
