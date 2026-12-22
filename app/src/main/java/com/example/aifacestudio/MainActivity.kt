@@ -5248,6 +5248,26 @@ private fun saveBitmap(context: android.content.Context, bitmap: Bitmap, format:
 private const val MAX_EDIT_PIXELS = 16_000_000L
 private const val MAX_EDIT_DIMENSION = 8192
 
+private fun sampleSizeForEditing(
+    uri: android.net.Uri,
+    resolver: android.content.ContentResolver,
+    checkCancelled: () -> Unit
+): Int {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        ?: return 1
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return 1
+    var sample = 1
+    while (
+        (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > MAX_EDIT_PIXELS ||
+        maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_EDIT_DIMENSION
+    ) {
+        checkCancelled()
+        sample *= 2
+    }
+    return sample
+}
+
 /** Decode large gallery images with bounded resolution and cancellation-aware bitmap ownership. */
 private fun decodePhotoForEditing(
     context: android.content.Context,
@@ -5256,6 +5276,36 @@ private fun decodePhotoForEditing(
 ): Bitmap? {
     checkCancelled()
     val resolver = context.contentResolver
+
+    // Android's ImageDecoder handles modern gallery formats (including HEIC/AVIF
+    // where supported by the device) and applies embedded orientation metadata.
+    // Keep the bounded sample size so large camera photos do not exhaust memory.
+    if (android.os.Build.VERSION.SDK_INT >= 28) {
+        var modernDecoded: Bitmap? = null
+        try {
+            val source = android.graphics.ImageDecoder.createSource(resolver, uri)
+            modernDecoded = android.graphics.ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+                decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.setTargetSampleSize(sampleSizeForEditing(uri, resolver, checkCancelled))
+            }
+            checkCancelled()
+            if (modernDecoded.width > 0 && modernDecoded.height > 0) {
+                return modernDecoded
+            }
+            modernDecoded.recycle()
+            modernDecoded = null
+        } catch (cancelled: CancellationException) {
+            modernDecoded?.takeIf { !it.isRecycled }?.recycle()
+            throw cancelled
+        } catch (_: Exception) {
+            modernDecoded?.takeIf { !it.isRecycled }?.recycle()
+            // Fall through to BitmapFactory for providers/formats ImageDecoder cannot read.
+        } catch (_: OutOfMemoryError) {
+            modernDecoded?.takeIf { !it.isRecycled }?.recycle()
+            return null
+        }
+    }
+
     val orientation = runCatching {
         resolver.openInputStream(uri)?.use { stream ->
             android.media.ExifInterface(stream).getAttributeInt(
