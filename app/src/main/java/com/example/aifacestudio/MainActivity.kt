@@ -1632,10 +1632,13 @@ private fun AdjustmentSlider(label: String, value: Float, range: ClosedFloatingP
 
 
 private fun createFaceShapeMask(bitmap: Bitmap?, faces: List<Face>, selectedFaceIndex: Int, maskSize: Int = 256): FloatArray? {
-    if (bitmap == null || faces.isEmpty() || maskSize <= 0) return null
+    if (bitmap == null || faces.isEmpty() || bitmap.width <= 0 || bitmap.height <= 0 ||
+        maskSize <= 0 || maskSize > 1024) return null
+    val maskArea = maskSize.toLong() * maskSize.toLong()
+    if (maskArea <= 0L || maskArea > 1_048_576L) return null
     val firstFace = if (selectedFaceIndex in faces.indices) selectedFaceIndex else 0
     val lastFace = if (selectedFaceIndex in faces.indices) selectedFaceIndex + 1 else faces.size
-    val mask = FloatArray(maskSize * maskSize)
+    val mask = FloatArray(maskArea.toInt())
     val scaleX = bitmap.width.toFloat() / maskSize
     val scaleY = bitmap.height.toFloat() / maskSize
     val subpixelOffsets = floatArrayOf(0.25f, 0.75f)
@@ -1939,11 +1942,38 @@ private fun applyFaceEffects(
     settings: List<FaceEffectSettings>,
     checkCancelled: () -> Unit = {}
 ): Bitmap {
-    if (faces.isEmpty() || settings.none { it.smoothing > 0f || it.wrinkleReduction > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.faceSlimming > 0f || it.jawSlimming > 0f || it.chinLength > 0f || it.eyeEnlarge > 0f || it.cheekVolume > 0f || it.foreheadHeight > 0f || it.glassesStyle >= 0 }) return source
+    if (faces.isEmpty()) return source
     val width = source.width
     val height = source.height
-    val needsImmutableSourcePixels = settings.any { it.smoothing > 0f || it.wrinkleReduction > 0f || it.eyeBrightening > 0f }
-    val pixels = IntArray(width * height)
+    if (width < 3 || height < 3) return source
+    val pixelCount = width.toLong() * height.toLong()
+    if (pixelCount <= 0L || pixelCount > Int.MAX_VALUE.toLong()) return source
+    // Effect safeSettings can be restored from snapshots as well as changed by sliders.
+    // Normalize every float once so NaN/Infinity cannot bypass comparisons or poison pixel math.
+    fun safeAmount(value: Float): Float = value.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+    val safeSettings = safeSettings.map { effect ->
+        effect.copy(
+            smoothing = safeAmount(effect.smoothing),
+            wrinkleReduction = safeAmount(effect.wrinkleReduction),
+            blush = safeAmount(effect.blush),
+            lipstick = safeAmount(effect.lipstick),
+            eyeBrightening = safeAmount(effect.eyeBrightening),
+            smile = safeAmount(effect.smile),
+            noseSlimming = safeAmount(effect.noseSlimming),
+            lipPlump = safeAmount(effect.lipPlump),
+            cheekLift = safeAmount(effect.cheekLift),
+            underEyeBrightening = safeAmount(effect.underEyeBrightening),
+            faceSlimming = safeAmount(effect.faceSlimming),
+            jawSlimming = safeAmount(effect.jawSlimming),
+            chinLength = safeAmount(effect.chinLength),
+            eyeEnlarge = safeAmount(effect.eyeEnlarge),
+            cheekVolume = safeAmount(effect.cheekVolume),
+            foreheadHeight = safeAmount(effect.foreheadHeight)
+        )
+    }
+    if (safeSettings.none { it.smoothing > 0f || it.wrinkleReduction > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.faceSlimming > 0f || it.jawSlimming > 0f || it.chinLength > 0f || it.eyeEnlarge > 0f || it.cheekVolume > 0f || it.foreheadHeight > 0f || it.glassesStyle >= 0 }) return source
+    val needsImmutableSourcePixels = safeSettings.any { it.smoothing > 0f || it.wrinkleReduction > 0f || it.eyeBrightening > 0f }
+    val pixels = IntArray(pixelCount.toInt())
     source.getPixels(pixels, 0, width, 0, 0, width, height)
     // Smoothing, wrinkle reduction and eye brightening read neighboring pixels
     // from an immutable source buffer. Other effects can safely modify the result array.
@@ -1951,7 +1981,7 @@ private fun applyFaceEffects(
 
     faces.forEachIndexed { index, face ->
         checkCancelled()
-        val effect = settings.getOrNull(index) ?: FaceEffectSettings()
+        val effect = safeSettings.getOrNull(index) ?: FaceEffectSettings()
         val bounds = face.boundingBox
         val left = bounds.left.coerceIn(1, width - 2)
         val right = bounds.right.coerceIn(1, width - 2)
@@ -2084,7 +2114,7 @@ private fun applyFaceEffects(
 
     faces.forEachIndexed { index, face ->
         checkCancelled()
-        val effect = settings.getOrNull(index) ?: FaceEffectSettings()
+        val effect = safeSettings.getOrNull(index) ?: FaceEffectSettings()
         val bounds = face.boundingBox
         val blushAmount = effect.blush.coerceIn(0f, 1f) * 0.34f
         if (blushAmount > 0f) {
@@ -2241,10 +2271,10 @@ private fun applyFaceEffects(
         }
     }
 
-    if (settings.any { it.smile > 0f }) {
+    if (safeSettings.any { it.smile > 0f }) {
         faces.forEachIndexed { index, face ->
             checkCancelled()
-            val amount = (settings.getOrNull(index)?.smile ?: 0f).coerceIn(0f, 1f)
+            val amount = (safeSettings.getOrNull(index)?.smile ?: 0f).coerceIn(0f, 1f)
             if (amount <= 0f) return@forEachIndexed
             val upper = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty()
             val lower = face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
@@ -2298,7 +2328,7 @@ private fun applyFaceEffects(
     checkCancelled()
     val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     output.setPixels(result, 0, width, 0, 0, width, height)
-    drawGlassesOverlay(output, faces, settings, checkCancelled)
+    drawGlassesOverlay(output, faces, safeSettings, checkCancelled)
     return output
 }
 
