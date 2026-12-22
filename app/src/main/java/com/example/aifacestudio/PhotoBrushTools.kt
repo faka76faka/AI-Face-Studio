@@ -1457,7 +1457,7 @@ internal fun polishHairStroke(
     val area = rw.toLong() * rh.toLong()
     if (area <= 0L || area > MAX_BRUSH_REGION_PIXELS) throw IllegalArgumentException("Область приглаживания слишком большая. Используйте несколько коротких мазков.")
     val regionSize = area.toInt()
-    val brush = FloatArray(regionSize)
+    val brush = ByteArray(regionSize)
     val featherWidth = (r * 0.32f).coerceAtLeast(1f)
     val radiusSquared = r * r
     for (center in centers) {
@@ -1482,7 +1482,8 @@ internal fun polishHairStroke(
                 val t = ((r - distance) / featherWidth).coerceIn(0f, 1f)
                 val alpha = t * t * (3f - 2f * t) * amount
                 val index = (y - top) * rw + x - left
-                brush[index] = 1f - (1f - brush[index]) * (1f - alpha)
+                val previous = (brush[index].toInt() and 0xFF) / 255f
+                brush[index] = ((1f - (1f - previous) * (1f - alpha)) * 255f).toInt().coerceIn(0, 255).toByte()
             }
         }
     }
@@ -1492,14 +1493,13 @@ internal fun polishHairStroke(
     // Materialize the segmentation once for this bounded brush region.
     // The 3x3 filter can then test center and neighbour pixels with a single
     // byte lookup instead of repeatedly mapping image coordinates to the model grid.
-    val hairCoverage = FloatArray(regionSize)
+    val hairCoverage = ByteArray(regionSize)
     for (localY in 0 until rh) {
         checkCancelled()
         val rowOffset = localY * rw
         for (localX in 0 until rw) {
             if (localX % 512 == 0) checkCancelled()
-            hairCoverage[rowOffset + localX] =
-                sampleHairMaskCoverage(categories, maskWidth, maskHeight, w, h, left + localX, top + localY)
+            hairCoverage[rowOffset + localX] = (sampleHairMaskCoverage(categories, maskWidth, maskHeight, w, h, left + localX, top + localY) * 255f).toInt().coerceIn(0, 255).toByte()
         }
     }
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
@@ -1511,9 +1511,9 @@ internal fun polishHairStroke(
             for (x in left..right) {
                 if ((x - left) % 256 == 0) checkCancelled()
                 val index = (y - top) * rw + x - left
-                val brushAlpha = brush[index]
+                val brushAlpha = (brush[index].toInt() and 0xFF) / 255f
                 val center = sourcePatch[index]
-                val centerHairCoverage = hairCoverage[index]
+                val centerHairCoverage = (hairCoverage[index].toInt() and 0xFF) / 255f
                 if (brushAlpha <= 0f || centerHairCoverage <= 0.001f) {
                     row[x - left] = center
                     continue
@@ -1532,7 +1532,7 @@ internal fun polishHairStroke(
                     val localY = y - top + oy
                     if (localX < 0 || localX >= rw || localY < 0 || localY >= rh) continue
                     val neighbourIndex = localY * rw + localX
-                    val neighbourHairCoverage = hairCoverage[neighbourIndex]
+                    val neighbourHairCoverage = (hairCoverage[neighbourIndex].toInt() and 0xFF) / 255f
                     if (neighbourHairCoverage <= 0.001f) continue
                     val sample = sourcePatch[neighbourIndex]
                     val nr = Color.red(sample).toFloat()
@@ -1621,7 +1621,7 @@ internal fun hairShineStroke(
         throw IllegalArgumentException("Область блеска слишком большая. Уменьшите кисть или разделите мазок.")
     }
     val size = area.toInt()
-    val coverage = FloatArray(size)
+    val coverage = ByteArray(size)
     val featherWidth = (r * 0.35f).coerceAtLeast(1f)
     val radiusSquared = r * r
     for (center in centers) {
@@ -1641,19 +1641,19 @@ internal fun hairShineStroke(
                 val t = ((r - sqrt(d2)) / featherWidth).coerceIn(0f, 1f)
                 val alpha = t * t * (3f - 2f * t) * amount
                 val index = (y - top) * rw + x - left
-                coverage[index] = 1f - (1f - coverage[index]) * (1f - alpha)
+                val previous = (coverage[index].toInt() and 0xFF) / 255f
+                coverage[index] = ((1f - (1f - previous) * (1f - alpha)) * 255f).toInt().coerceIn(0, 255).toByte()
             }
         }
     }
     val sourcePixels = IntArray(size)
     source.getPixels(sourcePixels, 0, rw, left, top, rw, rh)
-    val hairCoverage = FloatArray(size)
+    val hairCoverage = ByteArray(size)
     for (y in 0 until rh) {
         if (y % 8 == 0) checkCancelled()
         for (x in 0 until rw) {
             if (x % 512 == 0) checkCancelled()
-            hairCoverage[y * rw + x] =
-                sampleHairMaskCoverage(categories, maskWidth, maskHeight, w, h, left + x, top + y)
+            hairCoverage[y * rw + x] = (sampleHairMaskCoverage(categories, maskWidth, maskHeight, w, h, left + x, top + y) * 255f).toInt().coerceIn(0, 255).toByte()
         }
     }
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
@@ -1666,7 +1666,7 @@ internal fun hairShineStroke(
                 if (x % 256 == 0) checkCancelled()
                 val index = y * rw + x
                 val color = sourcePixels[index]
-                val alpha = coverage[index] * hairCoverage[index]
+                val alpha = (coverage[index].toInt() and 0xFF) / 255f * ((hairCoverage[index].toInt() and 0xFF) / 255f)
                 if (alpha <= 0.001f) {
                     row[x] = color
                     continue
