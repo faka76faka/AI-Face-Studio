@@ -3257,7 +3257,7 @@ private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int, checkCance
     val height = source.height
     if (width < 3 || height < 3) return source
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Unable to allocate hair color output bitmap")
+        ?: throw IllegalStateException("Не удалось выделить память для окрашивания волос")
     var keepOutput = false
     try {
     val tintR = android.graphics.Color.red(tint).toFloat()
@@ -3373,7 +3373,7 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
             }
         }
         val output = source.copy(Bitmap.Config.ARGB_8888, true)
-            ?: throw IllegalStateException("Unable to allocate background blur output bitmap")
+            ?: throw IllegalStateException("Не удалось выделить память для размытия фона")
         outputBitmap = output
         val originalRow = IntArray(width)
         val outputRow = IntArray(width)
