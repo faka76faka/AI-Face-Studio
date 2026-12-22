@@ -1234,8 +1234,21 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
         val maskY = IntArray(readBottom - readTop + 1) { index ->
             ((readTop + index).toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1)
         }
-        fun isHair(localX: Int, localY: Int): Boolean =
-            (categories[maskY[localY] * maskWidth + maskX[localX]].toInt() and 0xFF) == 1
+        // Expand the low-resolution segmentation into a compact region mask once.
+        // The bilateral hot loop then performs direct byte lookups instead of
+        // repeating coordinate mapping and category decoding for every neighbour.
+        val hairPixels = ByteArray(regionWidth * (readBottom - readTop + 1))
+        val regionHeight = readBottom - readTop + 1
+        for (localY in 0 until regionHeight) {
+            if (localY % 8 == 0) checkCancelled()
+            val maskRow = maskY[localY] * maskWidth
+            val rowOffset = localY * regionWidth
+            for (localX in 0 until regionWidth) {
+                if ((categories[maskRow + maskX[localX]].toInt() and 0xFF) == 1) {
+                    hairPixels[rowOffset + localX] = 1
+                }
+            }
+        }
 
         for (y in top..bottom) {
             if ((y - top) % 4 == 0) checkCancelled()
@@ -1246,7 +1259,7 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
             val localY = y - readTop
             for (localX in 1 until regionWidth - 1) {
                 if (localX % 256 == 0) checkCancelled()
-                if (!isHair(localX, localY)) continue
+                if (hairPixels[localY * regionWidth + localX].toInt() == 0) continue
                 val center = current[localX]
                 val red = Color.red(center).toFloat()
                 val green = Color.green(center).toFloat()
@@ -1256,7 +1269,7 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
                 for (oy in -1..1) for (ox in -1..1) {
                     val nx = localX + ox
                     val ny = localY + oy
-                    if (!isHair(nx, ny)) continue
+                    if (hairPixels[ny * regionWidth + nx].toInt() == 0) continue
                     hairNeighbours++
                     val row = when (oy) { -1 -> above; 0 -> current; else -> below }
                     val color = row[nx]
