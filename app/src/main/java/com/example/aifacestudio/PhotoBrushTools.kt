@@ -486,6 +486,7 @@ internal fun liquifyStroke(
             if ((py - brushTop) % 8 == 0) checkCancelled()
             val dy = py - center.y
             for (px in brushLeft..brushRight) {
+                if ((px - brushLeft) % 256 == 0) checkCancelled()
                 val dx = px - center.x
                 val distanceSquared = dx * dx + dy * dy
                 if (distanceSquared >= radiusSquared) continue
@@ -547,6 +548,7 @@ internal fun liquifyStroke(
             source.getPixels(outputRow, 0, regionWidth, left, py, regionWidth, 1)
             val localY = py - top
             for (px in left..right) {
+                if ((px - left) % 256 == 0) checkCancelled()
                 if (protectionMask != null && maskX != null && maskY != null) {
                     val destinationCoverage = protectionMask[maskY[localY] * maskWidth + maskX[px - left]]
                     if (!destinationCoverage.isFinite() || destinationCoverage < 0.30f) continue
