@@ -488,6 +488,50 @@ private fun FaceStudioApp() {
     var brushSize by remember { mutableFloatStateOf(28f) }
     var brushStrength by remember { mutableFloatStateOf(0.55f) }
     var selectedSkinTool by remember { mutableStateOf(SkinTool.HEAL) }
+    // Keep independent brush tuning for every local-edit mode. Switching tools
+    // must not silently change the user's carefully chosen radius or intensity.
+    var skinBrushSettings by remember {
+        mutableStateOf(
+            mapOf(
+                SkinTool.HEAL to (18f to 0.75f),
+                SkinTool.SMOOTH to (30f to 0.45f)
+            )
+        )
+    }
+    var retouchBrushSettings by remember {
+        mutableStateOf(
+            mapOf(
+                RetouchMode.HEAL to (18f to 0.75f),
+                RetouchMode.ERASE to (28f to 1f)
+            )
+        )
+    }
+    LaunchedEffect(selectedSkinTool) {
+        skinBrushSettings[selectedSkinTool]?.let { settings ->
+            brushSize = settings.first
+            brushStrength = settings.second
+        }
+    }
+    LaunchedEffect(retouchMode) {
+        retouchBrushSettings[retouchMode]?.let { settings ->
+            brushSize = settings.first
+            brushStrength = settings.second
+        }
+    }
+    fun updateSkinBrushSettings(size: Float? = null, strength: Float? = null) {
+        if (size != null) brushSize = size
+        if (strength != null) brushStrength = strength
+        skinBrushSettings = skinBrushSettings + (
+            selectedSkinTool to ((size ?: brushSize) to (strength ?: brushStrength))
+        )
+    }
+    fun updateRetouchBrushSettings(size: Float? = null, strength: Float? = null) {
+        if (size != null) brushSize = size
+        if (strength != null) brushStrength = strength
+        retouchBrushSettings = retouchBrushSettings + (
+            retouchMode to ((size ?: brushSize) to (strength ?: brushStrength))
+        )
+    }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
     LaunchedEffect(tab == EditorTab.HAIR || tab == EditorTab.HAIR_COLOR, context) {
         if ((tab == EditorTab.HAIR || tab == EditorTab.HAIR_COLOR) &&
@@ -1314,11 +1358,11 @@ private fun FaceStudioApp() {
                             else "Возвращает исходные пиксели под кистью, отменяя локальные изменения, включая ретушь, деформацию и эффект возраста. Общие фильтры, макияж и настройки лица сохраняются.",
                             color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall
                         )
-                        AdjustmentSlider("Размер кисти", brushSize, 8f..64f) { brushSize = it }
+                        AdjustmentSlider("Размер кисти", brushSize, 8f..64f) { updateRetouchBrushSettings(size = it) }
                         if (retouchMode == RetouchMode.ERASE) {
-                            AdjustmentSlider("Сила восстановления", brushStrength, 0.1f..1f) { brushStrength = it }
+                            AdjustmentSlider("Сила восстановления", brushStrength, 0.1f..1f) { updateRetouchBrushSettings(strength = it) }
                         } else {
-                            AdjustmentSlider("Сила ретуши", brushStrength, 0.15f..1f) { brushStrength = it }
+                            AdjustmentSlider("Сила ретуши", brushStrength, 0.15f..1f) { updateRetouchBrushSettings(strength = it) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = undoStack.isNotEmpty()) { Text("↶ Отменить") }
@@ -1355,8 +1399,8 @@ private fun FaceStudioApp() {
                                 FilterChip(selected = selectedSkinTool == SkinTool.SMOOTH, onClick = { selectedSkinTool = SkinTool.SMOOTH }, label = { Text("Сгладить текстуру") })
                             }
                             Text(if (selectedSkinTool == SkinTool.SMOOTH) "Мягко сглаживай мелкую текстуру кожи движением пальца. Кисть работает только внутри маски лица и старается сохранять контуры." else "Проводи пальцем по небольшим прыщикам и пятнам. Источник текстуры и область обработки ограничены зоной распознанного лица, чтобы не задеть фон.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                            AdjustmentSlider("Размер кисти", brushSize, 8f..64f) { brushSize = it }
-                            AdjustmentSlider(if (selectedSkinTool == SkinTool.SMOOTH) "Сила сглаживания" else "Сила удаления дефектов", brushStrength, 0.15f..1f) { brushStrength = it }
+                            AdjustmentSlider("Размер кисти", brushSize, 8f..64f) { updateSkinBrushSettings(size = it) }
+                            AdjustmentSlider(if (selectedSkinTool == SkinTool.SMOOTH) "Сила сглаживания" else "Сила удаления дефектов", brushStrength, 0.15f..1f) { updateSkinBrushSettings(strength = it) }
                         }
                     }
                     EditorTab.MAKEUP -> {
