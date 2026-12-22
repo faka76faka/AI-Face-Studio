@@ -215,7 +215,9 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
             agedCrop?.takeIf { it !== agedSmall && !it.isRecycled }?.recycle()
             agedSmall?.takeIf { !it.isRecycled }?.recycle()
             resized?.takeIf { it !== crop && !it.isRecycled }?.recycle()
-            if (!crop.isRecycled) crop.recycle()
+            // Bitmap.createBitmap may return the input instance when the crop
+            // covers the whole image. Never recycle the editor's source photo.
+            if (crop !== source && !crop.isRecycled) crop.recycle()
         }
     }
 
