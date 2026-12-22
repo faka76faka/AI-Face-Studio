@@ -146,9 +146,14 @@ internal fun hairDensityStroke(
     var keepOutput = false
     try {
         val row = IntArray(regionWidth)
+        val aboveRow = IntArray(regionWidth)
+        val belowRow = IntArray(regionWidth)
         for (y in 0 until regionHeight) {
             if ((y and 3) == 0) checkCancelled()
-            source.getPixels(row, 0, regionWidth, left, top + y, regionWidth, 1)
+            val photoY = top + y
+            source.getPixels(row, 0, regionWidth, left, photoY, regionWidth, 1)
+            source.getPixels(aboveRow, 0, regionWidth, left, (photoY - 1).coerceAtLeast(0), regionWidth, 1)
+            source.getPixels(belowRow, 0, regionWidth, left, (photoY + 1).coerceAtMost(height - 1), regionWidth, 1)
             for (x in 0 until regionWidth) {
                 val index = y * regionWidth + x
                 val alpha = (coverage[index].toInt() and 0xFF) / 255f
@@ -159,10 +164,21 @@ internal fun hairDensityStroke(
                 val g = Color.green(pixel).toFloat()
                 val b = Color.blue(pixel).toFloat()
                 val luma = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
-                // Preserve bright strand reflections: density is strongest in darker hair.
-                val highlightProtection = (luma * luma * 0.55f).coerceIn(0f, 0.55f)
+                // Preserve bright strand reflections and deepen darker ridges
+                // slightly more than adjacent highlights to avoid a flat tint.
+                val leftPixel = row[(x - 1).coerceAtLeast(0)]
+                val rightPixel = row[(x + 1).coerceAtMost(regionWidth - 1)]
+                val leftLuma = (0.2126f * Color.red(leftPixel) + 0.7152f * Color.green(leftPixel) + 0.0722f * Color.blue(leftPixel)) / 255f
+                val rightLuma = (0.2126f * Color.red(rightPixel) + 0.7152f * Color.green(rightPixel) + 0.0722f * Color.blue(rightPixel)) / 255f
+                val above = aboveRow[x]
+                val below = belowRow[x]
+                val verticalMean = (0.2126f * (Color.red(above) + Color.red(below)) + 0.7152f * (Color.green(above) + Color.green(below)) + 0.0722f * (Color.blue(above) + Color.blue(below))) / 510f
+                val localMean = (verticalMean + (leftLuma + rightLuma) * 0.5f) * 0.5f
+                val ridgeDepth = ((localMean - luma) / 0.22f).coerceIn(0f, 1f)
+                val highlightProtection = (luma * luma * 0.62f).coerceIn(0f, 0.62f)
                 val effective = alpha * hairCoverage * (1f - highlightProtection)
-                val gain = (1f - effective * 0.16f).coerceIn(0.84f, 1f)
+                val strandGain = 0.15f + ridgeDepth * 0.09f
+                val gain = (1f - effective * strandGain).coerceIn(0.76f, 1f)
                 row[x] = Color.argb(Color.alpha(pixel),
                     (r * gain).toInt().coerceIn(0, 255),
                     (g * gain).toInt().coerceIn(0, 255),
