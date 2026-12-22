@@ -436,6 +436,30 @@ private fun FaceStudioApp() {
     var hairSegmenter by remember { mutableStateOf<ImageSegmenter?>(null) }
     var selectedHairColor by remember { mutableStateOf<Int?>(null) }
     var selectedHairTool by remember { mutableStateOf(HairTool.VOLUME) }
+    // Each hair brush keeps its own radius and strength instead of inheriting
+    // the last values from a different tool.
+    var hairBrushSettings by remember {
+        mutableStateOf(
+            mapOf(
+                HairTool.VOLUME to (28f to 0.55f),
+                HairTool.FLYAWAYS to (12f to 0.70f),
+                HairTool.POLISH to (24f to 0.55f),
+                HairTool.SHINE to (28f to 0.55f)
+            )
+        )
+    }
+    LaunchedEffect(selectedHairTool) {
+        val settings = hairBrushSettings[selectedHairTool] ?: return@LaunchedEffect
+        brushSize = settings.first
+        brushStrength = settings.second
+    }
+    fun updateHairBrushSettings(size: Float? = null, strength: Float? = null) {
+        if (size != null) brushSize = size
+        if (strength != null) brushStrength = strength
+        hairBrushSettings = hairBrushSettings + (
+            selectedHairTool to ((size ?: brushSize) to (strength ?: brushStrength))
+        )
+    }
     var hairSmoothness by remember { mutableFloatStateOf(0f) }
     var hairShine by remember { mutableFloatStateOf(0f) }
     val hairProtectionMask = remember(hairMask) {
@@ -1220,18 +1244,18 @@ private fun FaceStudioApp() {
                             when (selectedHairTool) {
                                 HairTool.VOLUME -> {
                                     Text("Проведи по корням и слегка потяни наружу. Деформация ограничена маской волос.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                                    AdjustmentSlider("Сила объёма", brushStrength, 0.10f..0.75f) { brushStrength = it }
-                                    AdjustmentSlider("Размер области", brushSize, 12f..72f) { brushSize = it }
+                                    AdjustmentSlider("Сила объёма", brushStrength, 0.10f..0.75f) { updateHairBrushSettings(strength = it) }
+                                    AdjustmentSlider("Размер области", brushSize, 12f..72f) { updateHairBrushSettings(size = it) }
                                 }
                                 HairTool.FLYAWAYS -> {
                                     Text("Проводи кистью по отдельным торчащим волоскам. Инструмент заменяет их текстурой рядом; лучше работать короткими штрихами.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                                    AdjustmentSlider("Сила удаления", brushStrength, 0.15f..1f) { brushStrength = it }
-                                    AdjustmentSlider("Размер кисти", brushSize, 5f..28f) { brushSize = it }
+                                    AdjustmentSlider("Сила удаления", brushStrength, 0.15f..1f) { updateHairBrushSettings(strength = it) }
+                                    AdjustmentSlider("Размер кисти", brushSize, 5f..28f) { updateHairBrushSettings(size = it) }
                                 }
                                 HairTool.POLISH -> {
                                     Text("Проводи кистью по участкам волос, которые нужно слегка пригладить. Кожа и фон за пределами маски не затрагиваются.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                                    AdjustmentSlider("Сила приглаживания", brushStrength, 0.10f..0.85f) { brushStrength = it }
-                                    AdjustmentSlider("Размер кисти", brushSize, 8f..56f) { brushSize = it }
+                                    AdjustmentSlider("Сила приглаживания", brushStrength, 0.10f..0.85f) { updateHairBrushSettings(strength = it) }
+                                    AdjustmentSlider("Размер кисти", brushSize, 8f..56f) { updateHairBrushSettings(size = it) }
                                     Text("Общая мягкая обработка всей маски волос", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                                     AdjustmentSlider("Общее сглаживание волос", hairSmoothness, 0f..1f) { hairSmoothness = it }
                                 }
