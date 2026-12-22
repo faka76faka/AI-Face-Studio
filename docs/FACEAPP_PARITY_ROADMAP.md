@@ -676,3 +676,11 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Bright strand reflections are protected, so the tool deepens darker hair regions more strongly instead of flattening the entire hairstyle.
 - Brush radius and strength are independent, with bounded local allocations, cancellation checks and preview/final-render integration.
 - Long paths are compacted while preserving the final pointer position; undo/redo uses the existing bitmap history.
+
+
+## Expanded selective hue families
+
+- Selective saturation and hue shift now cover six families: warm/skin, red, green, cyan, blue and purple.
+- Each family uses a soft circular hue mask; near-neutral pixels remain protected from unintended colour casts.
+- Red is deliberately narrower than the warm/skin range to keep skin-tone controls usable without forcing the same adjustment onto saturated reds.
+- New controls share the existing settings snapshot and preview/export pipeline; no extra model or permission is required.

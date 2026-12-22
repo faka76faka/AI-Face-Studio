@@ -278,6 +278,9 @@ private data class PhotoFinishingSettings(
     val warmColorSaturation: Float = 0f,
     val greenSaturation: Float = 0f,
     val blueSaturation: Float = 0f,
+    val redSaturation: Float = 0f,
+    val cyanSaturation: Float = 0f,
+    val purpleSaturation: Float = 0f,
     val clarity: Float = 0f,
     val sharpness: Float = 0f,
     val dehaze: Float = 0f,
@@ -286,6 +289,9 @@ private data class PhotoFinishingSettings(
     val warmHueShift: Float = 0f,
     val greenHueShift: Float = 0f,
     val blueHueShift: Float = 0f,
+    val redHueShift: Float = 0f,
+    val cyanHueShift: Float = 0f,
+    val purpleHueShift: Float = 0f,
     val cyanRedBalance: Float = 0f,
     val magentaGreenBalance: Float = 0f,
     val yellowBlueBalance: Float = 0f,
@@ -1911,11 +1917,17 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Тёплые оттенки и кожа", photoFinish.warmColorSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(warmColorSaturation = it) }
                         AdjustmentSlider("Зелёные оттенки", photoFinish.greenSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(greenSaturation = it) }
                         AdjustmentSlider("Синие оттенки", photoFinish.blueSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(blueSaturation = it) }
+                        AdjustmentSlider("Красные оттенки", photoFinish.redSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(redSaturation = it) }
+                        AdjustmentSlider("Бирюзовые оттенки", photoFinish.cyanSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cyanSaturation = it) }
+                        AdjustmentSlider("Фиолетовые оттенки", photoFinish.purpleSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(purpleSaturation = it) }
                         Divider(color = Color(0xFFE8EAF1))
                         Text("СДВИГ ОТТЕНКОВ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         AdjustmentSlider("Тёплые оттенки", photoFinish.warmHueShift, -35f..35f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(warmHueShift = it) }
                         AdjustmentSlider("Зелёные оттенки", photoFinish.greenHueShift, -45f..45f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(greenHueShift = it) }
                         AdjustmentSlider("Синие оттенки", photoFinish.blueHueShift, -45f..45f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(blueHueShift = it) }
+                        AdjustmentSlider("Красные оттенки", photoFinish.redHueShift, -35f..35f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(redHueShift = it) }
+                        AdjustmentSlider("Бирюзовые оттенки", photoFinish.cyanHueShift, -45f..45f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cyanHueShift = it) }
+                        AdjustmentSlider("Фиолетовые оттенки", photoFinish.purpleHueShift, -45f..45f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(purpleHueShift = it) }
                         Divider(color = Color(0xFFE8EAF1))
                         Text("ЦВЕТОВОЙ БАЛАНС", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         AdjustmentSlider("Бирюзовый ↔ красный", photoFinish.cyanRedBalance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cyanRedBalance = it) }
@@ -4438,9 +4450,11 @@ private fun renderExportBitmap(
         checkCancelled()
         advance(applyPhotoColor(current, photoFinish.vibrance, photoFinish.tint, photoFinish.fade, checkCancelled))
         checkCancelled()
-        advance(applySelectiveColor(current, photoFinish.warmColorSaturation, photoFinish.greenSaturation, photoFinish.blueSaturation, checkCancelled))
+        advance(applySelectiveColor(current, photoFinish.warmColorSaturation, photoFinish.greenSaturation, photoFinish.blueSaturation, checkCancelled,
+            redAmount = photoFinish.redSaturation, cyanAmount = photoFinish.cyanSaturation, purpleAmount = photoFinish.purpleSaturation))
         checkCancelled()
-        advance(applySelectiveHueShift(current, photoFinish.warmHueShift, photoFinish.greenHueShift, photoFinish.blueHueShift, checkCancelled))
+        advance(applySelectiveHueShift(current, photoFinish.warmHueShift, photoFinish.greenHueShift, photoFinish.blueHueShift, checkCancelled,
+            redDegrees = photoFinish.redHueShift, cyanDegrees = photoFinish.cyanHueShift, purpleDegrees = photoFinish.purpleHueShift))
         checkCancelled()
         advance(applyPhotoColorBalance(current, photoFinish.cyanRedBalance, photoFinish.magentaGreenBalance, photoFinish.yellowBlueBalance, checkCancelled))
         checkCancelled()
