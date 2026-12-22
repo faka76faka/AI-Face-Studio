@@ -101,8 +101,6 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
             for (tileY in 0..2) {
                 checkCancelled()
                 for (tileX in 0..2) {
-                    checkCancelled()
-                    checkCancelled()
                     val originX = tileX * STRIDE
                     val originY = tileY * STRIDE
                     for (y in 0 until WINDOW_SIZE) {
