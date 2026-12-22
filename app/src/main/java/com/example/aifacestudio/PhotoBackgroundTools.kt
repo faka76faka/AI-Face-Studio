@@ -33,6 +33,17 @@ internal fun applyPortraitBackgroundFinish(
     val area = maskWidth.toLong() * maskHeight.toLong()
     if (width <= 0 || height <= 0 || maskWidth <= 0 || maskHeight <= 0 ||
         area <= 0L || area > confidence.size.toLong()) return source
+    // If every valid mask sample is already fully foreground, the background
+    // weight is zero everywhere. Skip the full-frame copy and pixel pass.
+    var hasEditableBackground = false
+    for (index in 0 until area.toInt()) {
+        val value = confidence[index]
+        if (value.isFinite() && value < 0.74f) {
+            hasEditableBackground = true
+            break
+        }
+    }
+    if (!hasEditableBackground) return source
 
     // Precompute person-mask interpolation coordinates once per image axis.
     // This avoids repeating scaling, clamping and integer conversion for every
