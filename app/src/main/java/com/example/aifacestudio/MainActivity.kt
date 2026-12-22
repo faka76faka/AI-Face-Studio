@@ -290,7 +290,10 @@ private data class PhotoFinishingSettings(
     val magentaGreenBalance: Float = 0f,
     val yellowBlueBalance: Float = 0f,
     val autoLevels: Float = 0f,
-    val autoWhiteBalance: Float = 0f
+    val autoWhiteBalance: Float = 0f,
+    val radialLight: Float = 0f,
+    val linearLight: Float = 0f,
+    val centerColor: Float = 0f
 )
 
 private data class EditorSnapshot(
@@ -1857,6 +1860,11 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Резкость", photoFinish.sharpness, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(sharpness = it) }
                         AdjustmentSlider("Убрать дымку", photoFinish.dehaze, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(dehaze = it) }
                         AdjustmentSlider("Мягкое свечение", photoFinish.softGlow, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(softGlow = it) }
+                        Divider(color = Color(0xFFE8EAF1))
+                        Text("СВЕТОВЫЕ ГРАДИЕНТЫ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        AdjustmentSlider("Радиальный свет", photoFinish.radialLight, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(radialLight = it) }
+                        AdjustmentSlider("Линейный градиент", photoFinish.linearLight, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(linearLight = it) }
+                        AdjustmentSlider("Цветовой акцент в центре", photoFinish.centerColor, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(centerColor = it) }
                         AdjustmentSlider("Автоуровни", photoFinish.autoLevels, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(autoLevels = it) }
                     }
                     EditorTab.COLOR -> {
@@ -4393,6 +4401,8 @@ private fun renderExportBitmap(
         advance(applyPhotoClarity(current, photoFinish.clarity, photoFinish.sharpness, photoFinish.dehaze, checkCancelled))
         checkCancelled()
         advance(applyPhotoSoftGlow(current, photoFinish.softGlow, checkCancelled))
+        checkCancelled()
+        advance(applyPhotoGradients(current, photoFinish.radialLight, photoFinish.linearLight, photoFinish.centerColor, checkCancelled))
         checkCancelled()
         advance(applyPhotoFinish(current, photoFinish.vignette, photoFinish.grain, checkCancelled))
         checkCancelled()
