@@ -1204,7 +1204,12 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
     val bottom = min(h - 2, (((maskBottom + 2).toLong() * h + maskHeight - 1) / maskHeight).toInt())
     if (left > right || top > bottom) return source
 
-    val regionWidth = right - left + 1
+    // Keep a one-pixel guard band around the edited rectangle for neighbour reads.
+    val readLeft = left - 1
+    val readTop = top - 1
+    val readRight = right + 1
+    val readBottom = bottom + 1
+    val regionWidth = readRight - readLeft + 1
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate hair finish output bitmap")
     try {
@@ -1215,21 +1220,21 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
         val smooth = safeSmoothness * 0.38f
         val gloss = safeShine * 0.12f
         val maskX = IntArray(regionWidth) { index ->
-            ((left + index).toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1)
+            ((readLeft + index).toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1)
         }
-        val maskY = IntArray(bottom - top + 1) { index ->
-            ((top + index).toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1)
+        val maskY = IntArray(readBottom - readTop + 1) { index ->
+            ((readTop + index).toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1)
         }
         fun isHair(localX: Int, localY: Int): Boolean =
             (categories[maskY[localY] * maskWidth + maskX[localX]].toInt() and 0xFF) == 1
 
         for (y in top..bottom) {
             if ((y - top) % 4 == 0) checkCancelled()
-            source.getPixels(above, 0, regionWidth, left, y - 1, regionWidth, 1)
-            source.getPixels(current, 0, regionWidth, left, y, regionWidth, 1)
-            source.getPixels(below, 0, regionWidth, left, y + 1, regionWidth, 1)
+            source.getPixels(above, 0, regionWidth, readLeft, y - 1, regionWidth, 1)
+            source.getPixels(current, 0, regionWidth, readLeft, y, regionWidth, 1)
+            source.getPixels(below, 0, regionWidth, readLeft, y + 1, regionWidth, 1)
             current.copyInto(outputRow)
-            val localY = y - top
+            val localY = y - readTop
             for (localX in 1 until regionWidth - 1) {
                 if (localX % 256 == 0) checkCancelled()
                 if (!isHair(localX, localY)) continue
@@ -1275,7 +1280,7 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
                     (softB * glossScale).toInt().coerceIn(0, 255)
                 )
             }
-            output.setPixels(outputRow, 0, regionWidth, left, y, regionWidth, 1)
+            output.setPixels(outputRow, 0, regionWidth, readLeft, y, regionWidth, 1)
         }
         return output
     } catch (error: Throwable) {
