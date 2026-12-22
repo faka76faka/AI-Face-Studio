@@ -19,7 +19,11 @@ internal fun applyPhotoColor(
     val f = fade.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
     if (v == 0f && t == 0f && f == 0f) return source
     if (source.isRecycled || source.width <= 0 || source.height <= 0) return source
-    val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    val output = try {
+        Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     val row = IntArray(source.width)
     val hsv = FloatArray(3)
     try {
