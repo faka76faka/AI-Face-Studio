@@ -2216,7 +2216,19 @@ private fun FaceStudioApp() {
                         Divider(color = Color(0xFFE8EAF1))
                         Text("ФОРМАТ КАДРА", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            listOf("Свободно" to 0f, "1:1" to 1f, "4:5" to 0.8f, "3:4" to 0.75f, "3:2" to 1.5f, "16:9" to (16f / 9f)).forEach { (label, ratio) -> FilterChip(selected = kotlin.math.abs(photoFinish.cropAspectRatio - ratio) < 0.001f, onClick = { photoFinish = photoFinish.copy(cropAspectRatio = ratio) }, label = { Text(label) }, enabled = editorControlsEnabled) }
+                            listOf(
+                                "Свободно" to 0f, "1:1" to 1f, "4:5" to 0.8f, "3:4" to 0.75f,
+                                "2:3" to (2f / 3f), "9:16" to (9f / 16f), "3:2" to 1.5f,
+                                "4:3" to (4f / 3f), "5:4" to 1.25f, "16:9" to (16f / 9f),
+                                "21:9" to (21f / 9f)
+                            ).forEach { (label, ratio) ->
+                                FilterChip(
+                                    selected = kotlin.math.abs(photoFinish.cropAspectRatio - ratio) < 0.001f,
+                                    onClick = { photoFinish = photoFinish.copy(cropAspectRatio = ratio) },
+                                    label = { Text(label) },
+                                    enabled = editorControlsEnabled
+                                )
+                            }
                         }
                         AdjustmentSlider("Приближение кадра", photoFinish.cropZoom, 1f..2.2f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cropZoom = it) }
                         AdjustmentSlider("Смещение по горизонтали", photoFinish.cropOffsetX, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cropOffsetX = it) }
@@ -2225,14 +2237,53 @@ private fun FaceStudioApp() {
                     }
                     EditorTab.FRAME -> {
                         Text("РАМКА И ОФОРМЛЕНИЕ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Text("Добавляет поля, скругление, цветную окантовку и мягкую тень. Рамка включается только при ненулевой толщине или отступе.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        Text("Готовые композиции можно применить одним касанием, а затем отдельно настроить толщину, поля, скругление и тень.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            val framePresets = listOf(
+                                "Чистая" to PhotoFinishingSettings(frameBorder = 0.018f, framePadding = 0.025f, frameColor = android.graphics.Color.WHITE, frameBackgroundColor = android.graphics.Color.WHITE),
+                                "Полароид" to PhotoFinishingSettings(frameBorder = 0.012f, framePadding = 0.10f, frameCorner = 0.015f, frameShadow = 0.45f, frameColor = android.graphics.Color.WHITE, frameBackgroundColor = android.graphics.Color.rgb(250, 248, 240)),
+                                "Карточка" to PhotoFinishingSettings(frameBorder = 0.012f, framePadding = 0.045f, frameCorner = 0.07f, frameShadow = 0.35f, frameColor = android.graphics.Color.WHITE, frameBackgroundColor = android.graphics.Color.rgb(245, 246, 250)),
+                                "Графит" to PhotoFinishingSettings(frameBorder = 0.025f, framePadding = 0.045f, frameCorner = 0.025f, frameShadow = 0.3f, frameColor = android.graphics.Color.rgb(65, 70, 82), frameBackgroundColor = android.graphics.Color.rgb(28, 31, 38)),
+                                "Мягкая" to PhotoFinishingSettings(frameBorder = 0.01f, framePadding = 0.035f, frameCorner = 0.16f, frameShadow = 0.5f, frameColor = android.graphics.Color.WHITE, frameBackgroundColor = android.graphics.Color.rgb(239, 235, 245))
+                            )
+                            framePresets.forEach { (name, preset) ->
+                                FilterChip(
+                                    selected = photoFinish.frameBorder == preset.frameBorder &&
+                                        photoFinish.framePadding == preset.framePadding &&
+                                        photoFinish.frameCorner == preset.frameCorner &&
+                                        photoFinish.frameShadow == preset.frameShadow &&
+                                        photoFinish.frameColor == preset.frameColor &&
+                                        photoFinish.frameBackgroundColor == preset.frameBackgroundColor,
+                                    onClick = {
+                                        photoFinish = photoFinish.copy(
+                                            frameBorder = preset.frameBorder,
+                                            framePadding = preset.framePadding,
+                                            frameCorner = preset.frameCorner,
+                                            frameShadow = preset.frameShadow,
+                                            frameColor = preset.frameColor,
+                                            frameBackgroundColor = preset.frameBackgroundColor
+                                        )
+                                    },
+                                    label = { Text(name) },
+                                    enabled = editorControlsEnabled
+                                )
+                            }
+                        }
                         AdjustmentSlider("Толщина рамки", photoFinish.frameBorder, 0f..0.08f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(frameBorder = it) }
                         AdjustmentSlider("Внешние поля", photoFinish.framePadding, 0f..0.12f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(framePadding = it) }
                         AdjustmentSlider("Скругление углов", photoFinish.frameCorner, 0f..0.20f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(frameCorner = it) }
                         AdjustmentSlider("Мягкая тень", photoFinish.frameShadow, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(frameShadow = it) }
-                        Text("ЦВЕТ РАМКИ И ПОЛЕЙ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text("ЦВЕТ РАМКИ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            listOf("Белый" to android.graphics.Color.WHITE, "Чёрный" to android.graphics.Color.BLACK, "Графит" to android.graphics.Color.rgb(45, 49, 58), "Кремовый" to android.graphics.Color.rgb(239, 228, 205), "Розовый" to android.graphics.Color.rgb(238, 190, 202), "Лавандовый" to android.graphics.Color.rgb(195, 188, 235)).forEach { (label, color) -> FilterChip(selected = photoFinish.frameColor == color && photoFinish.frameBackgroundColor == color, onClick = { photoFinish = photoFinish.copy(frameColor = color, frameBackgroundColor = color) }, label = { Text(label) }, enabled = editorControlsEnabled) }
+                            listOf("Белый" to android.graphics.Color.WHITE, "Чёрный" to android.graphics.Color.BLACK, "Графит" to android.graphics.Color.rgb(45, 49, 58), "Кремовый" to android.graphics.Color.rgb(239, 228, 205), "Розовый" to android.graphics.Color.rgb(238, 190, 202), "Лавандовый" to android.graphics.Color.rgb(195, 188, 235)).forEach { (label, color) ->
+                                FilterChip(selected = photoFinish.frameColor == color, onClick = { photoFinish = photoFinish.copy(frameColor = color) }, label = { Text(label) }, enabled = editorControlsEnabled)
+                            }
+                        }
+                        Text("ЦВЕТ ВНЕШНИХ ПОЛЕЙ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            listOf("Белый" to android.graphics.Color.WHITE, "Чёрный" to android.graphics.Color.BLACK, "Графит" to android.graphics.Color.rgb(45, 49, 58), "Кремовый" to android.graphics.Color.rgb(239, 228, 205), "Розовый" to android.graphics.Color.rgb(238, 190, 202), "Лавандовый" to android.graphics.Color.rgb(195, 188, 235)).forEach { (label, color) ->
+                                FilterChip(selected = photoFinish.frameBackgroundColor == color, onClick = { photoFinish = photoFinish.copy(frameBackgroundColor = color) }, label = { Text(label) }, enabled = editorControlsEnabled)
+                            }
                         }
                         OutlinedButton(onClick = { photoFinish = photoFinish.copy(frameBorder = 0f, framePadding = 0f, frameCorner = 0f, frameShadow = 0f, frameColor = android.graphics.Color.WHITE, frameBackgroundColor = android.graphics.Color.WHITE) }, enabled = editorControlsEnabled, modifier = Modifier.fillMaxWidth()) { Text("Убрать оформление") }
                     }
