@@ -19,6 +19,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -1731,6 +1732,22 @@ private fun FaceStudioApp() {
                             modifier = Modifier.fillMaxSize().padding(7.dp),
                             contentScale = ContentScale.Fit
                         )
+                        if (tab == EditorTab.TRANSFORM) {
+                            Canvas(Modifier.fillMaxSize().padding(7.dp)) {
+                                val thirdX = size.width / 3f
+                                val thirdY = size.height / 3f
+                                val guide = Color.White.copy(alpha = 0.72f)
+                                val shadow = Color.Black.copy(alpha = 0.28f)
+                                for (index in 1..2) {
+                                    val x = thirdX * index
+                                    val y = thirdY * index
+                                    drawLine(shadow, Offset(x + 1f, 0f), Offset(x + 1f, size.height), strokeWidth = 2.5f)
+                                    drawLine(shadow, Offset(0f, y + 1f), Offset(size.width, y + 1f), strokeWidth = 2.5f)
+                                    drawLine(guide, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+                                    drawLine(guide, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+                                }
+                            }
+                        }
                         if (showOriginal) {
                             Surface(
                                 Modifier.align(Alignment.TopStart).padding(12.dp),
