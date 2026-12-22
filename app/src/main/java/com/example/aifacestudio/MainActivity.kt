@@ -448,10 +448,12 @@ private fun FaceStudioApp() {
             )
         )
     }
-    LaunchedEffect(selectedHairTool) {
-        val settings = hairBrushSettings[selectedHairTool] ?: return@LaunchedEffect
-        brushSize = settings.first
-        brushStrength = settings.second
+    LaunchedEffect(tab == EditorTab.HAIR || tab == EditorTab.HAIR_COLOR, selectedHairTool) {
+        if (tab == EditorTab.HAIR || tab == EditorTab.HAIR_COLOR) {
+            val settings = hairBrushSettings[selectedHairTool] ?: return@LaunchedEffect
+            brushSize = settings.first
+            brushStrength = settings.second
+        }
     }
     fun updateHairBrushSettings(size: Float? = null, strength: Float? = null) {
         if (size != null) brushSize = size
@@ -518,16 +520,20 @@ private fun FaceStudioApp() {
         if (strength != null) brushStrength = strength
         faceShapeBrushSettings = (size ?: brushSize) to (strength ?: brushStrength)
     }
-    LaunchedEffect(selectedSkinTool) {
-        skinBrushSettings[selectedSkinTool]?.let { settings ->
-            brushSize = settings.first
-            brushStrength = settings.second
+    LaunchedEffect(tab == EditorTab.SKIN, selectedSkinTool) {
+        if (tab == EditorTab.SKIN) {
+            skinBrushSettings[selectedSkinTool]?.let { settings ->
+                brushSize = settings.first
+                brushStrength = settings.second
+            }
         }
     }
-    LaunchedEffect(retouchMode) {
-        retouchBrushSettings[retouchMode]?.let { settings ->
-            brushSize = settings.first
-            brushStrength = settings.second
+    LaunchedEffect(tab == EditorTab.RETOUCH, retouchMode) {
+        if (tab == EditorTab.RETOUCH) {
+            retouchBrushSettings[retouchMode]?.let { settings ->
+                brushSize = settings.first
+                brushStrength = settings.second
+            }
         }
     }
     fun updateSkinBrushSettings(size: Float? = null, strength: Float? = null) {
