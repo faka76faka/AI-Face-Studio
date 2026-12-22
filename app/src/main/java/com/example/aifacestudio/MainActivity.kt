@@ -296,7 +296,10 @@ private data class PhotoFinishingSettings(
     val centerColor: Float = 0f,
     val backgroundExposure: Float = 0f,
     val backgroundSaturation: Float = 0f,
-    val backgroundWarmth: Float = 0f
+    val backgroundWarmth: Float = 0f,
+    val warmLuminance: Float = 0f,
+    val greenLuminance: Float = 0f,
+    val blueLuminance: Float = 0f
 )
 
 private data class EditorSnapshot(
@@ -1882,6 +1885,11 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Тёплые оттенки и кожа", photoFinish.warmColorSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(warmColorSaturation = it) }
                         AdjustmentSlider("Зелёные оттенки", photoFinish.greenSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(greenSaturation = it) }
                         AdjustmentSlider("Синие оттенки", photoFinish.blueSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(blueSaturation = it) }
+                        Divider(color = Color(0xFFE8EAF1))
+                        Text("СВЕТЛОТА ЦВЕТОВ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        AdjustmentSlider("Светлота кожи и тёплых оттенков", photoFinish.warmLuminance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(warmLuminance = it) }
+                        AdjustmentSlider("Светлота зелёных оттенков", photoFinish.greenLuminance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(greenLuminance = it) }
+                        AdjustmentSlider("Светлота синих оттенков", photoFinish.blueLuminance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(blueLuminance = it) }
                         Divider(color = Color(0xFFE8EAF1))
                         Text("СДВИГ ОТТЕНКОВ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         AdjustmentSlider("Тёплые оттенки", photoFinish.warmHueShift, -35f..35f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(warmHueShift = it) }
@@ -4399,6 +4407,8 @@ private fun renderExportBitmap(
         advance(applyPhotoColor(current, photoFinish.vibrance, photoFinish.tint, photoFinish.fade, checkCancelled))
         checkCancelled()
         advance(applySelectiveColor(current, photoFinish.warmColorSaturation, photoFinish.greenSaturation, photoFinish.blueSaturation, checkCancelled))
+        checkCancelled()
+        advance(applySelectiveLuminance(current, photoFinish.warmLuminance, photoFinish.greenLuminance, photoFinish.blueLuminance, checkCancelled))
         checkCancelled()
         advance(applySelectiveHueShift(current, photoFinish.warmHueShift, photoFinish.greenHueShift, photoFinish.blueHueShift, checkCancelled))
         checkCancelled()
