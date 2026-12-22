@@ -87,7 +87,8 @@ internal fun applyPhotoClarity(
                     (g * scale).toInt().coerceIn(0, 255),
                     (b * scale).toInt().coerceIn(0, 255))
             }
-undefined            if (y + 1 < height) {
+            output.setPixels(out, 0, width, 0, y, width, 1)
+            if (y + 1 < height) {
                 val recycledRow = top
                 top = middle
                 middle = bottom
