@@ -1146,6 +1146,8 @@ private fun FaceStudioApp() {
                                     Text("Проводи кистью по участкам волос, которые нужно слегка пригладить. Кожа и фон за пределами маски не затрагиваются.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                                     AdjustmentSlider("Сила приглаживания", brushStrength, 0.10f..0.85f) { brushStrength = it }
                                     AdjustmentSlider("Размер кисти", brushSize, 8f..56f) { brushSize = it }
+                                    Text("Общая мягкая обработка всей маски волос", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                    AdjustmentSlider("Общее сглаживание волос", hairSmoothness, 0f..1f) { hairSmoothness = it }
                                 }
                                 HairTool.SHINE -> {
                                     Text("Добавляет деликатное осветление естественных бликов на волосах.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
