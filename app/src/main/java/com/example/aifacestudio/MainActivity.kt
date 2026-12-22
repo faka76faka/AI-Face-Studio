@@ -1028,8 +1028,11 @@ private fun FaceStudioApp() {
                     Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp, bottom = 10.dp)
                         .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
                         .onSizeChanged { previewSize = it }
-                        .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, selectedSkinTool, hairMask, portraitMask, faceShapeMask, brushBusy, ageBusy, retouchMode) {
-                            if (!brushBusy && !ageBusy && (tab == EditorTab.RETOUCH || (tab == EditorTab.SKIN && faceShapeMask != null) || (tab == EditorTab.SHAPE && portraitMask != null && faceShapeMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS || selectedHairTool == HairTool.POLISH)))) {
+                        .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, selectedSkinTool, hairMask, portraitMask, faceShapeMask, busy, brushBusy, segmentationBusy, hairBusy, ageBusy, retouchMode) {
+                            // The canvas must obey the same global operation lock as the editor controls.
+                            // Keying pointerInput by each lock also cancels an in-flight gesture safely
+                            // if export or model segmentation starts while the finger is still down.
+                            if (!busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy && (tab == EditorTab.RETOUCH || (tab == EditorTab.SKIN && faceShapeMask != null) || (tab == EditorTab.SHAPE && portraitMask != null && faceShapeMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS || selectedHairTool == HairTool.POLISH)))) {
                                 val path = mutableListOf<Offset>()
                                 var strokeBase: Bitmap? = null
                                 var previewBase: Bitmap? = null
