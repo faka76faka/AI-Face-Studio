@@ -263,7 +263,7 @@ private val hairColors = listOf(
     "Фиолетовый" to android.graphics.Color.rgb(120, 70, 165)
 )
 
-private data class FaceEffectSettings(val smoothing: Float = 0f, val wrinkleReduction: Float = 0f, val blush: Float = 0f, val blushColor: Int = android.graphics.Color.rgb(224, 112, 132), val lipstick: Float = 0f, val lipstickColor: Int = android.graphics.Color.rgb(176, 48, 82), val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val noseTipLift: Float = 0f, val noseShortening: Float = 0f, val lipPlump: Float = 0f, val lipWidth: Float = 0f, val eyeSpacing: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val rednessReduction: Float = 0f, val shineControl: Float = 0f, val eyeWhitesBrightening: Float = 0f, val teethWhitening: Float = 0f, val eyeLiner: Float = 0f, val eyeLinerColor: Int = android.graphics.Color.rgb(55, 42, 48), val eyeShadow: Float = 0f, val eyeShadowColor: Int = android.graphics.Color.rgb(132, 91, 115), val lipGloss: Float = 0f, val lipLiner: Float = 0f, val lipLinerColor: Int = android.graphics.Color.rgb(125, 65, 68), val lashEnhancement: Float = 0f, val eyebrowTint: Float = 0f, val eyebrowColor: Int = android.graphics.Color.rgb(75, 48, 38), val foundation: Float = 0f, val contour: Float = 0f, val highlight: Float = 0f, val tan: Float = 0f, val concealer: Float = 0f, val eyeClarity: Float = 0f, val lipSaturation: Float = 0f, val faceSlimming: Float = 0f, val faceWidening: Float = 0f, val jawSlimming: Float = 0f, val jawWidening: Float = 0f, val leftFaceSlimming: Float = 0f, val rightFaceSlimming: Float = 0f, val leftJawSlimming: Float = 0f, val rightJawSlimming: Float = 0f, val chinLength: Float = 0f, val eyeEnlarge: Float = 0f, val leftEyeEnlarge: Float = 0f, val rightEyeEnlarge: Float = 0f, val cheekVolume: Float = 0f, val foreheadHeight: Float = 0f, val glassesStyle: Int = -1)
+private data class FaceEffectSettings(val smoothing: Float = 0f, val wrinkleReduction: Float = 0f, val blush: Float = 0f, val blushColor: Int = android.graphics.Color.rgb(224, 112, 132), val lipstick: Float = 0f, val lipstickColor: Int = android.graphics.Color.rgb(176, 48, 82), val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val noseTipLift: Float = 0f, val noseShortening: Float = 0f, val lipPlump: Float = 0f, val lipWidth: Float = 0f, val eyeSpacing: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val rednessReduction: Float = 0f, val shineControl: Float = 0f, val eyeWhitesBrightening: Float = 0f, val teethWhitening: Float = 0f, val eyeLiner: Float = 0f, val eyeLinerColor: Int = android.graphics.Color.rgb(55, 42, 48), val eyeShadow: Float = 0f, val eyeShadowColor: Int = android.graphics.Color.rgb(132, 91, 115), val lipGloss: Float = 0f, val lipLiner: Float = 0f, val lipLinerColor: Int = android.graphics.Color.rgb(125, 65, 68), val lashEnhancement: Float = 0f, val eyebrowTint: Float = 0f, val eyebrowColor: Int = android.graphics.Color.rgb(75, 48, 38), val foundation: Float = 0f, val contour: Float = 0f, val highlight: Float = 0f, val tan: Float = 0f, val concealer: Float = 0f, val eyeClarity: Float = 0f, val lipSaturation: Float = 0f, val faceSlimming: Float = 0f, val faceWidening: Float = 0f, val jawSlimming: Float = 0f, val jawWidening: Float = 0f, val leftFaceSlimming: Float = 0f, val rightFaceSlimming: Float = 0f, val leftJawSlimming: Float = 0f, val rightJawSlimming: Float = 0f, val chinLength: Float = 0f, val eyeEnlarge: Float = 0f, val eyeWidth: Float = 0f, val eyeHeight: Float = 0f, val leftEyeEnlarge: Float = 0f, val rightEyeEnlarge: Float = 0f, val cheekVolume: Float = 0f, val foreheadHeight: Float = 0f, val glassesStyle: Int = -1)
 
 private data class PhotoFinishingSettings(
     val contrast: Float = 0f,
@@ -2637,6 +2637,12 @@ private fun FaceStudioApp() {
                             AdjustmentSlider("Увеличить глаза", activeSettings.eyeEnlarge, 0f..1f, enabled = editorControlsEnabled) { value ->
                                 updateFaceSetting { settings -> settings.copy(eyeEnlarge = value.coerceIn(0f, 1f)) }
                             }
+                            AdjustmentSlider("Расширить глаза", activeSettings.eyeWidth, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                updateFaceSetting { settings -> settings.copy(eyeWidth = value.coerceIn(0f, 1f)) }
+                            }
+                            AdjustmentSlider("Увеличить высоту глаз", activeSettings.eyeHeight, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                updateFaceSetting { settings -> settings.copy(eyeHeight = value.coerceIn(0f, 1f)) }
+                            }
                             AdjustmentSlider("Увеличить левый глаз", activeSettings.leftEyeEnlarge, 0f..1f, enabled = editorControlsEnabled) { value ->
                                 updateFaceSetting { settings -> settings.copy(leftEyeEnlarge = value.coerceIn(0f, 1f)) }
                             }
@@ -4007,13 +4013,15 @@ private fun applyFaceEffects(
             rightJawSlimming = safeAmount(effect.rightJawSlimming),
             chinLength = safeAmount(effect.chinLength),
             eyeEnlarge = safeAmount(effect.eyeEnlarge),
+            eyeWidth = safeAmount(effect.eyeWidth),
+            eyeHeight = safeAmount(effect.eyeHeight),
             leftEyeEnlarge = safeAmount(effect.leftEyeEnlarge),
             rightEyeEnlarge = safeAmount(effect.rightEyeEnlarge),
             cheekVolume = safeAmount(effect.cheekVolume),
             foreheadHeight = safeAmount(effect.foreheadHeight)
         )
     }
-    if (safeSettings.none { it.smoothing > 0f || it.wrinkleReduction > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.noseTipLift > 0f || it.noseShortening > 0f || it.eyeSpacing > 0f || it.lipPlump > 0f || it.lipWidth > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.rednessReduction > 0f || it.shineControl > 0f || it.eyeWhitesBrightening > 0f || it.teethWhitening > 0f || it.eyeLiner > 0f || it.eyeShadow > 0f || it.lipGloss > 0f || it.lipLiner > 0f || it.lashEnhancement > 0f || it.eyebrowTint > 0f || it.foundation > 0f || it.contour > 0f || it.highlight > 0f || it.tan > 0f || it.concealer > 0f || it.eyeClarity > 0f || it.lipSaturation > 0f || it.faceSlimming > 0f || it.faceWidening > 0f || it.jawSlimming > 0f || it.jawWidening > 0f || it.leftFaceSlimming > 0f || it.rightFaceSlimming > 0f || it.leftJawSlimming > 0f || it.rightJawSlimming > 0f || it.chinLength > 0f || it.eyeEnlarge > 0f || it.leftEyeEnlarge > 0f || it.rightEyeEnlarge > 0f || it.cheekVolume > 0f || it.foreheadHeight > 0f || it.glassesStyle >= 0 }) return source
+    if (safeSettings.none { it.smoothing > 0f || it.wrinkleReduction > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.noseTipLift > 0f || it.noseShortening > 0f || it.eyeSpacing > 0f || it.lipPlump > 0f || it.lipWidth > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.rednessReduction > 0f || it.shineControl > 0f || it.eyeWhitesBrightening > 0f || it.teethWhitening > 0f || it.eyeLiner > 0f || it.eyeShadow > 0f || it.lipGloss > 0f || it.lipLiner > 0f || it.lashEnhancement > 0f || it.eyebrowTint > 0f || it.foundation > 0f || it.contour > 0f || it.highlight > 0f || it.tan > 0f || it.concealer > 0f || it.eyeClarity > 0f || it.lipSaturation > 0f || it.faceSlimming > 0f || it.faceWidening > 0f || it.jawSlimming > 0f || it.jawWidening > 0f || it.leftFaceSlimming > 0f || it.rightFaceSlimming > 0f || it.leftJawSlimming > 0f || it.rightJawSlimming > 0f || it.chinLength > 0f || it.eyeEnlarge > 0f || it.eyeWidth > 0f || it.eyeHeight > 0f || it.leftEyeEnlarge > 0f || it.rightEyeEnlarge > 0f || it.cheekVolume > 0f || it.foreheadHeight > 0f || it.glassesStyle >= 0 }) return source
     val needsImmutableSourcePixels = safeSettings.any { it.smoothing > 0f || it.wrinkleReduction > 0f || it.eyeBrightening > 0f || it.eyeClarity > 0f }
     val pixels = IntArray(pixelCount.toInt())
     source.getPixels(pixels, 0, width, 0, 0, width, height)
@@ -4346,6 +4354,22 @@ private fun applyFaceEffects(
                         bounds.width() * 0.105f, bounds.height() * 0.065f,
                         eyeScale, eyeScale,
                         checkCancelled = checkCancelled
+                    )
+                }
+            }
+        }
+        // Independent width and height controls reshape the eye opening without
+        // forcing both dimensions to scale together.
+        if (effect.eyeWidth > 0f || effect.eyeHeight > 0f) {
+            val scaleX = 1f - effect.eyeWidth.coerceIn(0f, 1f) * 0.10f
+            val scaleY = 1f - effect.eyeHeight.coerceIn(0f, 1f) * 0.10f
+            listOf(FaceContour.LEFT_EYE, FaceContour.RIGHT_EYE).forEach { eyeContour ->
+                val eyePoints = face.getContour(eyeContour).orEmpty()
+                if (eyePoints.size >= 4) {
+                    warpFaceFeature(
+                        result, width, height, averagePointX(eyePoints), averagePointY(eyePoints),
+                        bounds.width() * 0.105f, bounds.height() * 0.065f,
+                        scaleX, scaleY, checkCancelled = checkCancelled
                     )
                 }
             }
