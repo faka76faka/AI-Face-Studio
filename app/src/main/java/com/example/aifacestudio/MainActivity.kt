@@ -67,6 +67,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.IdentityHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 private const val BITMAP_HISTORY_BUDGET_BYTES = 96L * 1024L * 1024L
 private const val MAX_BITMAP_HISTORY_ENTRIES = 40
@@ -812,7 +813,7 @@ private fun FaceStudioApp() {
                                 var previewFactor = 1f
                                 var previewJob: kotlinx.coroutines.Job? = null
                                 var pendingPreview: BrushPreviewWork? = null
-                                var previewSequence = 0L
+                                val previewSequence = AtomicLong(0L)
                                 detectDragGestures(
                                     onDragStart = { point ->
                                         path.clear()
@@ -876,7 +877,7 @@ private fun FaceStudioApp() {
                                                 val activeFaceMask = faceShapeMask
                                                 val activeRetouchMode = retouchMode
                                                 val activeOriginal = previewOriginal
-                                                val request = ++previewSequence
+                                                val request = previewSequence.incrementAndGet()
                                                 // Coalesce pointer events: one CPU render runs while only the newest
                                                 // pending finger position is retained for the next render.
                                                 pendingPreview = BrushPreviewWork(
@@ -898,30 +899,38 @@ private fun FaceStudioApp() {
                                                             try {
                                                                 withContext(Dispatchers.Default) {
                                                                     val renderContext = currentCoroutineContext()
+                                                                    val checkPreviewActive = {
+                                                                        renderContext.ensureActive()
+                                                                        if (work.sequence != previewSequence.get()) throw CancellationException()
+                                                                    }
                                                                     generatedPreview = when {
                                                                         work.tab == EditorTab.RETOUCH && work.retouchMode == RetouchMode.ERASE ->
-                                                                            restoreStroke(work.bitmap, work.originalBitmap ?: work.bitmap, work.points, work.radius, work.strength, checkCancelled = { renderContext.ensureActive() })
+                                                                            restoreStroke(work.bitmap, work.originalBitmap ?: work.bitmap, work.points, work.radius, work.strength, checkCancelled = checkPreviewActive)
                                                                         work.tab == EditorTab.RETOUCH ->
-                                                                            healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() }, strength = work.strength)
+                                                                            healStroke(work.bitmap, work.points, work.radius, checkCancelled = checkPreviewActive, strength = work.strength)
                                                                         work.tab == EditorTab.SKIN && work.skinTool == SkinTool.SMOOTH && work.faceMask != null ->
-                                                                            smoothSkinStroke(work.bitmap, work.faceMask, 256, 256, work.points, work.radius, work.strength, checkCancelled = { renderContext.ensureActive() })
+                                                                            smoothSkinStroke(work.bitmap, work.faceMask, 256, 256, work.points, work.radius, work.strength, checkCancelled = checkPreviewActive)
                                                                         work.tab == EditorTab.SKIN ->
-                                                                            healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() }, faceProtectionMask = work.faceMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = work.strength)
+                                                                            healStroke(work.bitmap, work.points, work.radius, checkCancelled = checkPreviewActive, faceProtectionMask = work.faceMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = work.strength)
                                                                         work.tab == EditorTab.HAIR && work.hairTool == HairTool.FLYAWAYS ->
-                                                                            healStroke(work.bitmap, work.points, work.radius, checkCancelled = { renderContext.ensureActive() }, hairCategories = work.hairMask?.categories, hairMaskWidth = work.hairMask?.width ?: 0, hairMaskHeight = work.hairMask?.height ?: 0, strength = work.strength)
+                                                                            healStroke(work.bitmap, work.points, work.radius, checkCancelled = checkPreviewActive, hairCategories = work.hairMask?.categories, hairMaskWidth = work.hairMask?.width ?: 0, hairMaskHeight = work.hairMask?.height ?: 0, strength = work.strength)
                                                                         work.tab == EditorTab.HAIR && work.hairTool == HairTool.POLISH && work.hairMask != null ->
-                                                                            polishHairStroke(work.bitmap, work.hairMask.categories, work.hairMask.width, work.hairMask.height, work.points, work.radius, work.strength, checkCancelled = { renderContext.ensureActive() })
+                                                                            polishHairStroke(work.bitmap, work.hairMask.categories, work.hairMask.width, work.hairMask.height, work.points, work.radius, work.strength, checkCancelled = checkPreviewActive)
                                                                         work.tab == EditorTab.HAIR ->
-                                                                            liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.hairProtection, work.hairMask?.width ?: 0, work.hairMask?.height ?: 0, checkCancelled = { renderContext.ensureActive() })
+                                                                            liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.hairProtection, work.hairMask?.width ?: 0, work.hairMask?.height ?: 0, checkCancelled = checkPreviewActive)
                                                                         else ->
-                                                                            liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.faceMask, 256, 256, checkCancelled = { renderContext.ensureActive() })
+                                                                            liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.faceMask, 256, 256, checkCancelled = checkPreviewActive)
                                                                     }
                                                                 }
                                                                 val result = generatedPreview
-                                                                if (result != null && work.sequence == previewSequence) {
+                                                                if (result != null && work.sequence == previewSequence.get()) {
                                                                     livePreview = result
                                                                     generatedPreview = null
                                                                 }
+                                                            } catch (cancelled: CancellationException) {
+                                                                // A newer pointer sample superseded this render. Keep the worker alive
+                                                                // for the newest pending sample, but propagate actual job cancellation.
+                                                                currentCoroutineContext().ensureActive()
                                                             } finally {
                                                                 generatedPreview?.takeIf { it !== work.bitmap && !it.isRecycled }?.recycle()
                                                             }
@@ -935,7 +944,7 @@ private fun FaceStudioApp() {
                                         val previewToJoin = previewJob
                                         pendingPreview = null
                                         previewJob?.cancel()
-                                        previewSequence++
+                                        previewSequence.incrementAndGet()
                                         val photo = original
                                         val base = strokeBase
                                         val points = if (photo != null) {
@@ -1021,7 +1030,7 @@ private fun FaceStudioApp() {
                                         pendingPreview = null
                                         val cancelledPreviewJob = previewJob
                                         cancelledPreviewJob?.cancel()
-                                        previewSequence++
+                                        previewSequence.incrementAndGet()
                                         val previewBitmapToRelease = previewBase
                                         val previewOriginalToRelease = previewOriginal
                                         val sourceBitmap = strokeBase
