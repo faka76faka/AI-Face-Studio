@@ -1168,15 +1168,23 @@ private fun FaceStudioApp() {
                                             }
                                         } else {
                                             livePreview = null
-                                            val previewBitmapToRelease = previewBase
-                                            val previewOriginalToRelease = previewOriginal
-                                            val sourceBitmap = strokeBase
-                                            val untouchedBitmap = original
-                                            if (previewBitmapToRelease != null && previewBitmapToRelease !== sourceBitmap && !previewBitmapToRelease.isRecycled) previewBitmapToRelease.recycle()
-                                            if (previewOriginalToRelease != null && previewOriginalToRelease !== untouchedBitmap && previewOriginalToRelease !== previewBitmapToRelease && !previewOriginalToRelease.isRecycled) previewOriginalToRelease.recycle()
-                                            previewBase = null
-                                            previewOriginal = null
-                                            strokeBase = null
+                                            // Even a gesture that maps outside the photo must wait for
+                                            // asynchronous preview setup to release any temporary bitmaps.
+                                            setupToJoin?.cancel()
+                                            previewToJoin?.cancel()
+                                            scope.launch {
+                                                previewToJoin?.join()
+                                                setupToJoin?.join()
+                                                val previewBitmapToRelease = previewBase
+                                                val previewOriginalToRelease = previewOriginal
+                                                val sourceBitmap = strokeBase
+                                                val untouchedBitmap = original
+                                                if (previewBitmapToRelease != null && previewBitmapToRelease !== sourceBitmap && !previewBitmapToRelease.isRecycled) previewBitmapToRelease.recycle()
+                                                if (previewOriginalToRelease != null && previewOriginalToRelease !== untouchedBitmap && previewOriginalToRelease !== previewBitmapToRelease && !previewOriginalToRelease.isRecycled) previewOriginalToRelease.recycle()
+                                                previewBase = null
+                                                previewOriginal = null
+                                                strokeBase = null
+                                            }
                                         }
                                     },
                                     onDragCancel = {

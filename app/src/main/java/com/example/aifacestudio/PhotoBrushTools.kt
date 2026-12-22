@@ -118,7 +118,7 @@ internal fun smoothSkinStroke(
         }
     }
     val out = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Unable to allocate skin smoothing output bitmap")
+        ?: throw IllegalStateException("Не удалось выделить память для сглаживания кожи")
     try {
         val row = IntArray(rw)
         for (y in 0 until rh) {
@@ -217,7 +217,7 @@ internal fun healAt(source: Bitmap, x: Float, y: Float, radius: Float): Bitmap {
     val rowWidth = right - left + 1
     val outputRow = IntArray(rowWidth)
     val out = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Unable to allocate healing brush output bitmap")
+        ?: throw IllegalStateException("Не удалось выделить память для кисти ретуши")
     try {
         val radiusSquared = r * r
         val featherWidth = r * 0.28f
@@ -311,7 +311,7 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
     checkCancelled()
 
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Unable to allocate liquify output bitmap")
+        ?: throw IllegalStateException("Не удалось выделить память для деформации")
     try {
         val rowWidth = right - left + 1
         val outputRow = IntArray(rowWidth)
@@ -556,7 +556,7 @@ internal fun liquifyStroke(
     } else null
 
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Unable to allocate liquify output bitmap")
+        ?: throw IllegalStateException("Не удалось выделить память для деформации")
     try {
         val outputRow = IntArray(regionWidth)
         // Precompute mask coordinates once per row/column instead of repeating
@@ -824,7 +824,7 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
     }
 
     val out = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Unable to allocate healing output bitmap")
+        ?: throw IllegalStateException("Не удалось выделить память для ретуши")
 
     try {
         for (py in firstY..lastY) {
@@ -1036,7 +1036,7 @@ internal fun restoreStroke(
         )
     }
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Unable to allocate eraser output bitmap")
+        ?: throw IllegalStateException("Не удалось выделить память для ластика")
     try {
         output.setPixels(currentPixels, 0, regionWidth, left, top, regionWidth, regionHeight)
         return output
@@ -1094,7 +1094,7 @@ internal fun polishHairStroke(
         val b = Offset(safe[i].x.coerceIn(0f, (w - 1).toFloat()), safe[i].y.coerceIn(0f, (h - 1).toFloat()))
         val distance = kotlin.math.hypot((b.x - a.x).toDouble(), (b.y - a.y).toDouble())
         val steps = kotlin.math.ceil(distance / (r * 0.30f).coerceAtLeast(1f)).toInt().coerceAtLeast(1)
-        if (steps > MAX_BRUSH_CENTERS - centers.size) throw IllegalArgumentException("Hair polish stroke is too long")
+        if (steps > MAX_BRUSH_CENTERS - centers.size) throw IllegalArgumentException("Слишком длинный мазок. Разделите приглаживание волос на несколько коротких движений.")
         for (step in 1..steps) {
             val t = step.toFloat() / steps
             centers.add(Offset(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))
@@ -1109,7 +1109,7 @@ internal fun polishHairStroke(
     val rw = right - left + 1
     val rh = bottom - top + 1
     val area = rw.toLong() * rh.toLong()
-    if (area <= 0L || area > MAX_BRUSH_REGION_PIXELS) throw IllegalArgumentException("Hair polish area is too large")
+    if (area <= 0L || area > MAX_BRUSH_REGION_PIXELS) throw IllegalArgumentException("Область приглаживания слишком большая. Используйте несколько коротких мазков.")
     val regionSize = area.toInt()
     val brush = FloatArray(regionSize)
     val featherWidth = (r * 0.32f).coerceAtLeast(1f)
@@ -1165,7 +1165,7 @@ internal fun polishHairStroke(
         }
     }
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Unable to allocate hair polish output bitmap")
+        ?: throw IllegalStateException("Не удалось выделить память для приглаживания волос")
     try {
         val row = IntArray(rw)
         for (y in top..bottom) {
@@ -1284,7 +1284,7 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
     // auxiliary pixel grid explicitly for memory-constrained Android devices.
     if (regionArea <= 0L || regionArea > MAX_HAIR_FINISH_REGION_PIXELS) return source
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Unable to allocate hair finish output bitmap")
+        ?: throw IllegalStateException("Не удалось выделить память для обработки волос")
     try {
         val above = IntArray(regionWidth)
         val current = IntArray(regionWidth)
