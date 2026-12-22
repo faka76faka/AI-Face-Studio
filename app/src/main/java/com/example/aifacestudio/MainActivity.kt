@@ -1814,6 +1814,7 @@ private fun applyUnderEyeBrightening(
     for (y in y0..y1) {
         if ((y - y0) % 8 == 0) checkCancelled()
         for (x in x0..x1) {
+            if ((x - x0) % 128 == 0) checkCancelled()
             val nx = (x - eyeX) / radiusX
             val ny = (y - centerY) / radiusY
             val distance = nx * nx + ny * ny
@@ -1861,6 +1862,7 @@ private fun applyCheekBlush(
     for (y in y0..y1) {
         if ((y - y0) % 8 == 0) checkCancelled()
         for (x in x0..x1) {
+        if ((x - x0) % 128 == 0) checkCancelled()
         val nx = (x - centerX) / radiusX
         val ny = (y - centerY) / radiusY
         val distance = nx * nx + ny * ny
@@ -1954,6 +1956,7 @@ private fun applyFaceEffects(
                 val ny = normalizedY[y - top]
                 val nySquared = ny * ny
                 for (x in left..right) {
+                if ((x - left) % 256 == 0) checkCancelled()
                 val nx = normalizedX[x - left]
                 if (nx * nx + nySquared > 1f) continue
                 val nearEye = hasEyeLandmarks && (
@@ -2819,6 +2822,7 @@ private fun applyDetailEnhancement(source: Bitmap, amount: Float, checkCancelled
         source.getPixels(below, 0, width, 0, y + 1, width, 1)
         current.copyInto(outputRow)
         for (x in 1 until width - 1) {
+            if (x % 256 == 0) checkCancelled()
             val center = current[x]
             val cR = android.graphics.Color.red(center)
             val cG = android.graphics.Color.green(center)
