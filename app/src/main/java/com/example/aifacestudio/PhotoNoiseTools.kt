@@ -61,11 +61,25 @@ internal fun applyPhotoNoiseReduction(
                         totalWeight += weight
                     }
                 }
-                val blend = strength * 0.68f
-                val inverse = 1f - blend
                 val filteredR = redSum / totalWeight.coerceAtLeast(0.001f)
                 val filteredG = greenSum / totalWeight.coerceAtLeast(0.001f)
                 val filteredB = blueSum / totalWeight.coerceAtLeast(0.001f)
+
+                // Protect real edges and fine facial/hair detail. Flat regions
+                // receive the full denoising strength; high local contrast gets
+                // progressively less smoothing to avoid a waxy portrait result.
+                val leftPixel = middleRow[(x - 1).coerceAtLeast(0)]
+                val rightPixel = middleRow[(x + 1).coerceAtMost(width - 1)]
+                val topPixel = topRow[x]
+                val bottomPixel = bottomRow[x]
+                fun pixelLuma(pixel: Int): Float =
+                    0.2126f * Color.red(pixel) + 0.7152f * Color.green(pixel) + 0.0722f * Color.blue(pixel)
+                val horizontalDetail = abs(pixelLuma(leftPixel) - pixelLuma(rightPixel))
+                val verticalDetail = abs(pixelLuma(topPixel) - pixelLuma(bottomPixel))
+                val localDetail = maxOf(horizontalDetail, verticalDetail)
+                val detailProtection = (1f - localDetail / (30f + strength * 70f)).coerceIn(0.18f, 1f)
+                val blend = strength * 0.68f * detailProtection
+                val inverse = 1f - blend
                 outputRow[x] = Color.argb(
                     Color.alpha(center),
                     (centerR * inverse + filteredR * blend).toInt().coerceIn(0, 255),
