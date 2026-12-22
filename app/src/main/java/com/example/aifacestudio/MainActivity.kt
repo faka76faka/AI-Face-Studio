@@ -4041,6 +4041,10 @@ private fun applyFaceEffects(
         val cy = (top + bottom) / 2f
         val rx = ((right - left) * 0.48f).coerceAtLeast(1f)
         val ry = ((bottom - top) * 0.48f).coerceAtLeast(1f)
+        val faceOvalPoints = face.getContour(FaceContour.FACE).orEmpty()
+        val faceOvalSpans = if (faceOvalPoints.size >= 8) {
+            createPolygonScanlineBounds(faceOvalPoints.map { it.x to it.y }, top, bottom, width)
+        } else null
         val smoothAmount = effect.smoothing.coerceIn(0f, 1f) * 0.48f
         val wrinkleAmount = effect.wrinkleReduction.coerceIn(0f, 1f) * 0.24f
         val eyeAmount = effect.eyeBrightening.coerceIn(0f, 1f) * 0.28f
@@ -4078,6 +4082,7 @@ private fun applyFaceEffects(
                 if ((x - left) % 256 == 0) checkCancelled()
                 val nx = normalizedX[x - left]
                 if (nx * nx + nySquared > 1f) continue
+                if (faceOvalSpans != null && !faceOvalSpans.contains(x, y)) continue
                 val nearEye = hasEyeLandmarks && (
                     (hasLeftEye && (x - leftEyeX) * (x - leftEyeX) + (y - leftEyeY) * (y - leftEyeY) < eyeRadius2) ||
                         (hasRightEye && (x - rightEyeX) * (x - rightEyeX) + (y - rightEyeY) * (y - rightEyeY) < eyeRadius2)
@@ -4162,8 +4167,15 @@ private fun applyFaceEffects(
                         g += 7f * tan * tanGate
                         b -= 5f * tan * tanGate
                     }
-                    val eyeBand = (1f - kotlin.math.abs(ny - 0.43f) / 0.10f).coerceIn(0f, 1f)
-                    val underEyeBand = eyeBand * (1f - kotlin.math.abs(nx - 0.5f) / 0.34f).coerceIn(0f, 1f)
+                    // Concealer follows each detected eye independently. A generic horizontal
+                    // band can paint the nose bridge or upper cheeks on unusual face poses.
+                    val leftUnderEye = if (hasLeftEye) {
+                        underEyeCoverage(x.toFloat(), y.toFloat(), leftEyeX, leftEyeY, faceWidth, faceHeight)
+                    } else 0f
+                    val rightUnderEye = if (hasRightEye) {
+                        underEyeCoverage(x.toFloat(), y.toFloat(), rightEyeX, rightEyeY, faceWidth, faceHeight)
+                    } else 0f
+                    val underEyeBand = maxOf(leftUnderEye, rightUnderEye)
                     val concealer = effect.concealer.coerceIn(0f, 1f) * underEyeBand * 0.15f
                     if (concealer > 0f && luminance < 210f) {
                         r += (230f - r).coerceAtLeast(0f) * concealer
