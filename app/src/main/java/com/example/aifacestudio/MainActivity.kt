@@ -5151,15 +5151,15 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
                 val originalBlue = android.graphics.Color.blue(originalPixel)
                 val blurredRed = (
                     (android.graphics.Color.red(topLeft) * invX + android.graphics.Color.red(topRight) * fxSample) * invY +
-                        (android.graphics.Color.red(bottomLeft) * invX + android.graphics.Color.red(bottomRight) * fxSample) * fy
+                        (android.graphics.Color.red(bottomLeft) * invX + android.graphics.Color.red(bottomRight) * fxSample) * fySample
                     ).toInt().coerceIn(0, 255)
                 val blurredGreen = (
                     (android.graphics.Color.green(topLeft) * invX + android.graphics.Color.green(topRight) * fxSample) * invY +
-                        (android.graphics.Color.green(bottomLeft) * invX + android.graphics.Color.green(bottomRight) * fxSample) * fy
+                        (android.graphics.Color.green(bottomLeft) * invX + android.graphics.Color.green(bottomRight) * fxSample) * fySample
                     ).toInt().coerceIn(0, 255)
                 val blurredBlue = (
                     (android.graphics.Color.blue(topLeft) * invX + android.graphics.Color.blue(topRight) * fxSample) * invY +
-                        (android.graphics.Color.blue(bottomLeft) * invX + android.graphics.Color.blue(bottomRight) * fxSample) * fy
+                        (android.graphics.Color.blue(bottomLeft) * invX + android.graphics.Color.blue(bottomRight) * fxSample) * fySample
                     ).toInt().coerceIn(0, 255)
                 outputRow[x] = android.graphics.Color.rgb(
                     (originalRed * (1f - blurMix) + blurredRed * blurMix).toInt().coerceIn(0, 255),
