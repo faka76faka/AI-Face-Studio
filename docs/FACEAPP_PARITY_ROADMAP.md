@@ -725,3 +725,11 @@ Based on the supplied reference video and current official FaceApp feature descr
 - The nearest category still decides whether a photo pixel is hair, so the interpolation cannot extend the edit into pixels classified as skin/background. Neighbouring mask cells only soften the edge for pixels already inside the hair category.
 - A smoothstep response feathers the transition and reduces blocky segmentation boundaries while preserving bright strand highlights and the existing short-stroke/cancellation limits.
 - This is a mask-boundary quality improvement, not generative hair filling. It still needs visual checks on varied hair colours, curls, fine flyaways, and backlit hair on target devices.
+
+
+## Skin-brush face-mask edge refinement
+
+- Added bilinear sampling for the soft face-protection mask used by skin smoothing, local dodge/burn, and texture recovery brushes.
+- Sampling is aligned to photo pixel centres, clamps confidence to [0, 1], and treats non-finite model values as zero. This reduces hard low-resolution mask steps at cheek/jaw boundaries while keeping the effect constrained by the original confidence mask.
+- The three brush processors retain bounded local regions and cancellation checks. This is a boundary-quality refinement, not a change to face detection or a claim of perfect semantic segmentation.
+- Visual validation is still required around hairlines, ears, lips, jaw edges, and overlapping faces.

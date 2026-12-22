@@ -31,6 +31,38 @@ private fun clampBrushPoints(points: List<Offset>, width: Int, height: Int): Lis
 }
 
 
+/**
+ * Bilinearly sample a soft face-protection mask in photo pixel-centre
+ * coordinates. Invalid confidence values are treated as zero so malformed
+ * model output can never expand a retouch operation beyond the detected face.
+ */
+private fun sampleFaceMaskCoverage(
+    mask: FloatArray,
+    maskWidth: Int,
+    maskHeight: Int,
+    photoWidth: Int,
+    photoHeight: Int,
+    photoX: Int,
+    photoY: Int
+): Float {
+    if (maskWidth <= 0 || maskHeight <= 0 || photoWidth <= 0 || photoHeight <= 0) return 0f
+    val fx = ((photoX + 0.5f) * maskWidth / photoWidth - 0.5f).coerceIn(0f, (maskWidth - 1).toFloat())
+    val fy = ((photoY + 0.5f) * maskHeight / photoHeight - 0.5f).coerceIn(0f, (maskHeight - 1).toFloat())
+    val x0 = kotlin.math.floor(fx).toInt()
+    val y0 = kotlin.math.floor(fy).toInt()
+    val x1 = min(maskWidth - 1, x0 + 1)
+    val y1 = min(maskHeight - 1, y0 + 1)
+    val tx = fx - x0
+    val ty = fy - y0
+    fun value(x: Int, y: Int): Float {
+        val sample = mask[y * maskWidth + x]
+        return if (sample.isFinite()) sample.coerceIn(0f, 1f) else 0f
+    }
+    val upper = value(x0, y0) * (1f - tx) + value(x1, y0) * tx
+    val lower = value(x0, y1) * (1f - tx) + value(x1, y1) * tx
+    return (upper * (1f - ty) + lower * ty).coerceIn(0f, 1f)
+}
+
 /** Local edge-aware skin texture smoothing brush, constrained to the detected face mask. */
 internal fun smoothSkinStroke(
     source: Bitmap,
@@ -107,14 +139,10 @@ internal fun smoothSkinStroke(
     val original = IntArray(area.toInt())
     source.getPixels(original, 0, rw, left, top, rw, rh)
     val face = FloatArray(area.toInt())
-    val maskXs = IntArray(rw) { i -> ((left + i).toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1) }
-    val maskYs = IntArray(rh) { i -> ((top + i).toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1) }
     for (y in 0 until rh) {
         checkCancelled()
-        val maskRow = maskYs[y] * maskWidth
         for (x in 0 until rw) {
-            val coverage = faceMask[maskRow + maskXs[x]]
-            face[y * rw + x] = if (coverage.isFinite()) coverage.coerceIn(0f, 1f) else 0f
+            face[y * rw + x] = sampleFaceMaskCoverage(faceMask, maskWidth, maskHeight, w, h, left + x, top + y)
         }
     }
     val out = source.copy(Bitmap.Config.ARGB_8888, true)
@@ -258,19 +286,16 @@ internal fun skinDodgeBurnStroke(
     }
     val sourcePixels = IntArray(size)
     source.getPixels(sourcePixels, 0, rw, left, top, rw, rh)
-    val maskX = IntArray(rw) { x -> ((left + x).toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1) }
-    val maskY = IntArray(rh) { y -> ((top + y).toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1) }
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Не удалось выделить память для кисти тона кожи")
     try {
         val row = IntArray(rw)
         for (y in 0 until rh) {
             if (y % 4 == 0) checkCancelled()
-            val maskRow = maskY[y] * maskWidth
             for (x in 0 until rw) {
                 if (x % 256 == 0) checkCancelled()
                 val index = y * rw + x
-                val faceCoverage = faceMask[maskRow + maskX[x]].takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+                val faceCoverage = sampleFaceMaskCoverage(faceMask, maskWidth, maskHeight, w, h, left + x, top + y)
                 val alpha = coverage[index] * faceCoverage
                 val color = sourcePixels[index]
                 if (alpha <= 0f) {
@@ -376,15 +401,11 @@ internal fun skinTextureStroke(
     }
     val sourcePixels = IntArray(size)
     source.getPixels(sourcePixels, 0, rw, left, top, rw, rh)
-    val maskX = IntArray(rw) { x -> ((left + x).toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1) }
-    val maskY = IntArray(rh) { y -> ((top + y).toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1) }
     val faceCoverage = FloatArray(size)
     for (y in 0 until rh) {
         if (y % 8 == 0) checkCancelled()
-        val maskRow = maskY[y] * maskWidth
         for (x in 0 until rw) {
-            val value = faceMask[maskRow + maskX[x]]
-            faceCoverage[y * rw + x] = if (value.isFinite()) value.coerceIn(0f, 1f) else 0f
+            faceCoverage[y * rw + x] = sampleFaceMaskCoverage(faceMask, maskWidth, maskHeight, w, h, left + x, top + y)
         }
     }
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
