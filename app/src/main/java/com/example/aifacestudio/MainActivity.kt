@@ -637,27 +637,31 @@ private fun FaceStudioApp() {
         portraitSegmentationJob = scope.launch {
             try {
                 val mask = withContext(Dispatchers.Default) {
-                    suspendCancellableCoroutine<PortraitMask> { continuation ->
+                    // ML Kit's default Task listeners may run on the main thread.
+                    // Resume with the native mask only; validate and copy its full
+                    // float buffer here on Dispatchers.Default.
+                    val result = suspendCancellableCoroutine<com.google.mlkit.vision.segmentation.SegmentationMask> { continuation ->
                         segmenter.process(InputImage.fromBitmap(photo, 0))
-                            .addOnSuccessListener { result ->
-                                if (continuation.isActive) {
-                                    val area = result.width.toLong() * result.height.toLong()
-                                    require(result.width > 0 && result.height > 0 && area in 1..Int.MAX_VALUE.toLong()) {
-                                        "Модель сегментации вернула некорректный размер маски"
-                                    }
-                                    val buffer = result.buffer.asFloatBuffer()
-                                    require(buffer.remaining().toLong() >= area) {
-                                        "Модель сегментации вернула неполную маску"
-                                    }
-                                    val values = FloatArray(area.toInt())
-                                    buffer.get(values)
-                                    continuation.resume(PortraitMask(values, result.width, result.height))
-                                }
+                            .addOnSuccessListener { value ->
+                                if (continuation.isActive) continuation.resume(value)
                             }
                             .addOnFailureListener { error ->
                                 if (continuation.isActive) continuation.resumeWithException(error)
                             }
                     }
+                    currentCoroutineContext().ensureActive()
+                    val area = result.width.toLong() * result.height.toLong()
+                    require(result.width > 0 && result.height > 0 && area in 1..Int.MAX_VALUE.toLong()) {
+                        "Модель сегментации вернула некорректный размер маски"
+                    }
+                    val buffer = result.buffer.asFloatBuffer()
+                    require(buffer.remaining().toLong() >= area) {
+                        "Модель сегментации вернула неполную маску"
+                    }
+                    val values = FloatArray(area.toInt())
+                    buffer.get(values)
+                    currentCoroutineContext().ensureActive()
+                    PortraitMask(values, result.width, result.height)
                 }
                 if (original === photo) {
                     portraitMask = mask
