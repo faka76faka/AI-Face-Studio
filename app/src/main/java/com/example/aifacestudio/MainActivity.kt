@@ -435,6 +435,8 @@ private fun FaceStudioApp() {
     var hairModelLoading by remember { mutableStateOf(false) }
     var hairSegmenter by remember { mutableStateOf<ImageSegmenter?>(null) }
     var selectedHairColor by remember { mutableStateOf<Int?>(null) }
+    var brushSize by remember { mutableFloatStateOf(28f) }
+    var brushStrength by remember { mutableFloatStateOf(0.55f) }
     var selectedHairTool by remember { mutableStateOf(HairTool.VOLUME) }
     // Each hair brush keeps its own radius and strength instead of inheriting
     // the last values from a different tool.
@@ -487,8 +489,6 @@ private fun FaceStudioApp() {
     var snapshotRefreshToken by remember { mutableIntStateOf(0) }
     var appliedUndo by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
     var appliedRedo by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
-    var brushSize by remember { mutableFloatStateOf(28f) }
-    var brushStrength by remember { mutableFloatStateOf(0.55f) }
     var selectedSkinTool by remember { mutableStateOf(SkinTool.HEAL) }
     // Keep independent brush tuning for every local-edit mode. Switching tools
     // must not silently change the user's carefully chosen radius or intensity.
