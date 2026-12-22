@@ -54,57 +54,66 @@ class HairBrushPipelineRegressionTest {
         }
     }
 
-    @Test
-    fun everyHairBrushKeepsOutputShapeAlphaAndSourceIntegrity() {
+    private fun assertHairBrushIntegrity(name: String, apply: (Bitmap, ByteArray, List<Offset>) -> Bitmap) {
         val source = patternedPhoto()
         val originalPixels = IntArray(source.width * source.height)
         source.getPixels(originalPixels, 0, source.width, 0, 0, source.width, source.height)
         val mask = hairMask()
         val path = listOf(Offset(12f, 15f), Offset(16f, 16f), Offset(20f, 17f))
-        val brushes = listOf(
-            "volume" to { photo: Bitmap ->
-                liquifyStroke(photo, path, 8f, 0.45f, hairCategories = mask, maskWidth = 32, maskHeight = 32)
-            },
-            "flyaways" to { photo: Bitmap ->
-                healStroke(photo, path, 5f, hairCategories = mask, hairMaskWidth = 32, hairMaskHeight = 32, strength = 0.65f)
-            },
-            "polish" to { photo: Bitmap ->
-                polishHairStroke(photo, mask, 32, 32, path, 6f, 0.55f)
-            },
-            "shine" to { photo: Bitmap ->
-                hairShineStroke(photo, mask, 32, 32, path, 6f, 0.55f)
-            },
-            "texture" to { photo: Bitmap ->
-                hairTextureStroke(photo, mask, 32, 32, path, 6f, 0.55f)
-            },
-            "density" to { photo: Bitmap ->
-                hairDensityStroke(photo, mask, 32, 32, path, 6f, 0.30f)
-            }
-        )
-
-        for ((name, apply) in brushes) {
-            val result = apply(source)
-            assertEquals("$name width", source.width, result.width)
-            assertEquals("$name height", source.height, result.height)
-            assertOutsideHairUnchanged(source, result, mask)
-            var changedHairPixels = 0
-            for (y in 0 until result.height) for (x in 0 until result.width) {
-                val before = source.getPixel(x, y)
-                val afterPixel = result.getPixel(x, y)
-                assertEquals("$name changed alpha at ($x,$y)",
-                    Color.alpha(before), Color.alpha(afterPixel))
-                if ((mask[y * source.width + x].toInt() and 0xFF) == 1 && before != afterPixel) {
-                    changedHairPixels++
-                }
-            }
-            assertTrue("$name did not visibly affect any pixel inside the hair mask", changedHairPixels > 0)
-            val after = IntArray(source.width * source.height)
-            source.getPixels(after, 0, source.width, 0, 0, source.width, source.height)
-            assertTrue("$name mutated its source bitmap", originalPixels.contentEquals(after))
-            if (result !== source) result.recycle()
+        val result = apply(source, mask, path)
+        assertEquals("$name width", source.width, result.width)
+        assertEquals("$name height", source.height, result.height)
+        assertOutsideHairUnchanged(source, result, mask)
+        var changedHairPixels = 0
+        for (y in 0 until result.height) for (x in 0 until result.width) {
+            val before = source.getPixel(x, y)
+            val afterPixel = result.getPixel(x, y)
+            assertEquals("$name changed alpha at ($x,$y)", Color.alpha(before), Color.alpha(afterPixel))
+            if ((mask[y * source.width + x].toInt() and 0xFF) == 1 && before != afterPixel) changedHairPixels++
         }
+        assertTrue("$name did not visibly affect any pixel inside the hair mask", changedHairPixels > 0)
+        val after = IntArray(source.width * source.height)
+        source.getPixels(after, 0, source.width, 0, 0, source.width, source.height)
+        assertTrue("$name mutated its source bitmap", originalPixels.contentEquals(after))
+        if (result !== source) result.recycle()
         source.recycle()
     }
+
+    @Test
+    fun volumeBrushKeepsOutputShapeAlphaAndSourceIntegrity() =
+        assertHairBrushIntegrity("volume") { photo, mask, path ->
+            liquifyStroke(photo, path, 8f, 0.45f, hairCategories = mask, maskWidth = 32, maskHeight = 32)
+        }
+
+    @Test
+    fun flyawayBrushKeepsOutputShapeAlphaAndSourceIntegrity() =
+        assertHairBrushIntegrity("flyaways") { photo, mask, path ->
+            healStroke(photo, path, 5f, hairCategories = mask, hairMaskWidth = 32, hairMaskHeight = 32, strength = 0.65f)
+        }
+
+    @Test
+    fun polishBrushKeepsOutputShapeAlphaAndSourceIntegrity() =
+        assertHairBrushIntegrity("polish") { photo, mask, path ->
+            polishHairStroke(photo, mask, 32, 32, path, 6f, 0.55f)
+        }
+
+    @Test
+    fun shineBrushKeepsOutputShapeAlphaAndSourceIntegrity() =
+        assertHairBrushIntegrity("shine") { photo, mask, path ->
+            hairShineStroke(photo, mask, 32, 32, path, 6f, 0.55f)
+        }
+
+    @Test
+    fun textureBrushKeepsOutputShapeAlphaAndSourceIntegrity() =
+        assertHairBrushIntegrity("texture") { photo, mask, path ->
+            hairTextureStroke(photo, mask, 32, 32, path, 6f, 0.55f)
+        }
+
+    @Test
+    fun densityBrushKeepsOutputShapeAlphaAndSourceIntegrity() =
+        assertHairBrushIntegrity("density") { photo, mask, path ->
+            hairDensityStroke(photo, mask, 32, 32, path, 6f, 0.30f)
+        }
 
     @Test
     fun allMaskAwareHairBrushesRejectMalformedMasksWithoutTouchingPhoto() {
