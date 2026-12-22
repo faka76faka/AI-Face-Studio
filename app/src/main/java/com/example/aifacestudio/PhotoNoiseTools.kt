@@ -27,7 +27,11 @@ internal fun applyPhotoNoiseReduction(
     if (strength <= 0.001f || source.isRecycled || source.width < 2 || source.height < 2) return source
     val width = source.width
     val height = source.height
-    val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val output = try {
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     val topRow = IntArray(width)
     val middleRow = IntArray(width)
     val bottomRow = IntArray(width)
@@ -41,6 +45,7 @@ internal fun applyPhotoNoiseReduction(
             source.getPixels(middleRow, 0, width, 0, y, width, 1)
             source.getPixels(bottomRow, 0, width, 0, bottomY, width, 1)
             for (x in 0 until width) {
+                if ((x and 511) == 0) checkCancelled()
                 val center = middleRow[x]
                 val centerR = Color.red(center).toFloat()
                 val centerG = Color.green(center).toFloat()
