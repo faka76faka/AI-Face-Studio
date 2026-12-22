@@ -573,3 +573,10 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Both use a feathered stroke, preserve hue by scaling RGB channels together, and taper their effect near black/white clipping limits.
 - The stroke is clipped to the detected face mask, uses bounded memory and cancellation checks, and has independent brush settings.
 - The skin-tool selector scrolls horizontally so the additional controls remain reachable on narrow phones.
+
+
+## Local skin texture recovery brush
+
+- Added a feathered brush that restores restrained micro-contrast after excessive smoothing.
+- It sharpens luminance detail only, keeps RGB chroma aligned, and excludes neighbouring samples outside the detected face mask.
+- The operation uses a bounded patch, checks cancellation during rasterization, and has independent brush strength/radius settings.
