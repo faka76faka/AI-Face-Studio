@@ -492,7 +492,20 @@ private fun FaceStudioApp() {
             FloatArray(categories.size) { index -> if ((categories[index].toInt() and 0xFF) == 1) 1f else 0f }
         }
     }
-    val faceShapeMask = remember(original, detectedFaces, selectedFaceIndex) { createFaceShapeMask(original, detectedFaces, selectedFaceIndex) }
+    val faceShapeMaskState = produceState<FloatArray?>(null, original, detectedFaces, selectedFaceIndex) {
+        val photo = original
+        val faces = detectedFaces
+        val selectedIndex = selectedFaceIndex
+        value = if (photo == null || faces.isEmpty()) {
+            null
+        } else {
+            withContext(Dispatchers.Default) {
+                val renderContext = currentCoroutineContext()
+                createFaceShapeMask(photo, faces, selectedIndex) { renderContext.ensureActive() }
+            }
+        }
+    }
+    val faceShapeMask = faceShapeMaskState.value
     var portraitDetail by remember { mutableFloatStateOf(0f) }
     var ageProcessor by remember { mutableStateOf<FaceAgeProcessor?>(null) }
     var ageModelLoading by remember { mutableStateOf(false) }
@@ -1875,7 +1888,13 @@ private fun AdjustmentSlider(label: String, value: Float, range: ClosedFloatingP
 }
 
 
-private fun createFaceShapeMask(bitmap: Bitmap?, faces: List<Face>, selectedFaceIndex: Int, maskSize: Int = 256): FloatArray? {
+private fun createFaceShapeMask(
+    bitmap: Bitmap?,
+    faces: List<Face>,
+    selectedFaceIndex: Int,
+    maskSize: Int = 256,
+    checkCancelled: () -> Unit = {}
+): FloatArray? {
     if (bitmap == null || faces.isEmpty() || bitmap.width <= 0 || bitmap.height <= 0 ||
         maskSize <= 0 || maskSize > 1024) return null
     val maskArea = maskSize.toLong() * maskSize.toLong()
@@ -1888,6 +1907,7 @@ private fun createFaceShapeMask(bitmap: Bitmap?, faces: List<Face>, selectedFace
     val subpixelOffsets = floatArrayOf(0.25f, 0.75f)
 
     for (faceIndex in firstFace until lastFace) {
+        checkCancelled()
         val face = faces[faceIndex]
         val bounds = face.boundingBox
         val oval = face.getContour(FaceContour.FACE)?.points.orEmpty()
@@ -1915,6 +1935,7 @@ private fun createFaceShapeMask(bitmap: Bitmap?, faces: List<Face>, selectedFace
         val maxY = ((bounds.bottom + bounds.height() * 0.08f) / scaleY).toInt().coerceIn(0, maskSize - 1)
 
         for (y in minY..maxY) {
+            if (y % 8 == 0) checkCancelled()
             for (x in minX..maxX) {
                 var coverage = 0
                 for (oy in subpixelOffsets) for (ox in subpixelOffsets) {
