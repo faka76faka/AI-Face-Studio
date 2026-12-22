@@ -528,3 +528,10 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Added a subtle warm tan adjustment with luminance protection.
 - Added a soft under-eye concealer adjustment with a bounded eye-area falloff; eye interiors and mouth regions remain excluded by the existing facial-detail protection.
 - All five controls are stored per face and use the editor's shared processing lock and cancellation path. Visual quality still needs real-photo review on target devices.
+
+
+## Eye and lip finishing batch
+
+- Added per-face eye clarity, using local micro-contrast only inside ML Kit eye contours and immutable source pixels.
+- Added per-face lip saturation, clipped to the detected outer lip polygon. It enhances existing colour rather than applying another lipstick shade; dark inner-mouth pixels are skipped.
+- Missing or incomplete facial contours safely skip the effect. Both controls follow normal reset and snapshot behaviour.
