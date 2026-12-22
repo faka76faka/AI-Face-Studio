@@ -9,6 +9,7 @@ import kotlin.math.sqrt
 
 private const val MAX_LIQUIFY_CENTERS = 2048
 private const val MAX_LIQUIFY_REGION_PIXELS = 2_500_000L
+private const val MAX_LIQUIFY_PATCH_PIXELS = 4_000_000L
 private const val MAX_BRUSH_CENTERS = 4096
 private const val MAX_BRUSH_REGION_PIXELS = 2_500_000L
 /** Keep finite pointer coordinates inside the bitmap before converting them to Int. */
@@ -287,8 +288,15 @@ internal fun liquifyAt(source: Bitmap, start: Offset, drag: Offset, radius: Floa
     val patchBottom = min(h - 1, bottom + padY)
     val patchWidth = patchRight - patchLeft + 1
     val patchHeight = patchBottom - patchTop + 1
+    val patchArea = patchWidth.toLong() * patchHeight.toLong()
+    // Padding a very long, thin stroke can turn a small displacement region
+    // into a huge source rectangle. Bound the actual readback, not just the
+    // destination field, before multiplying dimensions or allocating pixels.
+    if (patchArea <= 0L || patchArea > MAX_LIQUIFY_PATCH_PIXELS) {
+        throw IllegalArgumentException("Область выборки слишком большая. Разделите деформацию на несколько коротких мазков.")
+    }
     checkCancelled()
-    val sourcePatch = IntArray(patchWidth * patchHeight)
+    val sourcePatch = IntArray(patchArea.toInt())
     source.getPixels(sourcePatch, 0, patchWidth, patchLeft, patchTop, patchWidth, patchHeight)
     checkCancelled()
 
