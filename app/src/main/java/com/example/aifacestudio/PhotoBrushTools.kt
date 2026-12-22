@@ -1384,10 +1384,15 @@ private fun sampleHairMaskCoverage(
     val y1 = min(maskHeight - 1, y0 + 1)
     val tx = fx - x0
     val ty = fy - y0
-    fun value(x: Int, y: Int): Float =
-        if ((categories[y * maskWidth + x].toInt() and 0xFF) == 1) 1f else 0f
-    val upper = value(x0, y0) * (1f - tx) + value(x1, y0) * tx
-    val lower = value(x0, y1) * (1f - tx) + value(x1, y1) * tx
+    // Inline the four category reads in this hot path. The sampler is called
+    // for every pixel in several brush regions, so avoiding a local function
+    // invocation keeps mask materialization cheaper on mid-range phones.
+    val v00 = if ((categories[y0 * maskWidth + x0].toInt() and 0xFF) == 1) 1f else 0f
+    val v10 = if ((categories[y0 * maskWidth + x1].toInt() and 0xFF) == 1) 1f else 0f
+    val v01 = if ((categories[y1 * maskWidth + x0].toInt() and 0xFF) == 1) 1f else 0f
+    val v11 = if ((categories[y1 * maskWidth + x1].toInt() and 0xFF) == 1) 1f else 0f
+    val upper = v00 * (1f - tx) + v10 * tx
+    val lower = v01 * (1f - tx) + v11 * tx
     val bilinear = (upper * (1f - ty) + lower * ty).coerceIn(0f, 1f)
     return bilinear * bilinear * (3f - 2f * bilinear)
 }
