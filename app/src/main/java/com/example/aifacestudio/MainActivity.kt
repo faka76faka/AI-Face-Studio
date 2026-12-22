@@ -465,7 +465,7 @@ private fun FaceStudioApp() {
     var brushStrength by remember { mutableFloatStateOf(0.55f) }
     var selectedSkinTool by remember { mutableStateOf(SkinTool.HEAL) }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
-    LaunchedEffect(tab, context) {
+    LaunchedEffect(tab == EditorTab.HAIR || tab == EditorTab.HAIR_COLOR, context) {
         if ((tab == EditorTab.HAIR || tab == EditorTab.HAIR_COLOR) &&
             hairSegmenter == null && !hairModelLoading
         ) {
