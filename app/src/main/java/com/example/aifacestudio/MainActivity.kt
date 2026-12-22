@@ -5092,6 +5092,19 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
     if (width <= 0 || height <= 0) return source
     val sourceArea = width.toLong() * height.toLong()
     if (sourceArea <= 0L || sourceArea > Int.MAX_VALUE.toLong()) return source
+    // The blur blend is exactly zero when all valid foreground confidences
+    // are at least 0.70. Avoid allocating reduced/full-frame bitmaps for
+    // portraits whose segmentation contains no editable background.
+    val maskArea = mask.width.toLong() * mask.height.toLong()
+    var hasEditableBackground = false
+    for (index in 0 until maskArea.toInt()) {
+        val confidence = mask.confidence[index]
+        if (confidence.isFinite() && confidence < 0.70f) {
+            hasEditableBackground = true
+            break
+        }
+    }
+    if (!hasEditableBackground) return source
     // Scale blur radius with the requested strength instead of changing only
     // opacity. Weak settings retain more background detail; strong settings
     // produce a visibly deeper portrait separation.
