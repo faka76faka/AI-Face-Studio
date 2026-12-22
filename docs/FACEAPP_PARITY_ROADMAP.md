@@ -684,3 +684,11 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Each family uses a soft circular hue mask; near-neutral pixels remain protected from unintended colour casts.
 - Red is deliberately narrower than the warm/skin range to keep skin-tone controls usable without forcing the same adjustment onto saturated reds.
 - New controls share the existing settings snapshot and preview/export pipeline; no extra model or permission is required.
+
+
+## Extended background colour grading
+
+- Background-only hue shift and contrast are now available alongside exposure, saturation and warmth.
+- Both controls are weighted by the existing feathered person/background confidence mask, so the subject remains protected.
+- Hue rotation is applied only when enabled, using a reusable HSV buffer; contrast is applied around middle grey with conservative limits.
+- All input values are sanitized, neutral settings return the source unchanged, and the shared preview/export path remains cancellation-aware.

@@ -17,12 +17,17 @@ internal fun applyPortraitBackgroundFinish(
     exposure: Float,
     saturation: Float,
     warmth: Float,
-    checkCancelled: () -> Unit = {}
+    checkCancelled: () -> Unit = {},
+    hueShift: Float = 0f,
+    contrast: Float = 0f
 ): Bitmap {
-    val ev = exposure.coerceIn(-1f, 1f)
-    val sat = saturation.coerceIn(-1f, 1f)
-    val warm = warmth.coerceIn(-1f, 1f)
-    if (abs(ev) < 0.001f && abs(sat) < 0.001f && abs(warm) < 0.001f) return source
+    val ev = exposure.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
+    val sat = saturation.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
+    val warm = warmth.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
+    val hue = hueShift.takeIf { it.isFinite() }?.coerceIn(-45f, 45f) ?: 0f
+    val con = contrast.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
+    if (abs(ev) < 0.001f && abs(sat) < 0.001f && abs(warm) < 0.001f &&
+        abs(hue) < 0.01f && abs(con) < 0.001f) return source
     val width = source.width
     val height = source.height
     val area = maskWidth.toLong() * maskHeight.toLong()
@@ -40,6 +45,7 @@ internal fun applyPortraitBackgroundFinish(
     var keepOutput = false
     try {
         val row = IntArray(width)
+        val hsv = FloatArray(3)
         for (y in 0 until height) {
             if ((y and 7) == 0) checkCancelled()
             source.getPixels(row, 0, width, 0, y, width, 1)
@@ -75,12 +81,22 @@ internal fun applyPortraitBackgroundFinish(
                 val exposureGain = (1f + ev * exposureScale * background).coerceIn(0.72f, 1.28f)
                 val saturationMix = sat * saturationScale * background
                 val warmthShift = warm * warmthScale * background
-                val r = ((luma + (red - luma) * (1f + saturationMix) + warmthShift) * exposureGain)
+                val contrastGain = (1f + con * 0.42f * background).coerceIn(0.72f, 1.28f)
+                var r = (((luma + (red - luma) * (1f + saturationMix) + warmthShift) * exposureGain - 128f) * contrastGain + 128f)
                     .toInt().coerceIn(0, 255)
-                val g = ((luma + (green - luma) * (1f + saturationMix)) * exposureGain)
+                var g = (((luma + (green - luma) * (1f + saturationMix)) * exposureGain - 128f) * contrastGain + 128f)
                     .toInt().coerceIn(0, 255)
-                val b = ((luma + (blue - luma) * (1f + saturationMix) - warmthShift) * exposureGain)
+                var b = (((luma + (blue - luma) * (1f + saturationMix) - warmthShift) * exposureGain - 128f) * contrastGain + 128f)
                     .toInt().coerceIn(0, 255)
+                val effectiveHue = hue * background
+                if (abs(effectiveHue) > 0.01f) {
+                    Color.RGBToHSV(r, g, b, hsv)
+                    hsv[0] = (hsv[0] + effectiveHue + 360f) % 360f
+                    val shifted = Color.HSVToColor(Color.alpha(pixel), hsv)
+                    r = Color.red(shifted)
+                    g = Color.green(shifted)
+                    b = Color.blue(shifted)
+                }
                 row[x] = Color.argb(Color.alpha(pixel), r, g, b)
             }
             output.setPixels(row, 0, width, 0, y, width, 1)
