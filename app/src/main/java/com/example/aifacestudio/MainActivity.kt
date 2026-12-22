@@ -696,7 +696,18 @@ private fun FaceStudioApp() {
             }
         }
     }
-    DisposableEffect(hairSegmenter) { onDispose { hairSegmenter?.close() } }
+    DisposableEffect(hairSegmenter) {
+        val segmenterToClose = hairSegmenter
+        onDispose {
+            if (segmenterToClose != null) {
+                // A synchronous MediaPipe call cannot be interrupted by coroutine cancellation.
+                // Defer native close until the serialized call has returned, without blocking UI.
+                scope.launch(NonCancellable + Dispatchers.IO) {
+                    hairSegmentationMutex.withLock { segmenterToClose.close() }
+                }
+            }
+        }
+    }
     LaunchedEffect(tab, context) {
         if (tab == EditorTab.AGE && ageProcessor == null && !ageModelLoading) {
             ageModelLoading = true
