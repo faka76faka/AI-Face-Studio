@@ -65,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -445,18 +446,14 @@ private data class BeautyPreset(
 )
 
 private val beautyPresets = listOf(
-    BeautyPreset("Оригинал", Preset.ORIGINAL, 0f, 1f, 0f, 0f, 0f, 0f, 0f),
-    BeautyPreset("Естественный", Preset.FADE, 0.025f, 1.04f, 0.04f, 0.30f, 0.08f, 0.04f, 0.10f),
-    BeautyPreset("Гладкая кожа", Preset.WARM, 0.025f, 1.02f, 0.06f, 0.85f, 0.03f, 0.04f, 0.12f),
-    BeautyPreset("Glamour", Preset.ROSE, 0.04f, 1.16f, 0.04f, 0.60f, 0.48f, 0.52f, 0.38f),
-    BeautyPreset("Свежесть", Preset.GOLDEN, 0.07f, 1.10f, 0.02f, 0.42f, 0.28f, 0.16f, 0.30f),
-    BeautyPreset("Золотой час", Preset.GOLDEN, 0.04f, 1.08f, 0.10f, 0.18f, 0.12f, 0.08f, 0.12f),
-    BeautyPreset("Розовый свет", Preset.ROSE, 0.02f, 1.12f, 0.02f, 0.38f, 0.32f, 0.30f, 0.22f),
-    BeautyPreset("Винтаж", Preset.VINTAGE, 0.01f, 0.92f, 0.08f, 0.12f, 0.06f, 0.05f, 0.08f),
-    BeautyPreset("Сочный цвет", Preset.VIVID, 0.02f, 1.18f, 0f, 0.16f, 0.12f, 0.10f, 0.16f),
-    BeautyPreset("Матовый портрет", Preset.MATTE, 0.03f, 0.96f, 0.02f, 0.32f, 0.14f, 0.12f, 0.18f),
-    BeautyPreset("Драматичный", Preset.DRAMA, -0.01f, 1.08f, -0.02f, 0.22f, 0.08f, 0.08f, 0.14f),
-    BeautyPreset("Бирюзовый кино", Preset.TEAL, 0.01f, 1.10f, -0.04f, 0.18f, 0.08f, 0.06f, 0.12f)
+    BeautyPreset("Без изменений", Preset.ORIGINAL, 0f, 1f, 0f, 0f, 0f, 0f, 0f),
+    BeautyPreset("Естественный", Preset.ORIGINAL, 0.015f, 1.02f, 0.015f, 0.28f, 0.05f, 0.03f, 0.10f),
+    BeautyPreset("Гладкая кожа", Preset.ORIGINAL, 0.01f, 1.01f, 0f, 0.78f, 0.02f, 0.02f, 0.08f),
+    BeautyPreset("Свежесть", Preset.ORIGINAL, 0.035f, 1.05f, 0.015f, 0.36f, 0.20f, 0.08f, 0.24f),
+    BeautyPreset("Мягкий макияж", Preset.ORIGINAL, 0.01f, 1.03f, 0.01f, 0.22f, 0.24f, 0.26f, 0.20f),
+    BeautyPreset("Выразительный взгляд", Preset.ORIGINAL, 0.005f, 1.02f, 0f, 0.16f, 0.04f, 0.04f, 0.48f),
+    BeautyPreset("Ровный тон", Preset.ORIGINAL, 0.015f, 1.02f, 0f, 0.58f, 0.10f, 0.05f, 0.12f),
+    BeautyPreset("Нежный румянец", Preset.ORIGINAL, 0.01f, 1.03f, 0.01f, 0.20f, 0.34f, 0.08f, 0.12f)
 )
 
 @Composable
@@ -642,8 +639,17 @@ private fun FaceStudioApp() {
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var selected by remember { mutableStateOf(Preset.ORIGINAL) }
     var tab by remember { mutableStateOf(EditorTab.LOOKS) }
+    val visibleTabs = remember { EditorTab.entries.filter { it != EditorTab.FILTERS } }
     val categoryListState = rememberLazyListState()
-    LaunchedEffect(tab) { categoryListState.animateScrollToItem(tab.ordinal) }
+    LaunchedEffect(tab) { categoryListState.animateScrollToItem(visibleTabs.indexOf(tab).coerceAtLeast(0)) }
+    var previewZoom by remember { mutableFloatStateOf(1f) }
+    var previewPanX by remember { mutableFloatStateOf(0f) }
+    var previewPanY by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(original) {
+        previewZoom = 1f
+        previewPanX = 0f
+        previewPanY = 0f
+    }
     var brightness by remember { mutableFloatStateOf(0f) }
     var saturation by remember { mutableFloatStateOf(1f) }
     var warmth by remember { mutableFloatStateOf(0f) }
@@ -1315,8 +1321,8 @@ private fun FaceStudioApp() {
         ) { padding ->
             BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
                 val expandedLayout = maxWidth >= 600.dp
-                val previewHeight = (maxHeight * if (expandedLayout) 0.58f else 0.48f)
-                    .coerceIn(if (expandedLayout) 360.dp else 280.dp, if (expandedLayout) 600.dp else 420.dp)
+                val previewHeight = (maxHeight * if (expandedLayout) 0.68f else 0.62f)
+                    .coerceIn(if (expandedLayout) 420.dp else 360.dp, if (expandedLayout) 680.dp else 560.dp)
                 Column(
                     Modifier.fillMaxSize()
                         .verticalScroll(rememberScrollState())
@@ -1328,23 +1334,29 @@ private fun FaceStudioApp() {
                         .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
                         .onSizeChanged { previewSize = it }
                         .pointerInput(tab, editorControlsEnabled, previewSize) {
-                            if (tab == EditorTab.TRANSFORM && editorControlsEnabled) {
+                            if (editorControlsEnabled) {
                                 detectTransformGestures { _, pan, zoomChange, _ ->
-                                    val update = updatePhotoCropGesture(
-                                        latestPhotoFinish.cropZoom,
-                                        latestPhotoFinish.cropOffsetX,
-                                        latestPhotoFinish.cropOffsetY,
-                                        pan.x,
-                                        pan.y,
-                                        previewSize.width.toFloat(),
-                                        previewSize.height.toFloat(),
-                                        zoomChange
-                                    )
-                                    photoFinish = latestPhotoFinish.copy(
-                                        cropZoom = update.zoom,
-                                        cropOffsetX = update.offsetX,
-                                        cropOffsetY = update.offsetY
-                                    )
+                                    if (tab == EditorTab.TRANSFORM) {
+                                        val update = updatePhotoCropGesture(
+                                            latestPhotoFinish.cropZoom,
+                                            latestPhotoFinish.cropOffsetX,
+                                            latestPhotoFinish.cropOffsetY,
+                                            pan.x,
+                                            pan.y,
+                                            previewSize.width.toFloat(),
+                                            previewSize.height.toFloat(),
+                                            zoomChange
+                                        )
+                                        photoFinish = latestPhotoFinish.copy(
+                                            cropZoom = update.zoom,
+                                            cropOffsetX = update.offsetX,
+                                            cropOffsetY = update.offsetY
+                                        )
+                                    } else if (tab != EditorTab.RETOUCH && tab != EditorTab.SKIN && tab != EditorTab.SHAPE && tab != EditorTab.HAIR) {
+                                        previewZoom = (previewZoom * zoomChange).coerceIn(1f, 5f)
+                                        previewPanX = (previewPanX + pan.x).coerceIn(-previewSize.width.toFloat() * 2f, previewSize.width.toFloat() * 2f)
+                                        previewPanY = (previewPanY + pan.y).coerceIn(-previewSize.height.toFloat() * 2f, previewSize.height.toFloat() * 2f)
+                                    }
                                 }
                             }
                         }
@@ -1651,6 +1663,8 @@ private fun FaceStudioApp() {
                                                     }
                                                 } catch (cancelled: CancellationException) {
                                                     throw cancelled
+                                                } catch (error: OutOfMemoryError) {
+                                                    Toast.makeText(context, "Недостаточно памяти для ретуши. Уменьши размер фото или закрой другие приложения.", Toast.LENGTH_LONG).show()
                                                 } catch (error: Exception) {
                                                     Toast.makeText(context, "Ошибка обработки кисти: ${error.localizedMessage ?: "неизвестно"}", Toast.LENGTH_LONG).show()
                                                 } finally {
@@ -1792,7 +1806,12 @@ private fun FaceStudioApp() {
                         if (previewBitmap != null) Image(
                             bitmap = previewBitmap.asImageBitmap(),
                             contentDescription = "Предпросмотр фотографии",
-                            modifier = Modifier.fillMaxSize().padding(7.dp),
+                            modifier = Modifier.fillMaxSize().padding(7.dp).graphicsLayer {
+                                scaleX = if (tab == EditorTab.TRANSFORM) photoFinish.cropZoom else previewZoom
+                                scaleY = if (tab == EditorTab.TRANSFORM) photoFinish.cropZoom else previewZoom
+                                translationX = if (tab == EditorTab.TRANSFORM) photoFinish.cropOffsetX else previewPanX
+                                translationY = if (tab == EditorTab.TRANSFORM) photoFinish.cropOffsetY else previewPanY
+                            },
                             contentScale = ContentScale.Fit
                         )
                         if (tab == EditorTab.TRANSFORM && showCropGrid && !showOriginal && previewBitmap != null) {
@@ -1874,7 +1893,7 @@ private fun FaceStudioApp() {
                                 contentPadding = PaddingValues(horizontal = 7.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                items(EditorTab.entries, key = { it.name }) { item ->
+                                items(visibleTabs, key = { it.name }) { item ->
                                     EditorToolTile(
                                         item = item,
                                         selected = tab == item,
@@ -2565,24 +2584,8 @@ private fun FaceStudioApp() {
                         OutlinedButton(onClick = { photoFinish = photoFinish.copy(frameBorder = 0f, framePadding = 0f, frameCorner = 0f, frameShadow = 0f, frameColor = android.graphics.Color.WHITE, frameBackgroundColor = android.graphics.Color.WHITE) }, enabled = editorControlsEnabled, modifier = Modifier.fillMaxWidth()) { Text("Убрать оформление") }
                     }
                     EditorTab.GLASSES -> {
-                        FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = editorControlsEnabled, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
-                        if (detectedFaces.isEmpty()) {
-                            Text("Сначала выбери фото с хорошо видимыми глазами. После распознавания можно примерить оправу.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                        } else {
-                            Text("Вариант оправы", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
-                            val styles = listOf("Классические", "Солнцезащитные", "Тонкая оправа", "Овальные")
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                styles.forEachIndexed { index, label ->
-                                    FilterChip(
-                                        selected = activeSettings.glassesStyle == index,
-                                        onClick = { updateFaceSetting { it.copy(glassesStyle = index) } },
-                                        label = { Text(label) }
-                                    , enabled = editorControlsEnabled)
-                                }
-                            }
-                            Text(if (selectedFaceIndex == -1) "Очки применяются ко всем найденным лицам." else "Очки применяются только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = { updateFaceSetting { it.copy(glassesStyle = -1) } }, enabled = editorControlsEnabled) { Text("Снять очки") }
-                        }
+                        Text("Примерка оправ временно отключена.", color = Color(0xFF596276), style = MaterialTheme.typography.titleSmall)
+                        Text("Текущий вариант рисует контуры поверх глаз и не выглядит как настоящие очки. Инструмент вернётся после реализации реалистичной посадки оправы с учётом перспективы и переносицы.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                     }
                     EditorTab.AGE -> {
                         FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = editorControlsEnabled, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
@@ -4657,7 +4660,7 @@ private fun applyFaceEffects(
             val bounds = face.bounds
             val radiusX = ((rightX - leftX) * 0.78f).coerceAtLeast(6f)
             val radiusY = (bounds.height() * 0.105f).coerceAtLeast(5f)
-            val lift = bounds.height() * 0.025f * amount
+            val lift = bounds.height() * 0.045f * amount
             val x0 = (centerX - radiusX).toInt().coerceIn(1, width - 2)
             val x1 = (centerX + radiusX).toInt().coerceIn(1, width - 2)
             val y0 = (centerY - radiusY).toInt().coerceIn(1, height - 2)
@@ -4701,7 +4704,7 @@ private fun applyFaceEffects(
     }
     try {
         output.setPixels(result, 0, width, 0, 0, width, height)
-        drawGlassesOverlay(output, faceGeometries, safeSettings, checkCancelled)
+        // Glasses are not rasterized until perspective-aware fitting is implemented.
         return output
     } catch (_: OutOfMemoryError) {
         if (!output.isRecycled) output.recycle()
