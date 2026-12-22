@@ -349,6 +349,7 @@ private data class EditorSnapshot(
     val brushSize: Float,
     val brushStrength: Float,
     val faceSettings: List<FaceEffectSettings>,
+    val faceSettingsBounds: List<FaceOrderBounds>,
     val selectedFaceIndex: Int,
     val portraitMask: PortraitMask?,
     val backgroundBlur: Float,
@@ -1090,6 +1091,7 @@ private fun FaceStudioApp() {
         brushSize = brushSize,
         brushStrength = brushStrength,
         faceSettings = faceSettings.toList(),
+        faceSettingsBounds = faceSettingsBounds.toList(),
         selectedFaceIndex = selectedFaceIndex,
         portraitMask = portraitMask,
         backgroundBlur = backgroundBlur,
@@ -1110,6 +1112,7 @@ private fun FaceStudioApp() {
         brushSize = snapshot.brushSize
         brushStrength = snapshot.brushStrength
         faceSettings = snapshot.faceSettings
+        faceSettingsBounds = snapshot.faceSettingsBounds
         selectedFaceIndex = snapshot.selectedFaceIndex
         portraitMask = snapshot.portraitMask
         backgroundBlur = snapshot.backgroundBlur
@@ -1133,6 +1136,7 @@ private fun FaceStudioApp() {
         brushSize != saved.brushSize ||
         brushStrength != saved.brushStrength ||
         faceSettings != saved.faceSettings ||
+        faceSettingsBounds != saved.faceSettingsBounds ||
         selectedFaceIndex != saved.selectedFaceIndex ||
         portraitMask !== saved.portraitMask ||
         backgroundBlur != saved.backgroundBlur ||
