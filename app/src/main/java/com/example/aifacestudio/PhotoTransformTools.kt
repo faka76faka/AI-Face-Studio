@@ -9,7 +9,10 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 private const val TRANSFORM_PIXEL_LIMIT = 16_000_000L
 internal fun applyPhotoTransform(source: Bitmap, rotationDegrees: Float, straightenDegrees: Float, flipHorizontal: Boolean, flipVertical: Boolean, cropAspectRatio: Float, cropZoom: Float, cropOffsetX: Float, cropOffsetY: Float, checkCancelled: () -> Unit = {}): Bitmap {
-    val angle = (rotationDegrees + straightenDegrees).let { ((it % 360f) + 360f) % 360f }
+    if (source.isRecycled || source.width <= 0 || source.height <= 0) return source
+    val rotation = rotationDegrees.takeIf { it.isFinite() }?.coerceIn(-180f, 180f) ?: 0f
+    val straighten = straightenDegrees.takeIf { it.isFinite() }?.coerceIn(-15f, 15f) ?: 0f
+    val angle = (rotation + straighten).let { ((it % 360f) + 360f) % 360f }
     val ratio = cropAspectRatio.takeIf { it.isFinite() && it > 0.05f }?.coerceIn(0.2f, 5f) ?: 0f
     val zoom = cropZoom.takeIf { it.isFinite() }?.coerceIn(1f, 3f) ?: 1f
     val ox = cropOffsetX.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
@@ -29,7 +32,11 @@ internal fun applyPhotoTransform(source: Bitmap, rotationDegrees: Float, straigh
             val rawHeight = ceil(source.width * sn + source.height * c).toInt().coerceAtLeast(1)
             val area = rawWidth.toLong() * rawHeight.toLong()
             val scale = if (area > TRANSFORM_PIXEL_LIMIT) sqrt(TRANSFORM_PIXEL_LIMIT.toDouble() / area).toFloat() else 1f
-            val output = Bitmap.createBitmap((rawWidth * scale).toInt().coerceAtLeast(1), (rawHeight * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            val output = try {
+                Bitmap.createBitmap((rawWidth * scale).toInt().coerceAtLeast(1), (rawHeight * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            } catch (_: OutOfMemoryError) {
+                return source
+            }
             try {
                 val canvas = Canvas(output)
                 canvas.translate(output.width / 2f, output.height / 2f)
