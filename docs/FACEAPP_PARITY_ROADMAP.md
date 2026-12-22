@@ -515,4 +515,4 @@ Based on the supplied reference video and current official FaceApp feature descr
 
 - Makeup also includes a restrained upper-eyelid eyeliner tool with five selectable colors. It follows the detected upper eye contour only; the lower contour and eye interior are excluded. Missing or incomplete eye contours safely skip the effect.
 - Eyeliner intensity and color are stored in the same per-face settings as blush and lipstick, so multi-face selection, reset and snapshot history remain consistent.
-
+- Added a soft upper-eyelid eyeshadow band with five selectable colors. It follows the detected upper eyelid arc, tapers at the corners, and fades upward; it does not fill the eye interior. Intensity and color are per-face settings and are included in normal reset/history behavior.
