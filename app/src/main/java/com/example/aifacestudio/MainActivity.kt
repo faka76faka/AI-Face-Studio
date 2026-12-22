@@ -4175,6 +4175,9 @@ private fun applyFaceEffects(
         output.setPixels(result, 0, width, 0, 0, width, height)
         drawGlassesOverlay(output, faceGeometries, safeSettings, checkCancelled)
         return output
+    } catch (_: OutOfMemoryError) {
+        if (!output.isRecycled) output.recycle()
+        return source
     } catch (error: Throwable) {
         // Cancellation can happen during the final overlay pass. Do not retain
         // a full-resolution bitmap that will never be handed to the preview.
@@ -4432,6 +4435,9 @@ private fun applyAdjustments(
         AndroidCanvas(output).drawBitmap(source, 0f, 0f, paint)
         checkCancelled()
         return output
+    } catch (_: OutOfMemoryError) {
+        if (!output.isRecycled) output.recycle()
+        return source
     } catch (error: Throwable) {
         // Cancellation is expected during rapid slider movement. Release the
         // abandoned render instead of leaking a full-resolution bitmap.
@@ -4459,6 +4465,9 @@ private fun applyPreset(
         AndroidCanvas(output).drawBitmap(source, 0f, 0f, paint)
         checkCancelled()
         return output
+    } catch (_: OutOfMemoryError) {
+        if (!output.isRecycled) output.recycle()
+        return source
     } catch (error: Throwable) {
         if (!output.isRecycled) output.recycle()
         throw error
@@ -4521,6 +4530,9 @@ private fun renderPreviewBitmap(
         )
         if (result !== previewSource && !previewSource.isRecycled) previewSource.recycle()
         return result
+    } catch (_: OutOfMemoryError) {
+        if (!previewSource.isRecycled) previewSource.recycle()
+        return source
     } catch (error: Throwable) {
         if (!previewSource.isRecycled) previewSource.recycle()
         throw error
@@ -4979,6 +4991,8 @@ private fun applyDetailEnhancement(source: Bitmap, amount: Float, checkCancelled
     }
         keepOutput = true
         return output
+    } catch (_: OutOfMemoryError) {
+        return source
     } finally {
         if (!keepOutput && !output.isRecycled) output.recycle()
     }
@@ -5044,6 +5058,8 @@ private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int, checkCance
     }
         keepOutput = true
         return output
+    } catch (_: OutOfMemoryError) {
+        return source
     } finally {
         if (!keepOutput && !output.isRecycled) output.recycle()
     }
