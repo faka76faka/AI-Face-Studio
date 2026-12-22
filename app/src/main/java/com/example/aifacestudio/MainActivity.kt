@@ -4361,6 +4361,10 @@ private fun FaceSelector(
                         }
                         value = generatedThumbnail
                         generatedThumbnail = null
+                    } catch (_: OutOfMemoryError) {
+                        // Face chips are optional UI decoration. Skip the
+                        // thumbnail instead of failing the editor coroutine.
+                        value = null
                     } finally {
                         generatedThumbnail?.takeIf { it !== bitmap && !it.isRecycled }?.recycle()
                     }
@@ -4667,6 +4671,9 @@ private fun saveBitmap(context: android.content.Context, bitmap: Bitmap, format:
             }
         }
         true
+    } catch (_: OutOfMemoryError) {
+        outputUri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
+        false
     } catch (_: Exception) {
         outputUri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
         false
