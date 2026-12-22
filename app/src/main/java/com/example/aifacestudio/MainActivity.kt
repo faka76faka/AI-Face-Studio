@@ -263,11 +263,25 @@ private val hairColors = listOf(
 
 private data class FaceEffectSettings(val smoothing: Float = 0f, val wrinkleReduction: Float = 0f, val blush: Float = 0f, val blushColor: Int = android.graphics.Color.rgb(224, 112, 132), val lipstick: Float = 0f, val lipstickColor: Int = android.graphics.Color.rgb(176, 48, 82), val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val noseTipLift: Float = 0f, val noseShortening: Float = 0f, val lipPlump: Float = 0f, val lipWidth: Float = 0f, val eyeSpacing: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val rednessReduction: Float = 0f, val shineControl: Float = 0f, val eyeWhitesBrightening: Float = 0f, val teethWhitening: Float = 0f, val eyeLiner: Float = 0f, val eyeLinerColor: Int = android.graphics.Color.rgb(55, 42, 48), val eyeShadow: Float = 0f, val eyeShadowColor: Int = android.graphics.Color.rgb(132, 91, 115), val lipGloss: Float = 0f, val lipLiner: Float = 0f, val lipLinerColor: Int = android.graphics.Color.rgb(125, 65, 68), val lashEnhancement: Float = 0f, val eyebrowTint: Float = 0f, val eyebrowColor: Int = android.graphics.Color.rgb(75, 48, 38), val foundation: Float = 0f, val contour: Float = 0f, val highlight: Float = 0f, val tan: Float = 0f, val concealer: Float = 0f, val eyeClarity: Float = 0f, val lipSaturation: Float = 0f, val faceSlimming: Float = 0f, val jawSlimming: Float = 0f, val chinLength: Float = 0f, val eyeEnlarge: Float = 0f, val cheekVolume: Float = 0f, val foreheadHeight: Float = 0f, val glassesStyle: Int = -1)
 
+private data class PhotoFinishingSettings(
+    val contrast: Float = 0f,
+    val highlights: Float = 0f,
+    val shadows: Float = 0f,
+    val whites: Float = 0f,
+    val blacks: Float = 0f,
+    val vibrance: Float = 0f,
+    val tint: Float = 0f,
+    val fade: Float = 0f,
+    val vignette: Float = 0f,
+    val grain: Float = 0f
+)
+
 private data class EditorSnapshot(
     val preset: Preset,
     val brightness: Float,
     val saturation: Float,
     val warmth: Float,
+    val photoFinish: PhotoFinishingSettings,
     val brushSize: Float,
     val brushStrength: Float,
     val faceSettings: List<FaceEffectSettings>,
@@ -551,6 +565,7 @@ private fun FaceStudioApp() {
     var brightness by remember { mutableFloatStateOf(0f) }
     var saturation by remember { mutableFloatStateOf(1f) }
     var warmth by remember { mutableFloatStateOf(0f) }
+    var photoFinish by remember { mutableStateOf(PhotoFinishingSettings()) }
     var showOriginal by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var detectedFaces by remember { mutableStateOf<List<Face>>(emptyList()) }
@@ -930,6 +945,7 @@ private fun FaceStudioApp() {
         brightness = 0f
         saturation = 1f
         warmth = 0f
+        photoFinish = PhotoFinishingSettings()
         portraitMask = null
         backgroundBlur = 0.65f
         hairMask = null
@@ -969,6 +985,7 @@ private fun FaceStudioApp() {
         brightness = brightness,
         saturation = saturation,
         warmth = warmth,
+        photoFinish = photoFinish,
         brushSize = brushSize,
         brushStrength = brushStrength,
         faceSettings = faceSettings.toList(),
@@ -988,6 +1005,7 @@ private fun FaceStudioApp() {
         brightness = snapshot.brightness
         saturation = snapshot.saturation
         warmth = snapshot.warmth
+        photoFinish = snapshot.photoFinish
         brushSize = snapshot.brushSize
         brushStrength = snapshot.brushStrength
         faceSettings = snapshot.faceSettings
@@ -1010,6 +1028,7 @@ private fun FaceStudioApp() {
         brightness != saved.brightness ||
         saturation != saved.saturation ||
         warmth != saved.warmth ||
+        photoFinish != saved.photoFinish ||
         brushSize != saved.brushSize ||
         brushStrength != saved.brushStrength ||
         faceSettings != saved.faceSettings ||
@@ -1543,7 +1562,7 @@ private fun FaceStudioApp() {
                         var rendered by remember { mutableStateOf<Bitmap?>(null) }
                         var renderedForPhoto by remember { mutableStateOf<Bitmap?>(null) }
                         var renderedForSource by remember { mutableStateOf<Bitmap?>(null) }
-                        LaunchedEffect(photo, renderSource, selected, brightness, saturation, warmth, showOriginal, faceSettings, renderFaces, portraitMask, backgroundBlur, hairMask, selectedHairColor, portraitDetail, hairSmoothness, hairShine) {
+                        LaunchedEffect(photo, renderSource, selected, brightness, saturation, warmth, photoFinish, showOriginal, faceSettings, renderFaces, portraitMask, backgroundBlur, hairMask, selectedHairColor, portraitDetail, hairSmoothness, hairShine) {
                             // A previous preview is recycled when its source bitmap changes.
                             // Switch the displayed reference to the new source first, otherwise
                             // Compose can briefly try to draw that already-recycled preview.
@@ -1563,7 +1582,7 @@ private fun FaceStudioApp() {
                                     val result = withContext(Dispatchers.Default) {
                                         val renderContext = currentCoroutineContext()
                                         renderPreviewBitmap(
-                                            renderSource, selected, brightness, saturation, warmth,
+                                            renderSource, selected, brightness, saturation, warmth, photoFinish,
                                             renderFaces, faceSettings, portraitMask, backgroundBlur, hairMask,
                                             selectedHairColor, hairSmoothness, hairShine, portraitDetail
                                         ) { renderContext.ensureActive() }.also { pendingBitmap = it }
@@ -1794,10 +1813,22 @@ private fun FaceStudioApp() {
                     }
                     EditorTab.LIGHT -> {
                         AdjustmentSlider("Яркость", brightness, -0.35f..0.35f, enabled = editorControlsEnabled) { brightness = it }
+                        AdjustmentSlider("Контраст", photoFinish.contrast, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(contrast = it) }
+                        AdjustmentSlider("Света", photoFinish.highlights, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(highlights = it) }
+                        AdjustmentSlider("Тени", photoFinish.shadows, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(shadows = it) }
+                        AdjustmentSlider("Белые", photoFinish.whites, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(whites = it) }
+                        AdjustmentSlider("Чёрные", photoFinish.blacks, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(blacks = it) }
+                        Divider(color = Color(0xFFE8EAF1))
+                        Text("ФИНИШ ФОТОГРАФИИ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        AdjustmentSlider("Виньетка", photoFinish.vignette, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vignette = it) }
+                        AdjustmentSlider("Плёночное зерно", photoFinish.grain, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(grain = it) }
                     }
                     EditorTab.COLOR -> {
                         AdjustmentSlider("Насыщенность", saturation, 0f..2f, enabled = editorControlsEnabled) { saturation = it }
                         AdjustmentSlider("Теплота", warmth, -0.5f..0.5f, enabled = editorControlsEnabled) { warmth = it }
+                        AdjustmentSlider("Сочность цвета", photoFinish.vibrance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vibrance = it) }
+                        AdjustmentSlider("Зелёный ↔ пурпурный", photoFinish.tint, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(tint = it) }
+                        AdjustmentSlider("Матовость", photoFinish.fade, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(fade = it) }
                     }
                     EditorTab.SKIN -> {
                         FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = editorControlsEnabled, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
@@ -2312,7 +2343,7 @@ private fun FaceStudioApp() {
                                         val result = withContext(Dispatchers.Default) {
                                             val renderContext = currentCoroutineContext()
                                             renderExportBitmap(
-                                                sourcePhoto, exportPreset, exportBrightness, exportSaturation, exportWarmth,
+                                                sourcePhoto, exportPreset, exportBrightness, exportSaturation, exportWarmth, photoFinish,
                                                 exportFaces, exportFaceSettings, exportMask, exportBlur, exportHairMask,
                                                 exportHairColor, exportHairSmoothness, exportHairShine, exportDetail,
                                                 checkCancelled = { renderContext.ensureActive() }
@@ -4204,6 +4235,7 @@ private fun renderPreviewBitmap(
     brightness: Float,
     saturation: Float,
     warmth: Float,
+    photoFinish: PhotoFinishingSettings,
     faces: List<Face>,
     faceSettings: List<FaceEffectSettings>,
     portraitMask: PortraitMask?,
@@ -4219,7 +4251,7 @@ private fun renderPreviewBitmap(
     val scale = minOf(1f, maxPreviewDimension / maxOf(source.width, source.height).toFloat())
     if (scale >= 1f) {
         return renderExportBitmap(
-            source, preset, brightness, saturation, warmth, faces, faceSettings,
+            source, preset, brightness, saturation, warmth, photoFinish, faces, faceSettings,
             portraitMask, backgroundBlur, hairMask, hairColor, hairSmoothness, hairShine,
             detail, checkCancelled
         )
@@ -4234,7 +4266,7 @@ private fun renderPreviewBitmap(
     )
     try {
         val result = renderExportBitmap(
-            previewSource, preset, brightness, saturation, warmth, emptyList(), faceSettings,
+            previewSource, preset, brightness, saturation, warmth, photoFinish, emptyList(), faceSettings,
             portraitMask, backgroundBlur, hairMask, hairColor, hairSmoothness, hairShine,
             detail, checkCancelled,
             faceGeometryOverride = faces.map { face ->
@@ -4281,6 +4313,12 @@ private fun renderExportBitmap(
         advance(applyPreset(current, preset, checkCancelled))
         checkCancelled()
         advance(applyAdjustments(current, brightness, saturation, warmth, checkCancelled))
+        checkCancelled()
+        advance(applyPhotoTone(current, photoFinish.contrast, photoFinish.highlights, photoFinish.shadows, photoFinish.whites, photoFinish.blacks, checkCancelled))
+        checkCancelled()
+        advance(applyPhotoColor(current, photoFinish.vibrance, photoFinish.tint, photoFinish.fade, checkCancelled))
+        checkCancelled()
+        advance(applyPhotoFinish(current, photoFinish.vignette, photoFinish.grain, checkCancelled))
         checkCancelled()
         advance(applyFaceEffects(current, faces, faceSettings, checkCancelled, faceGeometryOverride))
         checkCancelled()
