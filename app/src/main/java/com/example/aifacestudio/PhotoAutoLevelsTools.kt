@@ -43,7 +43,11 @@ internal fun applyPhotoAutoLevels(
         if (cumulative > samples - highTarget) { high = i; break }
     }
     if (high - low < 24) return source
-    val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    val output = try {
+        Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     val scale = 255f / (high - low).toFloat()
     try {
         for (y in 0 until source.height) {
