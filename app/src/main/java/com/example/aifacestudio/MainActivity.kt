@@ -1088,7 +1088,12 @@ private fun FaceStudioApp() {
                                     saturation = look.saturation
                                     warmth = look.warmth
                                     faceSettings = List(detectedFaces.size) {
-                                        FaceEffectSettings(look.smoothing, look.blush, look.lipstick, look.eyes)
+                                        FaceEffectSettings(
+                                            smoothing = look.smoothing,
+                                            blush = look.blush,
+                                            lipstick = look.lipstick,
+                                            eyeBrightening = look.eyes
+                                        )
                                     }
                                     selectedFaceIndex = -1
                                 }
