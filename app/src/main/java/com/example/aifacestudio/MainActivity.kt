@@ -25,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -641,6 +642,8 @@ private fun FaceStudioApp() {
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var selected by remember { mutableStateOf(Preset.ORIGINAL) }
     var tab by remember { mutableStateOf(EditorTab.LOOKS) }
+    val categoryListState = rememberLazyListState()
+    LaunchedEffect(tab) { categoryListState.animateScrollToItem(tab.ordinal) }
     var brightness by remember { mutableFloatStateOf(0f) }
     var saturation by remember { mutableFloatStateOf(1f) }
     var warmth by remember { mutableFloatStateOf(0f) }
@@ -1865,11 +1868,13 @@ private fun FaceStudioApp() {
                                 )
                             }
                             Spacer(Modifier.height(6.dp))
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 7.dp),
+                            LazyRow(
+                                state = categoryListState,
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(horizontal = 7.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                EditorTab.entries.forEach { item ->
+                                items(EditorTab.entries, key = { it.name }) { item ->
                                     EditorToolTile(
                                         item = item,
                                         selected = tab == item,
