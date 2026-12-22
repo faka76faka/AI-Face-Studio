@@ -261,7 +261,7 @@ private fun BeautyPresetCard(
                 // The original preset and neutral adjustments can return the input
                 // bitmap unchanged. The card owns its preview, never the photo or
                 // a temporary thumbnail that is recycled in this finally block.
-                if (adjustedBitmap === source || adjustedBitmap === thumb) {
+                if (adjustedBitmap === source || adjustedBitmap === thumb || adjustedBitmap === presetBitmap) {
                     adjustedBitmap.copy(Bitmap.Config.ARGB_8888, false)
                 } else {
                     adjustedBitmap
@@ -2459,10 +2459,17 @@ private fun applyAdjustments(
             0f, 0f, 0f, 1f, 0f
         )))
     }
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { colorFilter = ColorMatrixColorFilter(matrix) }
-    AndroidCanvas(output).drawBitmap(source, 0f, 0f, paint)
-    checkCancelled()
-    return output
+    try {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { colorFilter = ColorMatrixColorFilter(matrix) }
+        AndroidCanvas(output).drawBitmap(source, 0f, 0f, paint)
+        checkCancelled()
+        return output
+    } catch (error: Throwable) {
+        // Cancellation is expected during rapid slider movement. Release the
+        // abandoned render instead of leaking a full-resolution bitmap.
+        if (!output.isRecycled) output.recycle()
+        throw error
+    }
 }
 
 private fun applyPreset(
