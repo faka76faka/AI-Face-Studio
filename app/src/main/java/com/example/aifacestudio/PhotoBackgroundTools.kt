@@ -34,25 +34,21 @@ internal fun applyPortraitBackgroundFinish(
     } catch (_: OutOfMemoryError) {
         return source
     }
-    val row = IntArray(width)
-    val mapX = IntArray(width) { x ->
-        ((x.toLong() * maskWidth) / width).toInt().coerceIn(0, maskWidth - 1)
-    }
-    val mapY = IntArray(height) { y ->
-        ((y.toLong() * maskHeight) / height).toInt().coerceIn(0, maskHeight - 1)
-    }
     val exposureScale = 0.20f
     val saturationScale = 0.42f
     val warmthScale = 10f
     var keepOutput = false
     try {
+        val row = IntArray(width)
         for (y in 0 until height) {
             if ((y and 7) == 0) checkCancelled()
             source.getPixels(row, 0, width, 0, y, width, 1)
-            val maskRow = mapY[y] * maskWidth
+            val maskY = ((y.toLong() * maskHeight) / height).toInt().coerceIn(0, maskHeight - 1)
+            val maskRow = maskY * maskWidth
             for (x in 0 until width) {
                 if ((x and 255) == 0) checkCancelled()
-                val raw = confidence[maskRow + mapX[x]]
+                val maskX = ((x.toLong() * maskWidth) / width).toInt().coerceIn(0, maskWidth - 1)
+                val raw = confidence[maskRow + maskX]
                 // Invalid model values are treated as foreground for safety.
                 val foreground = if (raw.isFinite()) {
                     ((raw.coerceIn(0f, 1f) - 0.30f) / 0.42f).coerceIn(0f, 1f)
