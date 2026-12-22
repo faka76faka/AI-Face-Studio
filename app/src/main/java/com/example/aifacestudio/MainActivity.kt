@@ -1311,25 +1311,33 @@ private fun FaceStudioApp() {
                                                     var scaledBase: Bitmap? = null
                                                     var scaledOriginal: Bitmap? = null
                                                     try {
-                                                        withContext(Dispatchers.Default) {
-                                                            scaledBase = Bitmap.createScaledBitmap(base, targetWidth, targetHeight, true)
-                                                            currentCoroutineContext().ensureActive()
-                                                            // When editing the untouched photo, both preview layers are
-                                                            // identical. Reuse one scaled bitmap instead of allocating two.
-                                                            scaledOriginal = if (untouched === base) {
-                                                                scaledBase
-                                                            } else {
-                                                                untouched?.takeUnless { it.isRecycled }?.let {
-                                                                    Bitmap.createScaledBitmap(it, targetWidth, targetHeight, true)
+                                                        try {
+                                                            withContext(Dispatchers.Default) {
+                                                                scaledBase = Bitmap.createScaledBitmap(base, targetWidth, targetHeight, true)
+                                                                currentCoroutineContext().ensureActive()
+                                                                // When editing the untouched photo, both preview layers are
+                                                                // identical. Reuse one scaled bitmap instead of allocating two.
+                                                                scaledOriginal = if (untouched === base) {
+                                                                    scaledBase
+                                                                } else {
+                                                                    untouched?.takeUnless { it.isRecycled }?.let {
+                                                                        Bitmap.createScaledBitmap(it, targetWidth, targetHeight, true)
+                                                                    }
                                                                 }
                                                             }
-                                                        }
-                                                        // A new gesture/photo may supersede setup before the worker returns.
-                                                        if (strokeBase === base && path.isNotEmpty()) {
-                                                            previewBase = scaledBase
-                                                            previewOriginal = scaledOriginal ?: untouched
-                                                            scaledBase = null
-                                                            scaledOriginal = null
+                                                            // A new gesture/photo may supersede setup before the worker returns.
+                                                            if (strokeBase === base && path.isNotEmpty()) {
+                                                                previewBase = scaledBase
+                                                                previewOriginal = scaledOriginal ?: untouched
+                                                                scaledBase = null
+                                                                scaledOriginal = null
+                                                            }
+                                                        } catch (_: OutOfMemoryError) {
+                                                            // Preview downscaling is optional. If the device cannot allocate
+                                                            // the temporary preview layers, keep the editor alive and let the
+                                                            // final stroke use the normal full-resolution path.
+                                                            previewBase = null
+                                                            previewOriginal = null
                                                         }
                                                     } finally {
                                                         scaledBase?.takeIf { it !== base && !it.isRecycled }?.recycle()
