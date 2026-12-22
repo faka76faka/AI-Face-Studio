@@ -24,7 +24,11 @@ internal fun applyPhotoTone(
     val b = blacks.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
     if (c == 0f && h == 0f && s == 0f && w == 0f && b == 0f) return source
     if (source.isRecycled || source.width <= 0 || source.height <= 0) return source
-    val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    val output = try {
+        Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     val row = IntArray(source.width)
     try {
         val contrastFactor = 1f + c * 0.85f
