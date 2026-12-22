@@ -146,10 +146,52 @@ internal fun smoothSkinStroke(
     val original = IntArray(area.toInt())
     source.getPixels(original, 0, rw, left, top, rw, rh)
     val face = ByteArray(area.toInt())
+    // Precompute mask-grid coordinates once per axis. The previous per-pixel
+    // sampler repeated coordinate scaling, clamping and floor operations for
+    // every pixel in the brush region, even though X/Y mappings are separable.
+    val maskX0 = IntArray(rw)
+    val maskX1 = IntArray(rw)
+    val maskTx = FloatArray(rw)
+    for (x in 0 until rw) {
+        val fx = ((left + x + 0.5f) * maskWidth / w - 0.5f).coerceIn(0f, (maskWidth - 1).toFloat())
+        val x0 = kotlin.math.floor(fx).toInt()
+        maskX0[x] = x0
+        maskX1[x] = min(maskWidth - 1, x0 + 1)
+        maskTx[x] = fx - x0
+    }
+    val maskY0 = IntArray(rh)
+    val maskY1 = IntArray(rh)
+    val maskTy = FloatArray(rh)
+    for (y in 0 until rh) {
+        val fy = ((top + y + 0.5f) * maskHeight / h - 0.5f).coerceIn(0f, (maskHeight - 1).toFloat())
+        val y0 = kotlin.math.floor(fy).toInt()
+        maskY0[y] = y0
+        maskY1[y] = min(maskHeight - 1, y0 + 1)
+        maskTy[y] = fy - y0
+    }
     for (y in 0 until rh) {
         checkCancelled()
+        val row0 = maskY0[y] * maskWidth
+        val row1 = maskY1[y] * maskWidth
+        val ty = maskTy[y]
+        val inverseTy = 1f - ty
         for (x in 0 until rw) {
-            face[y * rw + x] = (sampleFaceMaskCoverage(faceMask, maskWidth, maskHeight, w, h, left + x, top + y) * 255f).toInt().coerceIn(0, 255).toByte()
+            val x0 = maskX0[x]
+            val x1 = maskX1[x]
+            val tx = maskTx[x]
+            val inverseTx = 1f - tx
+            val raw00 = faceMask[row0 + x0]
+            val raw10 = faceMask[row0 + x1]
+            val raw01 = faceMask[row1 + x0]
+            val raw11 = faceMask[row1 + x1]
+            val v00 = if (raw00.isFinite()) raw00.coerceIn(0f, 1f) else 0f
+            val v10 = if (raw10.isFinite()) raw10.coerceIn(0f, 1f) else 0f
+            val v01 = if (raw01.isFinite()) raw01.coerceIn(0f, 1f) else 0f
+            val v11 = if (raw11.isFinite()) raw11.coerceIn(0f, 1f) else 0f
+            val upper = v00 * inverseTx + v10 * tx
+            val lower = v01 * inverseTx + v11 * tx
+            val coverage = (upper * inverseTy + lower * ty).coerceIn(0f, 1f)
+            face[y * rw + x] = (coverage * 255f).toInt().coerceIn(0, 255).toByte()
         }
     }
     val out = try {
