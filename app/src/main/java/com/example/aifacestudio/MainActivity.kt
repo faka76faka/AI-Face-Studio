@@ -261,7 +261,7 @@ private val hairColors = listOf(
     "Фиолетовый" to android.graphics.Color.rgb(120, 70, 165)
 )
 
-private data class FaceEffectSettings(val smoothing: Float = 0f, val wrinkleReduction: Float = 0f, val blush: Float = 0f, val blushColor: Int = android.graphics.Color.rgb(224, 112, 132), val lipstick: Float = 0f, val lipstickColor: Int = android.graphics.Color.rgb(176, 48, 82), val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val rednessReduction: Float = 0f, val shineControl: Float = 0f, val eyeWhitesBrightening: Float = 0f, val teethWhitening: Float = 0f, val eyeLiner: Float = 0f, val eyeLinerColor: Int = android.graphics.Color.rgb(55, 42, 48), val eyeShadow: Float = 0f, val eyeShadowColor: Int = android.graphics.Color.rgb(132, 91, 115), val lipGloss: Float = 0f, val lipLiner: Float = 0f, val lipLinerColor: Int = android.graphics.Color.rgb(125, 65, 68), val lashEnhancement: Float = 0f, val eyebrowTint: Float = 0f, val eyebrowColor: Int = android.graphics.Color.rgb(75, 48, 38), val foundation: Float = 0f, val contour: Float = 0f, val highlight: Float = 0f, val tan: Float = 0f, val concealer: Float = 0f, val faceSlimming: Float = 0f, val jawSlimming: Float = 0f, val chinLength: Float = 0f, val eyeEnlarge: Float = 0f, val cheekVolume: Float = 0f, val foreheadHeight: Float = 0f, val glassesStyle: Int = -1)
+private data class FaceEffectSettings(val smoothing: Float = 0f, val wrinkleReduction: Float = 0f, val blush: Float = 0f, val blushColor: Int = android.graphics.Color.rgb(224, 112, 132), val lipstick: Float = 0f, val lipstickColor: Int = android.graphics.Color.rgb(176, 48, 82), val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val rednessReduction: Float = 0f, val shineControl: Float = 0f, val eyeWhitesBrightening: Float = 0f, val teethWhitening: Float = 0f, val eyeLiner: Float = 0f, val eyeLinerColor: Int = android.graphics.Color.rgb(55, 42, 48), val eyeShadow: Float = 0f, val eyeShadowColor: Int = android.graphics.Color.rgb(132, 91, 115), val lipGloss: Float = 0f, val lipLiner: Float = 0f, val lipLinerColor: Int = android.graphics.Color.rgb(125, 65, 68), val lashEnhancement: Float = 0f, val eyebrowTint: Float = 0f, val eyebrowColor: Int = android.graphics.Color.rgb(75, 48, 38), val foundation: Float = 0f, val contour: Float = 0f, val highlight: Float = 0f, val tan: Float = 0f, val concealer: Float = 0f, val eyeClarity: Float = 0f, val faceSlimming: Float = 0f, val jawSlimming: Float = 0f, val chinLength: Float = 0f, val eyeEnlarge: Float = 0f, val cheekVolume: Float = 0f, val foreheadHeight: Float = 0f, val glassesStyle: Int = -1)
 
 private data class EditorSnapshot(
     val preset: Preset,
@@ -1801,6 +1801,13 @@ private fun FaceStudioApp() {
                             AdjustmentSlider("Осветлить белки глаз", activeSettings.eyeWhitesBrightening, 0f..1f, enabled = editorControlsEnabled) { value ->
                                 updateFaceSetting { settings -> settings.copy(eyeWhitesBrightening = value.coerceIn(0f, 1f)) }
                             }
+                            AdjustmentSlider("Чёткость глаз", activeSettings.eyeClarity, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                updateFaceSetting { settings -> settings.copy(eyeClarity = value.coerceIn(0f, 1f)) }
+                            }
+                            // Eye clarity sharpens only detected eye contours, leaving surrounding skin untouched.
+                            /*
+                                updateFaceSetting { settings -> settings.copy(eyeWhitesBrightening = value.coerceIn(0f, 1f)) }
+                            */
                             Text(if (selectedFaceIndex == -1) "Настройка применяется ко всем найденным лицам." else "Настройка применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Divider(color = Color(0xFFE8EAF1))
                             Text("Локальная кисть", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -2527,6 +2534,67 @@ private fun averagePointY(points: List<android.graphics.PointF>): Float {
  * Brightens only neutral, already-bright pixels inside the detected eye polygons.
  * Dark iris/pupil pixels and saturated makeup are gated out to avoid bleaching the eyes.
  */
+/**
+ * Adds restrained local micro-contrast inside detected eye polygons only.
+ * The immutable source buffer supplies neighbourhood samples so the result
+ * does not sharpen repeatedly as the loop advances.
+ */
+private fun applyEyeClarity(
+    pixels: IntArray,
+    sourcePixels: IntArray,
+    width: Int,
+    height: Int,
+    face: FaceGeometry,
+    amount: Float,
+    checkCancelled: () -> Unit = {}
+) {
+    val strength = amount.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+    if (strength <= 0.001f || width < 3 || height < 3 || pixels.size != sourcePixels.size) return
+    for (eyeType in listOf(FaceContour.LEFT_EYE, FaceContour.RIGHT_EYE)) {
+        checkCancelled()
+        val polygon = face.getContour(eyeType) ?: continue
+        if (polygon.size < 5) continue
+        val left = (polygon.minOf { it.x }.toInt() - 1).coerceIn(1, width - 2)
+        val right = (polygon.maxOf { it.x }.toInt() + 1).coerceIn(1, width - 2)
+        val top = (polygon.minOf { it.y }.toInt() - 1).coerceIn(1, height - 2)
+        val bottom = (polygon.maxOf { it.y }.toInt() + 1).coerceIn(1, height - 2)
+        if (right <= left || bottom <= top) continue
+        for (y in top..bottom) {
+            if ((y - top) % 4 == 0) checkCancelled()
+            for (x in left..right) {
+                if ((x - left) % 96 == 0) checkCancelled()
+                if (!pointInsidePolygon(x + 0.5f, y + 0.5f, polygon)) continue
+                val index = y * width + x
+                val center = sourcePixels[index]
+                val cr = android.graphics.Color.red(center).toFloat()
+                val cg = android.graphics.Color.green(center).toFloat()
+                val cb = android.graphics.Color.blue(center).toFloat()
+                val centerLuma = 0.299f * cr + 0.587f * cg + 0.114f * cb
+                var sum = 0f
+                var weight = 0f
+                for (dy in -1..1) for (dx in -1..1) {
+                    val sample = sourcePixels[(y + dy) * width + x + dx]
+                    val luma = 0.299f * android.graphics.Color.red(sample) +
+                        0.587f * android.graphics.Color.green(sample) +
+                        0.114f * android.graphics.Color.blue(sample)
+                    val spatial = if (dx == 0 && dy == 0) 2f else 1f
+                    sum += luma * spatial
+                    weight += spatial
+                }
+                val localAverage = sum / weight.coerceAtLeast(1f)
+                val detail = (centerLuma - localAverage) * strength * 0.32f
+                // Avoid amplifying sensor noise in very dark eye regions.
+                if (centerLuma < 24f || centerLuma > 242f) continue
+                pixels[index] = android.graphics.Color.rgb(
+                    (cr + detail).toInt().coerceIn(0, 255),
+                    (cg + detail).toInt().coerceIn(0, 255),
+                    (cb + detail).toInt().coerceIn(0, 255)
+                )
+            }
+        }
+    }
+}
+
 private fun applyEyeWhitesBrightening(
     pixels: IntArray,
     width: Int,
@@ -3181,6 +3249,7 @@ private fun applyFaceEffects(
             highlight = safeAmount(effect.highlight),
             tan = safeAmount(effect.tan),
             concealer = safeAmount(effect.concealer),
+            eyeClarity = safeAmount(effect.eyeClarity),
             faceSlimming = safeAmount(effect.faceSlimming),
             jawSlimming = safeAmount(effect.jawSlimming),
             chinLength = safeAmount(effect.chinLength),
@@ -3189,8 +3258,8 @@ private fun applyFaceEffects(
             foreheadHeight = safeAmount(effect.foreheadHeight)
         )
     }
-    if (safeSettings.none { it.smoothing > 0f || it.wrinkleReduction > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.rednessReduction > 0f || it.shineControl > 0f || it.eyeWhitesBrightening > 0f || it.teethWhitening > 0f || it.eyeLiner > 0f || it.eyeShadow > 0f || it.lipGloss > 0f || it.lipLiner > 0f || it.lashEnhancement > 0f || it.eyebrowTint > 0f || it.foundation > 0f || it.contour > 0f || it.highlight > 0f || it.tan > 0f || it.concealer > 0f || it.faceSlimming > 0f || it.jawSlimming > 0f || it.chinLength > 0f || it.eyeEnlarge > 0f || it.cheekVolume > 0f || it.foreheadHeight > 0f || it.glassesStyle >= 0 }) return source
-    val needsImmutableSourcePixels = safeSettings.any { it.smoothing > 0f || it.wrinkleReduction > 0f || it.eyeBrightening > 0f }
+    if (safeSettings.none { it.smoothing > 0f || it.wrinkleReduction > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.rednessReduction > 0f || it.shineControl > 0f || it.eyeWhitesBrightening > 0f || it.teethWhitening > 0f || it.eyeLiner > 0f || it.eyeShadow > 0f || it.lipGloss > 0f || it.lipLiner > 0f || it.lashEnhancement > 0f || it.eyebrowTint > 0f || it.foundation > 0f || it.contour > 0f || it.highlight > 0f || it.tan > 0f || it.concealer > 0f || it.eyeClarity > 0f || it.faceSlimming > 0f || it.jawSlimming > 0f || it.chinLength > 0f || it.eyeEnlarge > 0f || it.cheekVolume > 0f || it.foreheadHeight > 0f || it.glassesStyle >= 0 }) return source
+    val needsImmutableSourcePixels = safeSettings.any { it.smoothing > 0f || it.wrinkleReduction > 0f || it.eyeBrightening > 0f || it.eyeClarity > 0f }
     val pixels = IntArray(pixelCount.toInt())
     source.getPixels(pixels, 0, width, 0, 0, width, height)
     // Smoothing, wrinkle reduction and eye brightening read neighboring pixels
@@ -3403,6 +3472,10 @@ private fun applyFaceEffects(
         if (blushAmount > 0f) {
             applyCheekBlush(result, width, height, face, FaceContour.LEFT_CHEEK, bounds, blushAmount, effect.blushColor, checkCancelled)
             applyCheekBlush(result, width, height, face, FaceContour.RIGHT_CHEEK, bounds, blushAmount, effect.blushColor, checkCancelled)
+        }
+        val eyeClarityAmount = effect.eyeClarity.coerceIn(0f, 1f)
+        if (eyeClarityAmount > 0f) {
+            applyEyeClarity(result, pixels, width, height, face, eyeClarityAmount, checkCancelled)
         }
         val eyeWhitesAmount = effect.eyeWhitesBrightening.coerceIn(0f, 1f)
         if (eyeWhitesAmount > 0f) {
