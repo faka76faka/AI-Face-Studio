@@ -63,6 +63,10 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
         checkCancelled()
         val amount = strength.takeIf { it.isFinite() }?.coerceIn(0f, 1.5f) ?: 0f
         if (amount <= 0.001f || sourceAge.coerceIn(1, 100) == targetAge.coerceIn(1, 100)) return source
+        // Reject invalid image geometry before deriving crop bounds or allocating
+        // the model's fixed-size tensors. Android bitmaps should be positive-sized,
+        // but this keeps the processor fail-safe for stale/recycled UI state.
+        if (source.isRecycled || source.width < 32 || source.height < 32) return source
         val bounds = face.boundingBox
         if (bounds.width() < 16 || bounds.height() < 16) return source
 
@@ -97,6 +101,7 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
             for (tileY in 0..2) {
                 checkCancelled()
                 for (tileX in 0..2) {
+                    checkCancelled()
                     checkCancelled()
                     val originX = tileX * STRIDE
                     val originY = tileY * STRIDE
