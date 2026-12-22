@@ -5038,9 +5038,8 @@ private fun renderPreviewBitmap(
     detail: Float,
     checkCancelled: () -> Unit = {}
 ): Bitmap {
-    val maxPreviewDimension = 1280
-    val scale = minOf(1f, maxPreviewDimension / maxOf(source.width, source.height).toFloat())
-    if (scale >= 1f) {
+    val previewDimensions = calculatePreviewDimensions(source.width, source.height)
+    if (previewDimensions.width == source.width && previewDimensions.height == source.height) {
         return renderExportBitmap(
             source, preset, brightness, saturation, warmth, photoFinish, faces, faceSettings,
             portraitMask, backgroundBlur, hairMask, hairColor, hairSmoothness, hairShine,
@@ -5049,11 +5048,12 @@ private fun renderPreviewBitmap(
     }
 
     checkCancelled()
+    val scale = previewDimensions.width.toFloat() / source.width.toFloat()
     val previewSource = try {
         Bitmap.createScaledBitmap(
             source,
-            (source.width * scale).toInt().coerceAtLeast(1),
-            (source.height * scale).toInt().coerceAtLeast(1),
+            previewDimensions.width,
+            previewDimensions.height,
             true
         )
     } catch (_: OutOfMemoryError) {
