@@ -943,6 +943,7 @@ private fun FaceStudioApp() {
                                         strokeBase = manualEdits ?: original
                                         livePreview = null
                                         previewSetupJob?.cancel()
+                                        previewSetupJob = null
                                         previewBase = null
                                         previewOriginal = null
                                         val base = strokeBase
@@ -961,8 +962,15 @@ private fun FaceStudioApp() {
                                                     try {
                                                         withContext(Dispatchers.Default) {
                                                             scaledBase = Bitmap.createScaledBitmap(base, targetWidth, targetHeight, true)
-                                                            scaledOriginal = untouched?.takeUnless { it.isRecycled }?.let {
-                                                                Bitmap.createScaledBitmap(it, targetWidth, targetHeight, true)
+                                                            currentCoroutineContext().ensureActive()
+                                                            // When editing the untouched photo, both preview layers are
+                                                            // identical. Reuse one scaled bitmap instead of allocating two.
+                                                            scaledOriginal = if (untouched === base) {
+                                                                scaledBase
+                                                            } else {
+                                                                untouched?.takeUnless { it.isRecycled }?.let {
+                                                                    Bitmap.createScaledBitmap(it, targetWidth, targetHeight, true)
+                                                                }
                                                             }
                                                         }
                                                         // A new gesture/photo may supersede setup before the worker returns.
