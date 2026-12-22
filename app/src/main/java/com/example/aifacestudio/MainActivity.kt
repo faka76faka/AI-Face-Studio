@@ -62,6 +62,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -73,6 +74,9 @@ private fun pushBitmapHistory(history: List<Bitmap>, bitmap: Bitmap): List<Bitma
     val retained = ArrayDeque<Bitmap>()
     var bytes = 0L
     for (item in (history + bitmap).asReversed()) {
+        // The same immutable bitmap can appear in adjacent editor states.
+        // Count and retain it once so aliases do not consume the history budget.
+        if (retained.any { it === item }) continue
         val itemBytes = item.allocationByteCount.toLong()
         if (retained.isNotEmpty() && bytes + itemBytes > BITMAP_HISTORY_BUDGET_BYTES) break
         retained.addFirst(item)
@@ -203,6 +207,8 @@ private fun pushSnapshotHistory(history: List<EditorSnapshot>, snapshot: EditorS
     val retained = ArrayDeque<EditorSnapshot>()
     var bytes = 0L
     for (item in (history + snapshot).asReversed()) {
+        // Avoid retaining the same snapshot object twice after no-op apply/restore cycles.
+        if (retained.any { it === item }) continue
         val itemBytes = item.estimatedHistoryBytes()
         if (retained.isNotEmpty() && bytes + itemBytes > SNAPSHOT_HISTORY_BUDGET_BYTES) break
         retained.addFirst(item)
@@ -967,6 +973,8 @@ private fun FaceStudioApp() {
                                                     undoStack = pushBitmapHistory(undoStack, base)
                                                     redoStack = emptyList()
                                                     manualEdits = result
+                                                } catch (cancelled: CancellationException) {
+                                                    throw cancelled
                                                 } catch (error: Exception) {
                                                     Toast.makeText(context, "Ошибка обработки кисти: ${error.localizedMessage ?: "неизвестно"}", Toast.LENGTH_LONG).show()
                                                 } finally {
