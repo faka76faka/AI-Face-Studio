@@ -2958,7 +2958,8 @@ private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int, checkCance
 
 private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float, checkCancelled: () -> Unit = {}): Bitmap {
     val strength = amount.coerceIn(0f, 1f)
-    if (strength <= 0f || mask.width <= 0 || mask.height <= 0) return source
+    if (strength <= 0f || mask.width <= 0 || mask.height <= 0 ||
+        mask.confidence.size.toLong() < mask.width.toLong() * mask.height.toLong()) return source
     val width = source.width
     val height = source.height
     val smallWidth = (width / 12).coerceAtLeast(1)
@@ -3039,7 +3040,9 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
             val sy = sampleY[y]
             for (x in 0 until width) {
                 if (x % 256 == 0) checkCancelled()
-                val confidence = mask.confidence[maskRow + maskX[x]].coerceIn(0f, 1f)
+                val rawConfidence = mask.confidence[maskRow + maskX[x]]
+                // Invalid model values must not turn the foreground into a blur target.
+                val confidence = if (rawConfidence.isFinite()) rawConfidence.coerceIn(0f, 1f) else 1f
                 val foreground = ((confidence - 0.32f) / 0.36f).coerceIn(0f, 1f)
                 val blurMix = (1f - foreground) * strength
                 if (blurMix <= 0.001f) continue
