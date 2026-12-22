@@ -548,7 +548,8 @@ internal fun liquifyStroke(
             val localY = py - top
             for (px in left..right) {
                 if (protectionMask != null && maskX != null && maskY != null) {
-                    if (protectionMask[maskY[localY] * maskWidth + maskX[px - left]] < 0.30f) continue
+                    val destinationCoverage = protectionMask[maskY[localY] * maskWidth + maskX[px - left]]
+                    if (!destinationCoverage.isFinite() || destinationCoverage < 0.30f) continue
                 }
                 val index = (py - top) * regionWidth + (px - left)
                 val total = sumWeight[index]
@@ -564,7 +565,8 @@ internal fun liquifyStroke(
                 if (protectionMask != null) {
                     val sourceMaskX = (sampleX / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
                     val sourceMaskY = (sampleY / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
-                    if (protectionMask[sourceMaskY * maskWidth + sourceMaskX] < 0.30f) continue
+                    val sourceCoverage = protectionMask[sourceMaskY * maskWidth + sourceMaskX]
+                    if (!sourceCoverage.isFinite() || sourceCoverage < 0.30f) continue
                 }
                 val localX = (sampleX - patchLeft).coerceIn(0f, (patchWidth - 1).toFloat())
                 val localY = (sampleY - patchTop).coerceIn(0f, (patchHeight - 1).toFloat())
@@ -580,10 +582,12 @@ internal fun liquifyStroke(
                     val tapMaskX1 = patchMaskX[x1]
                     val tapMaskY0 = patchMaskY!![y0]
                     val tapMaskY1 = patchMaskY[y1]
-                    if (protectionMask[tapMaskY0 * maskWidth + tapMaskX0] < 0.30f ||
-                        protectionMask[tapMaskY0 * maskWidth + tapMaskX1] < 0.30f ||
-                        protectionMask[tapMaskY1 * maskWidth + tapMaskX0] < 0.30f ||
-                        protectionMask[tapMaskY1 * maskWidth + tapMaskX1] < 0.30f) continue
+                    val tap00 = protectionMask[tapMaskY0 * maskWidth + tapMaskX0]
+                    val tap10 = protectionMask[tapMaskY0 * maskWidth + tapMaskX1]
+                    val tap01 = protectionMask[tapMaskY1 * maskWidth + tapMaskX0]
+                    val tap11 = protectionMask[tapMaskY1 * maskWidth + tapMaskX1]
+                    if (!tap00.isFinite() || !tap10.isFinite() || !tap01.isFinite() || !tap11.isFinite() ||
+                        tap00 < 0.30f || tap10 < 0.30f || tap01 < 0.30f || tap11 < 0.30f) continue
                 }
                 val fx = localX - x0
                 val fy = localY - y0
