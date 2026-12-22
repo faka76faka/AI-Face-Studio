@@ -513,6 +513,10 @@ private fun FaceStudioApp() {
     var manualEdits by remember { mutableStateOf<Bitmap?>(null) }
     var livePreview by remember { mutableStateOf<Bitmap?>(null) }
     var brushBusy by remember { mutableStateOf(false) }
+    // A finished pointer gesture renders in a composition-owned coroutine.
+    // Track it explicitly so changing photos cannot let an old render overwrite
+    // the edit state of the newly selected photo.
+    var brushRenderJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var undoStack by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var redoStack by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var effectSnapshot by remember { mutableStateOf<EditorSnapshot?>(null) }
@@ -742,6 +746,9 @@ private fun FaceStudioApp() {
         }
     }
     LaunchedEffect(original) {
+        brushRenderJob?.cancel()
+        brushRenderJob = null
+        brushBusy = false
         portraitSegmentationJob?.cancel()
         portraitSegmentationJob = null
         segmentationBusy = false
@@ -1189,15 +1196,17 @@ private fun FaceStudioApp() {
                                             val activeFaceShapeMask = faceShapeMask
                                             val displayScale = minOf((previewSize.width - 14f) / photo.width, (previewSize.height - 14f) / photo.height).coerceAtLeast(0.001f)
                                             val radius = (activeBrushSize / displayScale).coerceIn(5f, photo.width * 0.22f)
-                                            scope.launch {
+                                            brushRenderJob = scope.launch {
+                                                val thisJob = currentCoroutineContext()[kotlinx.coroutines.Job]
                                                 var previewBitmapToRelease: Bitmap? = null
                                                 var previewOriginalToRelease: Bitmap? = null
+                                                var renderedResult: Bitmap? = null
                                                 try {
                                                     setupToJoin?.join()
                                                     previewBitmapToRelease = previewBase
                                                     previewOriginalToRelease = previewOriginal
                                                     previewToJoin?.join()
-                                                    val result = withContext(Dispatchers.Default) {
+                                                    renderedResult = withContext(Dispatchers.Default) {
                                                         val renderContext = currentCoroutineContext()
                                                         when {
                                                             activeTab == EditorTab.RETOUCH && activeRetouchMode == RetouchMode.ERASE ->
@@ -1220,21 +1229,31 @@ private fun FaceStudioApp() {
                                                             }
                                                         }
                                                     }
-                                                    undoStack = pushBitmapHistory(undoStack, base)
-                                                    redoStack = emptyList()
-                                                    manualEdits = result
+                                                    currentCoroutineContext().ensureActive()
+                                                    // A completed stroke belongs only to the photo it started on.
+                                                    // Never let an obsolete result overwrite a newly selected image.
+                                                    if (original === photo && strokeBase === base) {
+                                                        undoStack = pushBitmapHistory(undoStack, base)
+                                                        redoStack = emptyList()
+                                                        manualEdits = renderedResult
+                                                        renderedResult = null
+                                                    }
                                                 } catch (cancelled: CancellationException) {
                                                     throw cancelled
                                                 } catch (error: Exception) {
                                                     Toast.makeText(context, "Ошибка обработки кисти: ${error.localizedMessage ?: "неизвестно"}", Toast.LENGTH_LONG).show()
                                                 } finally {
+                                                    renderedResult?.takeIf { it !== base && it !== photo && !it.isRecycled }?.recycle()
                                                     livePreview = null
                                                     if (previewBitmapToRelease != null && previewBitmapToRelease !== base && !previewBitmapToRelease.isRecycled) previewBitmapToRelease.recycle()
                                                     if (previewOriginalToRelease != null && previewOriginalToRelease !== photo && previewOriginalToRelease !== previewBitmapToRelease && !previewOriginalToRelease.isRecycled) previewOriginalToRelease.recycle()
                                                     previewBase = null
                                                     previewOriginal = null
                                                     strokeBase = null
-                                                    brushBusy = false
+                                                    if (brushRenderJob === thisJob) {
+                                                        brushRenderJob = null
+                                                        brushBusy = false
+                                                    }
                                                 }
                                             }
                                         } else {
