@@ -33,8 +33,19 @@ internal fun hairDensityStroke(
     val width = source.width
     val height = source.height
     val brushRadius = radius.coerceIn(2f, min(width, height).toFloat())
-    val safePoints = points.take(4096).map {
-        Offset(it.x.coerceIn(0f, (width - 1).toFloat()), it.y.coerceIn(0f, (height - 1).toFloat()))
+    val safePoints = if (points.size <= 4096) {
+        points.map { Offset(it.x.coerceIn(0f, (width - 1).toFloat()), it.y.coerceIn(0f, (height - 1).toFloat())) }
+    } else {
+        val reduced = ArrayList<Offset>(4096)
+        val stride = ceil((points.size - 1).toDouble() / 4095.0).toInt().coerceAtLeast(1)
+        for (index in points.indices step stride) {
+            if (reduced.size == 4095) break
+            val point = points[index]
+            reduced.add(Offset(point.x.coerceIn(0f, (width - 1).toFloat()), point.y.coerceIn(0f, (height - 1).toFloat())))
+        }
+        val last = points.last()
+        reduced.add(Offset(last.x.coerceIn(0f, (width - 1).toFloat()), last.y.coerceIn(0f, (height - 1).toFloat())))
+        reduced
     }
     val centers = ArrayList<Offset>(min(4096, safePoints.size * 2))
     centers.add(safePoints.first())
