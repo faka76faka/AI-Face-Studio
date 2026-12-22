@@ -254,11 +254,23 @@ private fun BeautyPresetCard(
                 source, (source.width * scale).toInt().coerceAtLeast(1), (source.height * scale).toInt().coerceAtLeast(1), true
             ) else source
             var presetBitmap: Bitmap? = null
+            var adjustedBitmap: Bitmap? = null
             try {
                 presetBitmap = applyPreset(thumb, preset.base)
-                applyAdjustments(presetBitmap, preset.brightness, preset.saturation, preset.warmth)
+                adjustedBitmap = applyAdjustments(presetBitmap, preset.brightness, preset.saturation, preset.warmth)
+                // The original preset and neutral adjustments can return the input
+                // bitmap unchanged. The card owns its preview, never the photo or
+                // a temporary thumbnail that is recycled in this finally block.
+                if (adjustedBitmap === source || adjustedBitmap === thumb) {
+                    adjustedBitmap.copy(Bitmap.Config.ARGB_8888, false)
+                } else {
+                    adjustedBitmap
+                }
             } finally {
-                presetBitmap?.let { if (it !== thumb && !it.isRecycled) it.recycle() }
+                adjustedBitmap?.let {
+                    if (it !== source && it !== thumb && it !== presetBitmap && !it.isRecycled) it.recycle()
+                }
+                presetBitmap?.let { if (it !== source && it !== thumb && !it.isRecycled) it.recycle() }
                 if (thumb !== source && !thumb.isRecycled) thumb.recycle()
             }
         }
