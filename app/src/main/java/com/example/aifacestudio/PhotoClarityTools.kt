@@ -42,22 +42,10 @@ internal fun applyPhotoClarity(
                 val luma = 0.2126f * r + 0.7152f * g + 0.0722f * b
                 var localSum = 0f
                 var count = 0
-                for (dy in -1..1) {
-                    val row = when (dy) { -1 -> top; 0 -> middle; else -> bottom }
-                    for (dx in -1..1) {
-                        if (dx == 0 && dy == 0) continue
-                        val sample = row[(x + dx).coerceIn(0, width - 1)]
-                        localSum += 0.2126f * Color.red(sample) + 0.7152f * Color.green(sample) + 0.0722f * Color.blue(sample)
-                        count++
-                    }
-                }
-                val localAverage = localSum / count.coerceAtLeast(1)
-                val highPass = luma - localAverage
-                // Estimate local edge energy from the centre-to-neighbour
-                // luminance range. Strong edges get a softer detail response,
-                // reducing bright/dark halos around hair and facial contours.
                 var localMin = luma
                 var localMax = luma
+                // One neighbourhood pass supplies both the high-pass average
+                // and edge range. This removes a second 8-sample scan per pixel.
                 for (dy in -1..1) {
                     val row = when (dy) { -1 -> top; 0 -> middle; else -> bottom }
                     for (dx in -1..1) {
@@ -65,10 +53,16 @@ internal fun applyPhotoClarity(
                         val sample = row[(x + dx).coerceIn(0, width - 1)]
                         val sampleLuma = 0.2126f * Color.red(sample) +
                             0.7152f * Color.green(sample) + 0.0722f * Color.blue(sample)
+                        localSum += sampleLuma
                         localMin = minOf(localMin, sampleLuma)
                         localMax = maxOf(localMax, sampleLuma)
+                        count++
                     }
                 }
+                val localAverage = localSum / count.coerceAtLeast(1)
+                val highPass = luma - localAverage
+                // Strong edges get a softer detail response, reducing halos
+                // around hair and facial contours.
                 val edgeRange = localMax - localMin
                 val edgeProtection = (1f - (edgeRange - 18f).coerceAtLeast(0f) / 105f).coerceIn(0.22f, 1f)
                 // Clarity is restrained in skin-like flat regions and further
