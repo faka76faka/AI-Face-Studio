@@ -2084,10 +2084,10 @@ internal fun hairTextureStroke(
                 val confidence = (neighbourCount / 9f).coerceIn(0f, 1f)
                 // Limit gain on low-contrast areas to prevent amplifying sensor noise.
                 val highPass = centerLuma - if (total > 0f) sum / total else centerLuma
-                // Keep texture enhancement perceptible on fine, low-contrast strands without
-                // turning flat hair areas into noisy halos. A soft gate starts near zero
-                // contrast and ramps smoothly as real strand detail becomes stronger.
-                val textureGain = (0.95f + kotlin.math.abs(highPass) * 0.10f).coerceAtMost(1.8f)
+                // Keep the effect visible at the moderate default brush strength while
+                // scaling with actual local strand contrast. The mask and feathered brush
+                // still bound every changed pixel to the painted hair region.
+                val textureGain = (2.4f + kotlin.math.abs(highPass) * 0.15f).coerceAtMost(4f)
                 val delta = highPass * brush * centerHairCoverage * confidence * textureGain
                 row[x] = Color.argb(Color.alpha(center),
                     (cr + delta).toInt().coerceIn(0, 255),
