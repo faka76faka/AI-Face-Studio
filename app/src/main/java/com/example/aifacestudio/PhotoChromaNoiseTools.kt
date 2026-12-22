@@ -69,8 +69,26 @@ internal fun applyChromaNoiseReduction(
                 val inverse = 1f / totalWeight.coerceAtLeast(0.001f)
                 val averageU = sumU * inverse
                 val averageV = sumV * inverse
-                val u = centerU + (averageU - centerU) * blend
-                val v = centerV + (averageV - centerV) * blend
+
+                // Chroma cleanup should not wash colour boundaries. Compare
+                // neighbouring chroma vectors and reduce the blend where a
+                // strong colour transition indicates a real edge.
+                val left = middle[(x - 1).coerceAtLeast(0)]
+                val right = middle[(x + 1).coerceAtMost(width - 1)]
+                val leftR = Color.red(left).toFloat()
+                val leftG = Color.green(left).toFloat()
+                val leftB = Color.blue(left).toFloat()
+                val rightR = Color.red(right).toFloat()
+                val rightG = Color.green(right).toFloat()
+                val rightB = Color.blue(right).toFloat()
+                val leftY = 0.2126f * leftR + 0.7152f * leftG + 0.0722f * leftB
+                val rightY = 0.2126f * rightR + 0.7152f * rightG + 0.0722f * rightB
+                val horizontalChromaEdge = abs((leftB - leftY) - (rightB - rightY)) +
+                    abs((leftR - leftY) - (rightR - rightY))
+                val edgeProtection = (1f - horizontalChromaEdge / (42f + strength * 58f)).coerceIn(0.25f, 1f)
+                val adaptiveBlend = blend * edgeProtection
+                val u = centerU + (averageU - centerU) * adaptiveBlend
+                val v = centerV + (averageV - centerV) * adaptiveBlend
                 val red = (centerY + v).coerceIn(0f, 255f)
                 val blue = (centerY + u).coerceIn(0f, 255f)
                 val green = ((centerY - 0.2126f * red - 0.0722f * blue) / 0.7152f).coerceIn(0f, 255f)
