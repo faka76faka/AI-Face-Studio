@@ -452,6 +452,7 @@ private fun FaceStudioApp() {
     var backgroundBlur by remember { mutableFloatStateOf(0.65f) }
     var hairMask by remember { mutableStateOf<HairMask?>(null) }
     var hairBusy by remember { mutableStateOf(false) }
+    var hairSegmentationJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var hairModelLoading by remember { mutableStateOf(false) }
     var hairSegmenter by remember { mutableStateOf<ImageSegmenter?>(null) }
     var selectedHairColor by remember { mutableStateOf<Int?>(null) }
@@ -677,12 +678,16 @@ private fun FaceStudioApp() {
         }
         if (hairBusy || ageBusy || brushBusy || segmentationBusy || busy) return
         hairBusy = true
-        scope.launch {
+        hairSegmentationJob = scope.launch {
             try {
                 val result = withContext(Dispatchers.Default) {
+                    val taskContext = currentCoroutineContext()
                     val mpImage = BitmapImageBuilder(photo).build()
                     try {
                         val segmentation = activeSegmenter.segment(mpImage)
+                        // MediaPipe's synchronous IMAGE-mode call cannot be interrupted,
+                        // but stale work is discarded before allocating/copying the mask.
+                        taskContext.ensureActive()
                         val maskImage = segmentation.categoryMask().get()
                         try {
                             val buffer = ByteBufferExtractor.extract(maskImage)
@@ -694,6 +699,7 @@ private fun FaceStudioApp() {
                             }
                             val categories = ByteArray(area.toInt())
                             buffer.get(categories)
+                            taskContext.ensureActive()
                             HairMask(categories, maskImage.width, maskImage.height)
                         } finally {
                             // MediaPipe returns the category mask as a native-backed MPImage.
@@ -712,11 +718,18 @@ private fun FaceStudioApp() {
             } catch (error: Exception) {
                 Toast.makeText(context, "Не удалось распознать волосы: ${error.localizedMessage ?: "ошибка модели"}", Toast.LENGTH_LONG).show()
             } finally {
-                hairBusy = false
+                val completedJob = currentCoroutineContext()[kotlinx.coroutines.Job]
+                if (hairSegmentationJob === completedJob) {
+                    hairSegmentationJob = null
+                    hairBusy = false
+                }
             }
         }
     }
     LaunchedEffect(original) {
+        hairSegmentationJob?.cancel()
+        hairSegmentationJob = null
+        hairBusy = false
         detectedFaces = emptyList()
         faceSettings = emptyList()
         selectedFaceIndex = -1
