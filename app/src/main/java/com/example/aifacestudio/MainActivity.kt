@@ -148,6 +148,8 @@ private data class PortraitMask(val confidence: FloatArray, val width: Int, val 
 private data class HairMask(val categories: ByteArray, val width: Int, val height: Int)
 private enum class RetouchMode { HEAL, ERASE }
 private enum class SkinTool { HEAL, SMOOTH }
+private class SupersededPreviewException : RuntimeException()
+
 private data class BrushPreviewWork(
     val sequence: Long,
     val bitmap: Bitmap,
@@ -901,7 +903,7 @@ private fun FaceStudioApp() {
                                                                     val renderContext = currentCoroutineContext()
                                                                     val checkPreviewActive = {
                                                                         renderContext.ensureActive()
-                                                                        if (work.sequence != previewSequence.get()) throw CancellationException()
+                                                                        if (work.sequence != previewSequence.get()) throw SupersededPreviewException()
                                                                     }
                                                                     generatedPreview = when {
                                                                         work.tab == EditorTab.RETOUCH && work.retouchMode == RetouchMode.ERASE ->
@@ -927,9 +929,10 @@ private fun FaceStudioApp() {
                                                                     livePreview = result
                                                                     generatedPreview = null
                                                                 }
+                                                            } catch (_: SupersededPreviewException) {
+                                                                // The render is stale, but the worker itself remains active and can
+                                                                // immediately consume the newest pending pointer sample.
                                                             } catch (cancelled: CancellationException) {
-                                                                // A newer pointer sample superseded this render. Keep the worker alive
-                                                                // for the newest pending sample, but propagate actual job cancellation.
                                                                 currentCoroutineContext().ensureActive()
                                                             } finally {
                                                                 generatedPreview?.takeIf { it !== work.bitmap && !it.isRecycled }?.recycle()
