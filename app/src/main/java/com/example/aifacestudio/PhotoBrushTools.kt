@@ -1345,6 +1345,40 @@ internal fun restoreStroke(
     }
 }
 
+/**
+ * Sample the segmented hair category at photo pixel-centre coordinates.
+ * The nearest category is a strict inside-only gate; bilinear neighbours only
+ * feather pixels already classified as hair, so the edit cannot leak outward.
+ */
+private fun sampleHairMaskCoverage(
+    categories: ByteArray,
+    maskWidth: Int,
+    maskHeight: Int,
+    photoWidth: Int,
+    photoHeight: Int,
+    photoX: Int,
+    photoY: Int
+): Float {
+    if (maskWidth <= 0 || maskHeight <= 0 || photoWidth <= 0 || photoHeight <= 0) return 0f
+    val nearestX = (photoX.toLong() * maskWidth / photoWidth).toInt().coerceIn(0, maskWidth - 1)
+    val nearestY = (photoY.toLong() * maskHeight / photoHeight).toInt().coerceIn(0, maskHeight - 1)
+    if ((categories[nearestY * maskWidth + nearestX].toInt() and 0xFF) != 1) return 0f
+    val fx = ((photoX + 0.5f) * maskWidth / photoWidth - 0.5f).coerceIn(0f, (maskWidth - 1).toFloat())
+    val fy = ((photoY + 0.5f) * maskHeight / photoHeight - 0.5f).coerceIn(0f, (maskHeight - 1).toFloat())
+    val x0 = kotlin.math.floor(fx).toInt()
+    val y0 = kotlin.math.floor(fy).toInt()
+    val x1 = min(maskWidth - 1, x0 + 1)
+    val y1 = min(maskHeight - 1, y0 + 1)
+    val tx = fx - x0
+    val ty = fy - y0
+    fun value(x: Int, y: Int): Float =
+        if ((categories[y * maskWidth + x].toInt() and 0xFF) == 1) 1f else 0f
+    val upper = value(x0, y0) * (1f - tx) + value(x1, y0) * tx
+    val lower = value(x0, y1) * (1f - tx) + value(x1, y1) * tx
+    val bilinear = (upper * (1f - ty) + lower * ty).coerceIn(0f, 1f)
+    return bilinear * bilinear * (3f - 2f * bilinear)
+}
+
 /** Local, feathered hair polish brush. Both the stroke and every bilateral sample
  * are constrained to the segmented hair region, so skin/background stay untouched. */
 internal fun polishHairStroke(
@@ -1445,22 +1479,14 @@ internal fun polishHairStroke(
     // Materialize the segmentation once for this bounded brush region.
     // The 3x3 filter can then test center and neighbour pixels with a single
     // byte lookup instead of repeatedly mapping image coordinates to the model grid.
-    val hairPixels = ByteArray(regionSize)
-    val maskX = IntArray(rw) { index ->
-        ((left + index).toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1)
-    }
-    val maskY = IntArray(rh) { index ->
-        ((top + index).toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1)
-    }
+    val hairCoverage = FloatArray(regionSize)
     for (localY in 0 until rh) {
         checkCancelled()
-        val maskRow = maskY[localY] * maskWidth
         val rowOffset = localY * rw
         for (localX in 0 until rw) {
             if (localX % 512 == 0) checkCancelled()
-            if ((categories[maskRow + maskX[localX]].toInt() and 0xFF) == 1) {
-                hairPixels[rowOffset + localX] = 1
-            }
+            hairCoverage[rowOffset + localX] =
+                sampleHairMaskCoverage(categories, maskWidth, maskHeight, w, h, left + localX, top + localY)
         }
     }
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
@@ -1474,7 +1500,8 @@ internal fun polishHairStroke(
                 val index = (y - top) * rw + x - left
                 val brushAlpha = brush[index]
                 val center = sourcePatch[index]
-                if (brushAlpha <= 0f || hairPixels[index].toInt() == 0) {
+                val centerHairCoverage = hairCoverage[index]
+                if (brushAlpha <= 0f || centerHairCoverage <= 0.001f) {
                     row[x - left] = center
                     continue
                 }
@@ -1492,7 +1519,8 @@ internal fun polishHairStroke(
                     val localY = y - top + oy
                     if (localX < 0 || localX >= rw || localY < 0 || localY >= rh) continue
                     val neighbourIndex = localY * rw + localX
-                    if (hairPixels[neighbourIndex].toInt() == 0) continue
+                    val neighbourHairCoverage = hairCoverage[neighbourIndex]
+                    if (neighbourHairCoverage <= 0.001f) continue
                     val sample = sourcePatch[neighbourIndex]
                     val nr = Color.red(sample).toFloat()
                     val ng = Color.green(sample).toFloat()
@@ -1500,13 +1528,13 @@ internal fun polishHairStroke(
                     val sampleLuma = 0.299f * nr + 0.587f * ng + 0.114f * nb
                     val lumaDifference = sampleLuma - centerLuma
                     val spatial = if (ox == 0 && oy == 0) 4f else if (ox == 0 || oy == 0) 2f else 1f
-                    val weight = spatial / (1f + lumaDifference * lumaDifference / 650f)
+                    val weight = spatial * neighbourHairCoverage / (1f + lumaDifference * lumaDifference / 650f)
                     sumLuma += sampleLuma * weight
                     total += weight
                     neighbours++
                 }
                 val confidence = (neighbours / 9f).coerceIn(0f, 1f)
-                val blend = brushAlpha * confidence * 0.32f
+                val blend = brushAlpha * centerHairCoverage * confidence * 0.32f
                 if (total <= 0f || blend <= 0f) {
                     row[x - left] = center
                 } else {
@@ -1873,14 +1901,13 @@ internal fun hairTextureStroke(
     }
     val pixels = IntArray(size)
     source.getPixels(pixels, 0, rw, left, top, rw, rh)
-    val hair = ByteArray(size)
-    val maskXs = IntArray(rw) { i -> ((left + i).toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1) }
-    val maskYs = IntArray(rh) { i -> ((top + i).toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1) }
+    val hair = FloatArray(size)
     for (y in 0 until rh) {
         checkCancelled()
-        val maskRow = maskYs[y] * maskWidth
         for (x in 0 until rw) {
-            if ((categories[maskRow + maskXs[x]].toInt() and 0xFF) == 1) hair[y * rw + x] = 1
+            if (x % 512 == 0) checkCancelled()
+            hair[y * rw + x] =
+                sampleHairMaskCoverage(categories, maskWidth, maskHeight, w, h, left + x, top + y)
         }
     }
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
@@ -1894,7 +1921,8 @@ internal fun hairTextureStroke(
                 val index = y * rw + x
                 val center = pixels[index]
                 val brush = coverage[index]
-                if (brush <= 0f || hair[index].toInt() == 0) {
+                val centerHairCoverage = hair[index]
+                if (brush <= 0f || centerHairCoverage <= 0.001f) {
                     row[x] = center
                     continue
                 }
@@ -1910,12 +1938,13 @@ internal fun hairTextureStroke(
                     val ny = y + dy
                     if (nx !in 0 until rw || ny !in 0 until rh) continue
                     val neighbourIndex = ny * rw + nx
-                    if (hair[neighbourIndex].toInt() == 0) continue
+                    val neighbourHairCoverage = hair[neighbourIndex]
+                    if (neighbourHairCoverage <= 0.001f) continue
                     val sample = pixels[neighbourIndex]
                     val luma = 0.2126f * Color.red(sample) + 0.7152f * Color.green(sample) + 0.0722f * Color.blue(sample)
                     val difference = luma - centerLuma
                     val spatial = if (dx == 0 && dy == 0) 4f else if (dx == 0 || dy == 0) 2f else 1f
-                    val weight = spatial / (1f + difference * difference / 900f)
+                    val weight = spatial * neighbourHairCoverage / (1f + difference * difference / 900f)
                     sum += luma * weight
                     total += weight
                     neighbourCount++
@@ -1924,7 +1953,7 @@ internal fun hairTextureStroke(
                 // Limit gain on low-contrast areas to prevent amplifying sensor noise.
                 val highPass = centerLuma - if (total > 0f) sum / total else centerLuma
                 val edgeGate = ((kotlin.math.abs(highPass) - 1.2f) / 7f).coerceIn(0f, 1f)
-                val delta = highPass * brush * confidence * edgeGate * 0.62f
+                val delta = highPass * brush * centerHairCoverage * confidence * edgeGate * 0.62f
                 row[x] = Color.argb(Color.alpha(center),
                     (cr + delta).toInt().coerceIn(0, 255),
                     (cg + delta).toInt().coerceIn(0, 255),
