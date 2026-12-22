@@ -273,7 +273,8 @@ private data class PhotoFinishingSettings(
     val tint: Float = 0f,
     val fade: Float = 0f,
     val vignette: Float = 0f,
-    val grain: Float = 0f
+    val grain: Float = 0f,
+    val noiseReduction: Float = 0f
 )
 
 private data class EditorSnapshot(
@@ -1822,6 +1823,7 @@ private fun FaceStudioApp() {
                         Text("ФИНИШ ФОТОГРАФИИ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         AdjustmentSlider("Виньетка", photoFinish.vignette, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vignette = it) }
                         AdjustmentSlider("Плёночное зерно", photoFinish.grain, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(grain = it) }
+                        AdjustmentSlider("Уменьшить шум", photoFinish.noiseReduction, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(noiseReduction = it) }
                     }
                     EditorTab.COLOR -> {
                         AdjustmentSlider("Насыщенность", saturation, 0f..2f, enabled = editorControlsEnabled) { saturation = it }
@@ -4314,6 +4316,8 @@ private fun renderExportBitmap(
         advance(applyPreset(current, preset, checkCancelled))
         checkCancelled()
         advance(applyAdjustments(current, brightness, saturation, warmth, checkCancelled))
+        checkCancelled()
+        advance(applyPhotoNoiseReduction(current, photoFinish.noiseReduction, checkCancelled))
         checkCancelled()
         advance(applyPhotoTone(current, photoFinish.contrast, photoFinish.highlights, photoFinish.shadows, photoFinish.whites, photoFinish.blacks, checkCancelled))
         checkCancelled()
