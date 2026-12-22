@@ -4166,7 +4166,11 @@ private fun applyFaceEffects(
     // Upload the fully composed pixel buffer once. Smile warping operates on
     // the same array, so creating the bitmap earlier caused a redundant full-frame upload.
     checkCancelled()
-    val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val output = try {
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     try {
         output.setPixels(result, 0, width, 0, 0, width, height)
         drawGlassesOverlay(output, faceGeometries, safeSettings, checkCancelled)
@@ -4402,7 +4406,11 @@ private fun applyAdjustments(
     // user has not changed the light/color controls.
     checkCancelled()
     if (brightness == 0f && saturation == 1f && warmth == 0f) return source
-    val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    val output = try {
+        Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     val b = brightness * 255f
     val r = 1f + warmth
     val blue = 1f - warmth
@@ -4435,7 +4443,11 @@ private fun applyPreset(
 ): Bitmap {
     checkCancelled()
     val matrix = preset.matrix ?: return source
-    val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    val output = try {
+        Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     try {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             colorFilter = ColorMatrixColorFilter(ColorMatrix(matrix))
@@ -4483,12 +4495,16 @@ private fun renderPreviewBitmap(
     }
 
     checkCancelled()
-    val previewSource = Bitmap.createScaledBitmap(
-        source,
-        (source.width * scale).toInt().coerceAtLeast(1),
-        (source.height * scale).toInt().coerceAtLeast(1),
-        true
-    )
+    val previewSource = try {
+        Bitmap.createScaledBitmap(
+            source,
+            (source.width * scale).toInt().coerceAtLeast(1),
+            (source.height * scale).toInt().coerceAtLeast(1),
+            true
+        )
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     try {
         val result = renderExportBitmap(
             previewSource, preset, brightness, saturation, warmth, photoFinish, emptyList(), faceSettings,
