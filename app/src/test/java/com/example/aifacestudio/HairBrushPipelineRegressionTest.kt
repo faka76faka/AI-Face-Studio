@@ -19,10 +19,15 @@ class HairBrushPipelineRegressionTest {
             val pixels = IntArray(width * height) { index ->
                 val x = index % width
                 val y = index / width
-                // Alternating fine strand detail gives edge-aware polish/texture brushes
-                // real high-frequency hair structure to work with, instead of a perfectly
-                // smooth gradient that those intentionally conservative filters should leave alone.
-                val strand = if ((x + y) % 2 == 0) 26 else -19
+                // Several broad, directional strand bands create both smooth gradients
+                // and visible ridges. Edge-aware brushes should preserve the bands while
+                // still producing a measurable local adjustment within the painted region.
+                val strand = when (x % 8) {
+                    0, 1 -> 42
+                    2, 3 -> 20
+                    4, 5 -> -20
+                    else -> -42
+                }
                 Color.argb(
                     255,
                     (55 + x * 3 + strand).coerceIn(0, 255),
