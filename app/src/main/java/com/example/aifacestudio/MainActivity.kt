@@ -919,6 +919,8 @@ private fun FaceStudioApp() {
                     warmth = 0f
                     showOriginal = false
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 Toast.makeText(context, "Ошибка открытия фото: ${error.localizedMessage ?: "неизвестно"}", Toast.LENGTH_LONG).show()
             } finally {
