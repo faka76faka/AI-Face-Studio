@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import kotlin.math.exp
 import kotlin.math.max
-import kotlin.math.min
 
 /**
  * Soft photographic gradients. All three controls are independent and operate
@@ -38,8 +37,8 @@ internal fun applyPhotoGradients(
     val cy = (height - 1) * 0.5f
     val invX = 1f / max(1f, width * 0.5f)
     val invY = 1f / max(1f, height * 0.5f)
-    val aspect = width.toFloat() / max(1, height).toFloat()
     val radialScale = 0.72f
+    val radialLookup = FloatArray(2049) { index -> exp(-(index / 1024f) / (radialScale * radialScale)) }
     val exposureScale = 0.22f
     val saturationScale = 0.38f
     var keepOutput = false
@@ -52,8 +51,9 @@ internal fun applyPhotoGradients(
             for (x in 0 until width) {
                 val pixel = row[x]
                 val nx = (x - cx) * invX
-                val distance = kotlin.math.sqrt(nx * nx + ny * ny)
-                val radialWeight = exp(-(distance * distance) / (radialScale * radialScale))
+                val distanceSquared = nx * nx + ny * ny
+                val radialIndex = (distanceSquared * 1024f).toInt().coerceIn(0, radialLookup.lastIndex)
+                val radialWeight = radialLookup[radialIndex]
                 val radialExposure = radial * radialWeight * exposureScale
                 val linearExposure = linear * (linearWeight - 0.5f) * exposureScale
                 val exposure = (radialExposure + linearExposure).coerceIn(-0.35f, 0.35f)
