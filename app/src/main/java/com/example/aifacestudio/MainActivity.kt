@@ -1128,6 +1128,7 @@ private fun FaceStudioApp() {
                     brightness = 0f
                     saturation = 1f
                     warmth = 0f
+                    photoFinish = PhotoFinishingSettings()
                     showOriginal = false
                 }
             } catch (cancelled: CancellationException) {
@@ -2293,6 +2294,7 @@ private fun FaceStudioApp() {
                             brightness = 0f
                             saturation = 1f
                             warmth = 0f
+                            photoFinish = PhotoFinishingSettings()
                             tab = EditorTab.LOOKS
                             faceSettings = List(detectedFaces.size) { FaceEffectSettings() }
                             selectedFaceIndex = -1
