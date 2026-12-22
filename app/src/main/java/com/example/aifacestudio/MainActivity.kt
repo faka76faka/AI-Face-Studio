@@ -22,6 +22,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.geometry.Offset
@@ -1327,8 +1329,14 @@ private fun FaceStudioApp() {
                     EditorTab.LOOKS -> {
                         Text("ГОТОВЫЕ ОБРАЗЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(7.dp))
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            beautyPresets.forEach { look ->
+                        // Compose only visible look cards. Each card builds a filtered
+                        // thumbnail asynchronously, so eagerly composing all twelve
+                        // caused needless image scaling and CPU spikes on tab entry.
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(beautyPresets, key = { it.title }) { look ->
                                 BeautyPresetCard(
                                     photo = original,
                                     preset = look,
