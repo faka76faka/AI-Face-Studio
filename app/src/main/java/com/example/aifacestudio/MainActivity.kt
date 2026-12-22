@@ -5107,14 +5107,14 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
             val py = maskSampleY[y]
             val my0 = kotlin.math.floor(py).toInt()
             val my1 = (my0 + 1).coerceAtMost(mask.height - 1)
-            val fy = py - my0
+            val fyMask = py - my0
             val sy = sampleY[y]
             for (x in 0 until width) {
                 if (x % 256 == 0) checkCancelled()
                 val px = maskSampleX[x]
                 val mx0 = kotlin.math.floor(px).toInt()
                 val mx1 = (mx0 + 1).coerceAtMost(mask.width - 1)
-                val fx = px - mx0
+                val fxMask = px - mx0
                 val c00 = mask.confidence[my0 * mask.width + mx0]
                 val c10 = mask.confidence[my0 * mask.width + mx1]
                 val c01 = mask.confidence[my1 * mask.width + mx0]
@@ -5122,9 +5122,9 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
                 // A malformed sample is treated as foreground for safety. This
                 // prevents a broken model value from exposing the subject to blur.
                 val confidence = if (c00.isFinite() && c10.isFinite() && c01.isFinite() && c11.isFinite()) {
-                    val upper = c00.coerceIn(0f, 1f) * (1f - fx) + c10.coerceIn(0f, 1f) * fx
-                    val lower = c01.coerceIn(0f, 1f) * (1f - fx) + c11.coerceIn(0f, 1f) * fx
-                    (upper * (1f - fy) + lower * fy).coerceIn(0f, 1f)
+                    val upper = c00.coerceIn(0f, 1f) * (1f - fxMask) + c10.coerceIn(0f, 1f) * fxMask
+                    val lower = c01.coerceIn(0f, 1f) * (1f - fxMask) + c11.coerceIn(0f, 1f) * fxMask
+                    (upper * (1f - fyMask) + lower * fyMask).coerceIn(0f, 1f)
                 } else 1f
                 // Smoothstep the foreground boundary to avoid a visible hard
                 // transition while keeping the person protected from background blur.
@@ -5137,29 +5137,29 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
                 val y0 = sy.toInt()
                 val x1 = (x0 + 1).coerceAtMost(smallWidth - 1)
                 val y1 = (y0 + 1).coerceAtMost(smallHeight - 1)
-                val fx = sx - x0
-                val fy = sy - y0
+                val fxSample = sx - x0
+                val fySample = sy - y0
                 val topLeft = tinyPixels[y0 * smallWidth + x0]
                 val topRight = tinyPixels[y0 * smallWidth + x1]
                 val bottomLeft = tinyPixels[y1 * smallWidth + x0]
                 val bottomRight = tinyPixels[y1 * smallWidth + x1]
-                val invX = 1f - fx
-                val invY = 1f - fy
+                val invX = 1f - fxSample
+                val invY = 1f - fySample
                 val originalPixel = originalRow[x]
                 val originalRed = android.graphics.Color.red(originalPixel)
                 val originalGreen = android.graphics.Color.green(originalPixel)
                 val originalBlue = android.graphics.Color.blue(originalPixel)
                 val blurredRed = (
-                    (android.graphics.Color.red(topLeft) * invX + android.graphics.Color.red(topRight) * fx) * invY +
-                        (android.graphics.Color.red(bottomLeft) * invX + android.graphics.Color.red(bottomRight) * fx) * fy
+                    (android.graphics.Color.red(topLeft) * invX + android.graphics.Color.red(topRight) * fxSample) * invY +
+                        (android.graphics.Color.red(bottomLeft) * invX + android.graphics.Color.red(bottomRight) * fxSample) * fy
                     ).toInt().coerceIn(0, 255)
                 val blurredGreen = (
-                    (android.graphics.Color.green(topLeft) * invX + android.graphics.Color.green(topRight) * fx) * invY +
-                        (android.graphics.Color.green(bottomLeft) * invX + android.graphics.Color.green(bottomRight) * fx) * fy
+                    (android.graphics.Color.green(topLeft) * invX + android.graphics.Color.green(topRight) * fxSample) * invY +
+                        (android.graphics.Color.green(bottomLeft) * invX + android.graphics.Color.green(bottomRight) * fxSample) * fy
                     ).toInt().coerceIn(0, 255)
                 val blurredBlue = (
-                    (android.graphics.Color.blue(topLeft) * invX + android.graphics.Color.blue(topRight) * fx) * invY +
-                        (android.graphics.Color.blue(bottomLeft) * invX + android.graphics.Color.blue(bottomRight) * fx) * fy
+                    (android.graphics.Color.blue(topLeft) * invX + android.graphics.Color.blue(topRight) * fxSample) * invY +
+                        (android.graphics.Color.blue(bottomLeft) * invX + android.graphics.Color.blue(bottomRight) * fxSample) * fy
                     ).toInt().coerceIn(0, 255)
                 outputRow[x] = android.graphics.Color.rgb(
                     (originalRed * (1f - blurMix) + blurredRed * blurMix).toInt().coerceIn(0, 255),
