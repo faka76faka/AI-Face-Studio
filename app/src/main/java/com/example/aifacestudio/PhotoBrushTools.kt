@@ -2070,7 +2070,7 @@ internal fun hairTextureStroke(
                     val ny = y + dy
                     if (nx !in 0 until rw || ny !in 0 until rh) continue
                     val neighbourIndex = ny * rw + nx
-                    val neighbourHairCoverage = hair[neighbourIndex]
+                    val neighbourHairCoverage = (hair[neighbourIndex].toInt() and 0xFF) / 255f
                     if (neighbourHairCoverage <= 0.001f) continue
                     val sample = pixels[neighbourIndex]
                     val luma = 0.2126f * Color.red(sample) + 0.7152f * Color.green(sample) + 0.0722f * Color.blue(sample)

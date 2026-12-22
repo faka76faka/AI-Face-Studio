@@ -6,7 +6,8 @@ internal fun normalizePhotoRotation(degrees: Float): Float {
 }
 
 internal fun adjustPhotoStraighten(current: Float, delta: Float): Float {
-    val safeCurrent = current.takeIf { it.isFinite() }?.coerceIn(-15f, 15f) ?: 0f
+    if (!current.isFinite()) return 0f
+    val safeCurrent = current.coerceIn(-15f, 15f)
     val safeDelta = delta.takeIf { it.isFinite() } ?: 0f
     return (safeCurrent + safeDelta).coerceIn(-15f, 15f)
 }

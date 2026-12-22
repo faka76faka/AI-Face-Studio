@@ -25,4 +25,12 @@ class PhotoTransformPresetsTest {
         assertEquals(0f, adjustPhotoStraighten(Float.NaN, 1f), 0.0001f)
         assertEquals(4f, adjustPhotoStraighten(3f, Float.NaN), 0.0001f)
     }
+    @Test
+    fun straightenClampsFiniteCurrentBeforeApplyingDelta() {
+        assertEquals(15f, adjustPhotoStraighten(90f, 0f), 0.0001f)
+        assertEquals(-15f, adjustPhotoStraighten(-90f, 0f), 0.0001f)
+        assertEquals(14.5f, adjustPhotoStraighten(14f, 0.5f), 0.0001f)
+        assertEquals(-14.5f, adjustPhotoStraighten(-14f, -0.5f), 0.0001f)
+    }
+
 }
