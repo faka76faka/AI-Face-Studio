@@ -5224,7 +5224,7 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
                 val x1 = sampleX1[x]
                 val y1 = sy1
                 val fxSample = sampleFx[x]
-                val fySample = fySample
+                val fySample = sampleFy[y]
                 val topLeft = tinyPixels[y0 * smallWidth + x0]
                 val topRight = tinyPixels[y0 * smallWidth + x1]
                 val bottomLeft = tinyPixels[y1 * smallWidth + x0]
