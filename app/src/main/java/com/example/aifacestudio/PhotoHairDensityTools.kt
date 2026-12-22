@@ -141,8 +141,14 @@ internal fun hairDensityStroke(
         }
     }
 
-    val output = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Не удалось выделить память для кисти плотности волос")
+    val output = try {
+        source.copy(Bitmap.Config.ARGB_8888, true)
+            ?: return source
+    } catch (_: OutOfMemoryError) {
+        // Leave the original photo untouched if the full-size output cannot
+        // be allocated on a memory-constrained device.
+        return source
+    }
     var keepOutput = false
     try {
         val row = IntArray(regionWidth)
