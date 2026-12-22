@@ -1603,7 +1603,7 @@ private fun FaceStudioApp() {
                             Text("Сначала распознаём волосы, затем выбираем цвет. Фото остаётся сверху.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Button(
                                 onClick = { startHairSegmentation() },
-                                enabled = original != null && !hairBusy && !hairModelLoading && !ageBusy && !ageModelLoading && !brushBusy && !segmentationBusy && !busy && hairSegmenter != null
+                                enabled = original != null && editorControlsEnabled && hairSegmenter != null
                             ) {
                                 if (hairBusy || hairModelLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                 else Text("Распознать волосы")
@@ -1663,7 +1663,7 @@ private fun FaceStudioApp() {
                             Text("Сначала отделим волосы от фона, чтобы окрашивание не затронуло лицо и одежду.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Button(
                                 onClick = { startHairSegmentation() },
-                                enabled = original != null && !hairBusy && !hairModelLoading && !ageBusy && !ageModelLoading && !brushBusy && !segmentationBusy && !busy
+                                enabled = original != null && editorControlsEnabled
                             ) {
                                 if (hairBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                 else Text("Распознать волосы")
