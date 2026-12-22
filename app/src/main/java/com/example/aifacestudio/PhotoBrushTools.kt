@@ -1789,7 +1789,8 @@ internal fun hairTextureStroke(
     if (source.isRecycled || source.width < 3 || source.height < 3 ||
         categories.isEmpty() || maskWidth <= 0 || maskHeight <= 0 ||
         categories.size.toLong() < maskWidth.toLong() * maskHeight.toLong() ||
-        points.isEmpty() || !radius.isFinite() || !strength.isFinite()) return source
+        points.isEmpty() || points.any { !it.x.isFinite() || !it.y.isFinite() } ||
+        !radius.isFinite() || !strength.isFinite()) return source
     val amount = strength.coerceIn(0f, 1f)
     if (amount <= 0f) return source
     val w = source.width
