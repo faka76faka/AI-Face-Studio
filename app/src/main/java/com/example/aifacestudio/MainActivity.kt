@@ -1206,9 +1206,11 @@ private fun FaceStudioApp() {
                                                     previewBitmapToRelease = previewBase
                                                     previewOriginalToRelease = previewOriginal
                                                     previewToJoin?.join()
-                                                    renderedResult = withContext(Dispatchers.Default) {
+                                                    withContext(Dispatchers.Default) {
                                                         val renderContext = currentCoroutineContext()
-                                                        when {
+                                                        // Store ownership before returning across the cancellable dispatcher
+                                                        // boundary, so finally can recycle the bitmap even if resumption is cancelled.
+                                                        renderedResult = when {
                                                             activeTab == EditorTab.RETOUCH && activeRetouchMode == RetouchMode.ERASE ->
                                                                 restoreStroke(base, photo, points, radius.coerceAtMost(24f / displayScale), activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.RETOUCH ->
