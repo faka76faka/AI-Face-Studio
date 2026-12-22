@@ -582,7 +582,7 @@ private fun FaceStudioApp() {
     var livePreview by remember { mutableStateOf<Bitmap?>(null) }
     var brushBusy by remember { mutableStateOf(false) }
     // One shared gate keeps every editor control disabled while any image/model task owns the source bitmap.
-    val editorControlsEnabled = editorControlsEnabled
+    val editorControlsEnabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !hairModelLoading && !ageBusy && !ageModelLoading
     // A finished pointer gesture renders in a composition-owned coroutine.
     // Track it explicitly so changing photos cannot let an old render overwrite
     // the edit state of the newly selected photo.
