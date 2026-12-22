@@ -1312,6 +1312,8 @@ private fun FaceStudioApp() {
         ) { padding ->
             BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
                 val expandedLayout = maxWidth >= 600.dp
+                val previewHeight = (maxHeight * if (expandedLayout) 0.58f else 0.48f)
+                    .coerceIn(if (expandedLayout) 360.dp else 280.dp, if (expandedLayout) 600.dp else 420.dp)
                 Column(
                     Modifier.fillMaxSize()
                         .verticalScroll(rememberScrollState())
@@ -1319,7 +1321,7 @@ private fun FaceStudioApp() {
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                 Box(
-                    Modifier.fillMaxWidth().height(if (expandedLayout) 520.dp else 340.dp).padding(top = 4.dp, bottom = 10.dp)
+                    Modifier.fillMaxWidth().height(previewHeight).padding(top = 4.dp, bottom = 10.dp)
                         .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
                         .onSizeChanged { previewSize = it }
                         .pointerInput(tab, editorControlsEnabled, previewSize) {
@@ -1829,28 +1831,56 @@ private fun FaceStudioApp() {
                             ) { Text("ОРИГИНАЛ", Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = Color(0xFF202536), style = MaterialTheme.typography.labelSmall) }
                         }
                     }
-                    if (busy || brushBusy || ageBusy) CircularProgressIndicator(color = Color(0xFFFFC46B))
-                }
-
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("КАТЕГОРИИ РЕДАКТИРОВАНИЯ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                    Text("Обработка на устройстве", color = Color(0xFF39835C), style = MaterialTheme.typography.labelSmall)
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    EditorTab.entries.forEach { item ->
-                        EditorToolTile(
-                            item = item,
-                            selected = tab == item,
-                            enabled = editorControlsEnabled,
-                            tileWidth = if (expandedLayout) 88.dp else 72.dp
-                        ) { tab = item }
+                    if (busy || brushBusy || ageBusy) {
+                        CircularProgressIndicator(
+                            Modifier.align(Alignment.Center),
+                            color = Color(0xFFFFC46B)
+                        )
+                    }
+                    Surface(
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(start = 7.dp, end = 7.dp, bottom = 7.dp),
+                        color = Color(0xEFFFFFFF),
+                        shape = RoundedCornerShape(18.dp),
+                        shadowElevation = 8.dp,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5E7EF))
+                    ) {
+                        Column(Modifier.padding(vertical = 7.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "ИНСТРУМЕНТЫ",
+                                    color = Color(0xFF687386),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "Обработка на устройстве",
+                                    color = Color(0xFF39835C),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 7.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                EditorTab.entries.forEach { item ->
+                                    EditorToolTile(
+                                        item = item,
+                                        selected = tab == item,
+                                        enabled = editorControlsEnabled,
+                                        tileWidth = if (expandedLayout) 84.dp else 68.dp
+                                    ) { tab = item }
+                                }
+                            }
+                        }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
 
                 when (tab) {
                     EditorTab.LOOKS -> {
