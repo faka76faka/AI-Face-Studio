@@ -2,6 +2,15 @@ package com.example.aifacestudio
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import kotlin.math.abs
+
+private fun glowChromaDistance(a: Int, b: Int): Float {
+    val aRG = Color.red(a) - Color.green(a)
+    val aGB = Color.green(a) - Color.blue(a)
+    val bRG = Color.red(b) - Color.green(b)
+    val bGB = Color.green(b) - Color.blue(b)
+    return abs(aRG - bRG) * 0.55f + abs(aGB - bGB) * 0.45f
+}
 
 /**
  * Subtle highlight bloom for portraits and night photography.
@@ -50,8 +59,9 @@ internal fun applyPhotoSoftGlow(
                         // Keep bloom inside similar tonal regions. This reduces
                         // light bleeding across dark hair, eye contours and the
                         // edge between a bright background and the subject.
-                        val tonalDistance = kotlin.math.abs(sampleLuma - centerLuma)
-                        val range = 1f / (1f + tonalDistance * (7f + strength * 9f))
+                        val tonalDistance = abs(sampleLuma - centerLuma)
+                        val chromaDistance = glowChromaDistance(sample, center) / 255f
+                        val range = 1f / (1f + tonalDistance * (7f + strength * 9f) + chromaDistance * (3f + strength * 5f))
                         val weight = spatial * range
                         r += Color.red(sample) * weight
                         g += Color.green(sample) * weight
