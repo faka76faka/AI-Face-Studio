@@ -1158,7 +1158,18 @@ private fun FaceStudioApp() {
             }
             // The detector task itself cannot be stopped once submitted. Its callback
             // may still arrive after a photo switch, so publish only for the same source.
-            if (original === photo) detectedFaces = result
+            if (original === photo) {
+                // ML Kit does not promise a semantic face order. Normalize it before
+                // indexing per-face settings so the selector and renderer use one
+                // deterministic top-to-bottom, left-to-right order.
+                val orderedFaces = orderFaceIndices(
+                    result.map { face ->
+                        val bounds = face.boundingBox
+                        FaceOrderBounds(bounds.left, bounds.top, bounds.right, bounds.bottom)
+                    }
+                ).map(result::get)
+                detectedFaces = orderedFaces
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
