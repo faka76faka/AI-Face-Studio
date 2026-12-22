@@ -1948,10 +1948,10 @@ private fun applyFaceEffects(
     if (width < 3 || height < 3) return source
     val pixelCount = width.toLong() * height.toLong()
     if (pixelCount <= 0L || pixelCount > Int.MAX_VALUE.toLong()) return source
-    // Effect safeSettings can be restored from snapshots as well as changed by sliders.
+    // Effect settings can be restored from snapshots as well as changed by sliders.
     // Normalize every float once so NaN/Infinity cannot bypass comparisons or poison pixel math.
     fun safeAmount(value: Float): Float = value.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
-    val safeSettings = safeSettings.map { effect ->
+    val safeSettings = settings.map { effect ->
         effect.copy(
             smoothing = safeAmount(effect.smoothing),
             wrinkleReduction = safeAmount(effect.wrinkleReduction),
