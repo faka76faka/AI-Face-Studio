@@ -1491,7 +1491,7 @@ private fun FaceStudioApp() {
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 HairTool.entries.forEach { tool ->
                                     Card(
-                                        modifier = Modifier.width(94.dp).height(76.dp).clickable { selectedHairTool = tool },
+                                        modifier = Modifier.width(94.dp).height(76.dp).clickable(enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { selectedHairTool = tool },
                                         shape = RoundedCornerShape(14.dp),
                                         border = if (selectedHairTool == tool) androidx.compose.foundation.BorderStroke(2.dp, Color(0xFF6B63D9)) else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5E8F0)),
                                         colors = CardDefaults.cardColors(containerColor = if (selectedHairTool == tool) Color(0xFFECEBFF) else Color.White)
