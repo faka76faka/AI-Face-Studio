@@ -1988,7 +1988,7 @@ private fun FaceStudioApp() {
 }
 
 @Composable
-private fun AdjustmentSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) {
+private fun AdjustmentSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, enabled: Boolean = true, onChange: (Float) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.bodySmall)
@@ -1998,6 +1998,7 @@ private fun AdjustmentSlider(label: String, value: Float, range: ClosedFloatingP
             value = value,
             onValueChange = onChange,
             valueRange = range,
+            enabled = enabled,
             modifier = Modifier.semantics { contentDescription = label }
         )
     }
