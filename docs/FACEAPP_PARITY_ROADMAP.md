@@ -603,3 +603,11 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Added independent saturation controls for warm/skin tones, greens and blues using soft hue-range masks in HSV space.
 - The transitions between colour ranges are feathered, so adjustments do not create hard bands or shift unrelated colours.
 - Selective colour runs in the shared preview/export pipeline and is stored as part of the photo finishing snapshot.
+
+
+## Additional photo finishing tools
+
+- Clarity and sharpness use a local luminance high-pass with a compact three-row buffer; dehaze gently expands tonal separation.
+- Cinematic split toning adds a soft cool-shadow/warm-highlight palette, with a reversible slider direction.
+- Soft glow blends a restrained local highlight bloom only into brighter regions.
+- All three stages run in preview and full-resolution export, are included in the editor's finishing settings snapshot, and check cancellation during row processing.
