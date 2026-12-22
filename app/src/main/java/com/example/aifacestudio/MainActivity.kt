@@ -201,6 +201,14 @@ private data class BrushPreviewWork(
 private enum class HairTool(val title: String, val icon: String) {
     VOLUME("Объём у корней", "↗"), FLYAWAYS("Убрать волоски", "✂"), POLISH("Пригладить", "〰"), SHINE("Блеск", "✦")
 }
+private val eyeLinerColors = listOf(
+    "Мягкий коричневый" to android.graphics.Color.rgb(91, 65, 55),
+    "Шоколадный" to android.graphics.Color.rgb(65, 42, 38),
+    "Графитовый" to android.graphics.Color.rgb(55, 58, 65),
+    "Чёрный" to android.graphics.Color.rgb(30, 28, 32),
+    "Бордовый" to android.graphics.Color.rgb(105, 48, 62)
+)
+
 private val blushColors = listOf(
     "Персиковый" to android.graphics.Color.rgb(232, 142, 112),
     "Нежно-розовый" to android.graphics.Color.rgb(238, 153, 171),
@@ -229,7 +237,7 @@ private val hairColors = listOf(
     "Фиолетовый" to android.graphics.Color.rgb(120, 70, 165)
 )
 
-private data class FaceEffectSettings(val smoothing: Float = 0f, val wrinkleReduction: Float = 0f, val blush: Float = 0f, val blushColor: Int = android.graphics.Color.rgb(224, 112, 132), val lipstick: Float = 0f, val lipstickColor: Int = android.graphics.Color.rgb(176, 48, 82), val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val teethWhitening: Float = 0f, val faceSlimming: Float = 0f, val jawSlimming: Float = 0f, val chinLength: Float = 0f, val eyeEnlarge: Float = 0f, val cheekVolume: Float = 0f, val foreheadHeight: Float = 0f, val glassesStyle: Int = -1)
+private data class FaceEffectSettings(val smoothing: Float = 0f, val wrinkleReduction: Float = 0f, val blush: Float = 0f, val blushColor: Int = android.graphics.Color.rgb(224, 112, 132), val lipstick: Float = 0f, val lipstickColor: Int = android.graphics.Color.rgb(176, 48, 82), val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val teethWhitening: Float = 0f, val eyeLiner: Float = 0f, val eyeLinerColor: Int = android.graphics.Color.rgb(55, 42, 48), val faceSlimming: Float = 0f, val jawSlimming: Float = 0f, val chinLength: Float = 0f, val eyeEnlarge: Float = 0f, val cheekVolume: Float = 0f, val foreheadHeight: Float = 0f, val glassesStyle: Int = -1)
 
 private data class EditorSnapshot(
     val preset: Preset,
@@ -1818,6 +1826,23 @@ private fun FaceStudioApp() {
                                 updateFaceSetting { settings -> settings.copy(teethWhitening = value.coerceIn(0f, 1f)) }
                             }
                             Text("Осветляются только светлые нейтральные участки внутри контура рта. Если зубы не видны или контур не распознан, эффект не применяется.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            AdjustmentSlider("Подводка верхнего века", activeSettings.eyeLiner, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                updateFaceSetting { settings -> settings.copy(eyeLiner = value.coerceIn(0f, 1f)) }
+                            }
+                            Text("Цвет подводки", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                eyeLinerColors.forEach { (name, color) ->
+                                    FilterChip(
+                                        selected = activeSettings.eyeLinerColor == color,
+                                        onClick = { updateFaceSetting { it.copy(eyeLinerColor = color) } },
+                                        enabled = editorControlsEnabled,
+                                        label = { Text(name, maxLines = 1) }
+                                    )
+                                }
+                            }
                             Text(if (selectedFaceIndex == -1) "Макияж применяется ко всем лицам." else "Макияж применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -2450,6 +2475,71 @@ private fun applyUnderEyeBrightening(
  * Gently brightens only neutral, already-bright pixels inside the detected inner-lip
  * polygon. Dark mouth areas, lips and skin are left untouched to avoid a painted smile.
  */
+/**
+ * Draws a restrained liner along the upper eyelid contour. The lower eye contour
+ * and eye interior are deliberately excluded so the effect does not paint over
+ * the iris or turn the whole eye into a dark patch.
+ */
+private fun applyEyeLiner(
+    pixels: IntArray,
+    width: Int,
+    height: Int,
+    face: FaceGeometry,
+    amount: Float,
+    color: Int,
+    checkCancelled: () -> Unit = {}
+) {
+    val strength = amount.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+    if (strength <= 0.001f || width < 3 || height < 3) return
+    val bounds = face.bounds
+    val lineRadius = (bounds.height() * 0.009f).coerceIn(1.2f, 5f)
+    val overlayColor = color
+    for (eyeType in listOf(FaceContour.LEFT_EYE, FaceContour.RIGHT_EYE)) {
+        checkCancelled()
+        val contour = face.getContour(eyeType) ?: emptyList<android.graphics.PointF>()
+        if (contour.size < 6) continue
+        val centerY = averagePointY(contour)
+        val upperArc = contour.filter { it.y <= centerY }.sortedBy { it.x }
+        if (upperArc.size < 3) continue
+        val minX = (upperArc.minOf { it.x } - lineRadius * 1.8f).toInt().coerceIn(0, width - 1)
+        val maxX = (upperArc.maxOf { it.x } + lineRadius * 1.8f).toInt().coerceIn(0, width - 1)
+        val minY = (upperArc.minOf { it.y } - lineRadius * 2.2f).toInt().coerceIn(0, height - 1)
+        val maxY = (upperArc.maxOf { it.y } + lineRadius * 1.2f).toInt().coerceIn(0, height - 1)
+        if (maxX <= minX || maxY <= minY) continue
+        val segmentStarts = upperArc.dropLast(1)
+        val segmentEnds = upperArc.drop(1)
+        for (y in minY..maxY) {
+            if ((y - minY) % 4 == 0) checkCancelled()
+            for (x in minX..maxX) {
+                if ((x - minX) % 96 == 0) checkCancelled()
+                val px = x + 0.5f
+                val py = y + 0.5f
+                var nearestSquared = Float.MAX_VALUE
+                for (segment in segmentStarts.indices) {
+                    val a = segmentStarts[segment]
+                    val b = segmentEnds[segment]
+                    val dx = b.x - a.x
+                    val dy = b.y - a.y
+                    val lengthSquared = dx * dx + dy * dy
+                    val t = if (lengthSquared <= 0.0001f) 0f else
+                        (((px - a.x) * dx + (py - a.y) * dy) / lengthSquared).coerceIn(0f, 1f)
+                    val nearestX = a.x + dx * t
+                    val nearestY = a.y + dy * t
+                    val distanceX = px - nearestX
+                    val distanceY = py - nearestY
+                    nearestSquared = minOf(nearestSquared, distanceX * distanceX + distanceY * distanceY)
+                }
+                if (nearestSquared > lineRadius * lineRadius) continue
+                val falloff = (1f - kotlin.math.sqrt(nearestSquared) / lineRadius).coerceIn(0f, 1f)
+                val alpha = strength * 0.72f * falloff
+                if (alpha <= 0.005f) continue
+                val offset = y * width + x
+                pixels[offset] = blendOverlay(pixels[offset], overlayColor, alpha)
+            }
+        }
+    }
+}
+
 private fun applyTeethWhitening(
     pixels: IntArray,
     width: Int,
@@ -2460,8 +2550,8 @@ private fun applyTeethWhitening(
 ) {
     val strength = amount.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
     if (strength <= 0.001f) return
-    val upperInner = face.getContour(FaceContour.UPPER_LIP_BOTTOM).orEmpty()
-    val lowerInner = face.getContour(FaceContour.LOWER_LIP_TOP).orEmpty()
+    val upperInner = face.getContour(FaceContour.UPPER_LIP_BOTTOM) ?: emptyList<android.graphics.PointF>()
+    val lowerInner = face.getContour(FaceContour.LOWER_LIP_TOP) ?: emptyList<android.graphics.PointF>()
     if (upperInner.size < 3 || lowerInner.size < 3) return
     val mouthPolygon = upperInner + lowerInner.asReversed()
     val minX = mouthPolygon.minOf { it.x }.toInt().coerceIn(0, width - 1)
@@ -2645,6 +2735,7 @@ private fun applyFaceEffects(
             cheekLift = safeAmount(effect.cheekLift),
             underEyeBrightening = safeAmount(effect.underEyeBrightening),
             teethWhitening = safeAmount(effect.teethWhitening),
+            eyeLiner = safeAmount(effect.eyeLiner),
             faceSlimming = safeAmount(effect.faceSlimming),
             jawSlimming = safeAmount(effect.jawSlimming),
             chinLength = safeAmount(effect.chinLength),
@@ -2653,7 +2744,7 @@ private fun applyFaceEffects(
             foreheadHeight = safeAmount(effect.foreheadHeight)
         )
     }
-    if (safeSettings.none { it.smoothing > 0f || it.wrinkleReduction > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.teethWhitening > 0f || it.faceSlimming > 0f || it.jawSlimming > 0f || it.chinLength > 0f || it.eyeEnlarge > 0f || it.cheekVolume > 0f || it.foreheadHeight > 0f || it.glassesStyle >= 0 }) return source
+    if (safeSettings.none { it.smoothing > 0f || it.wrinkleReduction > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.teethWhitening > 0f || it.eyeLiner > 0f || it.faceSlimming > 0f || it.jawSlimming > 0f || it.chinLength > 0f || it.eyeEnlarge > 0f || it.cheekVolume > 0f || it.foreheadHeight > 0f || it.glassesStyle >= 0 }) return source
     val needsImmutableSourcePixels = safeSettings.any { it.smoothing > 0f || it.wrinkleReduction > 0f || it.eyeBrightening > 0f }
     val pixels = IntArray(pixelCount.toInt())
     source.getPixels(pixels, 0, width, 0, 0, width, height)
@@ -2953,6 +3044,9 @@ private fun applyFaceEffects(
         }
         if (effect.teethWhitening > 0f) {
             applyTeethWhitening(result, width, height, face, effect.teethWhitening, checkCancelled)
+        }
+        if (effect.eyeLiner > 0f) {
+            applyEyeLiner(result, width, height, face, effect.eyeLiner, effect.eyeLinerColor, checkCancelled)
         }
     }
 
