@@ -1943,6 +1943,10 @@ private fun FaceStudioApp() {
                                 val exportHairShine = hairShine
                                 val exportDetail = portraitDetail
                                 scope.launch {
+                                    // renderExportBitmap may finish just as its withContext caller is
+                                    // cancelled. Keep ownership outside the dispatcher so that result
+                                    // cannot become an unreachable full-resolution bitmap.
+                                    var exportResult: Bitmap? = null
                                     try {
                                         val result = withContext(Dispatchers.Default) {
                                             val renderContext = currentCoroutineContext()
@@ -1950,12 +1954,14 @@ private fun FaceStudioApp() {
                                                 sourcePhoto, exportPreset, exportBrightness, exportSaturation, exportWarmth,
                                                 exportFaces, exportFaceSettings, exportMask, exportBlur, exportHairMask,
                                                 exportHairColor, exportHairSmoothness, exportHairShine, exportDetail
-                                            ) { renderContext.ensureActive() }
+                                            ) { renderContext.ensureActive() }.also { exportResult = it }
                                         }
+                                        currentCoroutineContext().ensureActive()
                                         val saved = try {
                                             withContext(Dispatchers.IO) { saveBitmap(context, result) }
                                         } finally {
                                             if (result !== sourcePhoto && !result.isRecycled) result.recycle()
+                                            exportResult = null
                                         }
                                         Toast.makeText(context, if (saved) "Фото сохранено в галерею" else "Не удалось сохранить фото", Toast.LENGTH_LONG).show()
                                     } catch (cancelled: CancellationException) {
@@ -1963,6 +1969,7 @@ private fun FaceStudioApp() {
                                     } catch (error: Exception) {
                                         Toast.makeText(context, "Не удалось обработать фото: ${error.localizedMessage ?: "ошибка"}", Toast.LENGTH_LONG).show()
                                     } finally {
+                                        exportResult?.takeIf { it !== sourcePhoto && !it.isRecycled }?.recycle()
                                         busy = false
                                     }
                                 }
