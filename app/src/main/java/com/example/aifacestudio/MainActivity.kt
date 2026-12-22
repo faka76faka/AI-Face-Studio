@@ -334,6 +334,7 @@ private fun BeautyPresetCard(
     preset: BeautyPreset,
     selected: Boolean,
     faces: List<Face>,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     // Preset thumbnails are generated off the UI thread. Building a dozen
@@ -387,7 +388,8 @@ private fun BeautyPresetCard(
         }
     }
     Card(
-        modifier = Modifier.width(104.dp).clickable(onClick = onClick),
+        modifier = Modifier.width(104.dp).clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = if (selected) "Эффект \${preset.title}, выбран" else "Эффект \${preset.title}" },
         shape = RoundedCornerShape(14.dp),
         border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, Color(0xFF6B63D9)) else null,
         colors = CardDefaults.cardColors(containerColor = Color.White)
@@ -1567,7 +1569,8 @@ private fun FaceStudioApp() {
                                     photo = original,
                                     preset = look,
                                     selected = selected == look.base && brightness == look.brightness && saturation == look.saturation && warmth == look.warmth,
-                                    faces = detectedFaces
+                                    faces = detectedFaces,
+                                    enabled = editorControlsEnabled
                                 ) {
                                     selected = look.base
                                     brightness = look.brightness
