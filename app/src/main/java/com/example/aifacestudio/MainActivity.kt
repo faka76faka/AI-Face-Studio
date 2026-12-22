@@ -1880,6 +1880,8 @@ private fun FaceStudioApp() {
                                             if (result !== sourcePhoto && !result.isRecycled) result.recycle()
                                         }
                                         Toast.makeText(context, if (saved) "Фото сохранено в галерею" else "Не удалось сохранить фото", Toast.LENGTH_LONG).show()
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
                                     } catch (error: Exception) {
                                         Toast.makeText(context, "Не удалось обработать фото: ${error.localizedMessage ?: "ошибка"}", Toast.LENGTH_LONG).show()
                                     } finally {
