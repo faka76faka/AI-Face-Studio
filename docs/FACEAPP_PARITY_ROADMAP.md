@@ -565,3 +565,11 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Reworked cheek contour and highlight placement to use ML Kit's left/right cheek contours rather than generic face-box coordinates.
 - Effects are feathered around each detected cheek and clipped to the face oval; detected eye and lip polygons are protected.
 - Missing cheek contours safely skip the effect. The same per-face controls remain in place.
+
+
+## Local skin dodge and burn brushes
+
+- Added two local skin tools: dodge (soften shadows by brightening) and burn (add subtle depth by darkening).
+- Both use a feathered stroke, preserve hue by scaling RGB channels together, and taper their effect near black/white clipping limits.
+- The stroke is clipped to the detected face mask, uses bounded memory and cancellation checks, and has independent brush settings.
+- The skin-tool selector scrolls horizontally so the additional controls remain reachable on narrow phones.

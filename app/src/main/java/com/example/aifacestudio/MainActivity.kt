@@ -181,7 +181,7 @@ class MainActivity : ComponentActivity() {
 private data class PortraitMask(val confidence: FloatArray, val width: Int, val height: Int)
 private data class HairMask(val categories: ByteArray, val width: Int, val height: Int)
 private enum class RetouchMode { HEAL, ERASE }
-private enum class SkinTool { HEAL, SMOOTH }
+private enum class SkinTool { HEAL, SMOOTH, DODGE, BURN }
 private class SupersededPreviewException : RuntimeException()
 
 private data class BrushPreviewWork(
@@ -665,7 +665,9 @@ private fun FaceStudioApp() {
         mutableStateOf(
             mapOf(
                 SkinTool.HEAL to (18f to 0.75f),
-                SkinTool.SMOOTH to (30f to 0.45f)
+                SkinTool.SMOOTH to (30f to 0.45f),
+                SkinTool.DODGE to (24f to 0.35f),
+                SkinTool.BURN to (24f to 0.35f)
             )
         )
     }
@@ -1316,7 +1318,11 @@ private fun FaceStudioApp() {
                                                                             restoreStroke(work.bitmap, work.originalBitmap ?: work.bitmap, work.points, work.radius, work.strength, checkCancelled = checkPreviewActive)
                                                                         work.tab == EditorTab.RETOUCH ->
                                                                             healStroke(work.bitmap, work.points, work.radius, checkCancelled = checkPreviewActive, strength = work.strength)
-                                                                        work.tab == EditorTab.SKIN && work.skinTool == SkinTool.SMOOTH && work.faceMask != null ->
+                                                                        work.tab == EditorTab.SKIN && work.skinTool == SkinTool.DODGE && work.faceMask != null ->
+                                                                             skinDodgeBurnStroke(work.bitmap, work.faceMask, 256, 256, work.points, work.radius, work.strength, brighten = true, checkCancelled = checkPreviewActive)
+                                                                         work.tab == EditorTab.SKIN && work.skinTool == SkinTool.BURN && work.faceMask != null ->
+                                                                             skinDodgeBurnStroke(work.bitmap, work.faceMask, 256, 256, work.points, work.radius, work.strength, brighten = false, checkCancelled = checkPreviewActive)
+                                                                         work.tab == EditorTab.SKIN && work.skinTool == SkinTool.SMOOTH && work.faceMask != null ->
                                                                             smoothSkinStroke(work.bitmap, work.faceMask, 256, 256, work.points, work.radius, work.strength, checkCancelled = checkPreviewActive)
                                                                         work.tab == EditorTab.SKIN ->
                                                                             healStroke(work.bitmap, work.points, work.radius, checkCancelled = checkPreviewActive, faceProtectionMask = work.faceMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = work.strength)
@@ -1404,7 +1410,11 @@ private fun FaceStudioApp() {
                                                                 restoreStroke(base, photo, points, radius.coerceAtMost(24f / displayScale), activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.RETOUCH ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, strength = activeBrushStrength)
-                                                            activeTab == EditorTab.SKIN && activeSkinTool == SkinTool.SMOOTH && activeFaceShapeMask != null ->
+                                                            activeTab == EditorTab.SKIN && activeSkinTool == SkinTool.DODGE && activeFaceShapeMask != null ->
+                                                                 skinDodgeBurnStroke(base, activeFaceShapeMask, 256, 256, points, radius, activeBrushStrength, brighten = true, checkCancelled = { renderContext.ensureActive() })
+                                                             activeTab == EditorTab.SKIN && activeSkinTool == SkinTool.BURN && activeFaceShapeMask != null ->
+                                                                 skinDodgeBurnStroke(base, activeFaceShapeMask, 256, 256, points, radius, activeBrushStrength, brighten = false, checkCancelled = { renderContext.ensureActive() })
+                                                             activeTab == EditorTab.SKIN && activeSkinTool == SkinTool.SMOOTH && activeFaceShapeMask != null ->
                                                                 smoothSkinStroke(base, activeFaceShapeMask, 256, 256, points, radius, activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.SKIN ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, faceProtectionMask = activeFaceShapeMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = activeBrushStrength)
@@ -1813,13 +1823,25 @@ private fun FaceStudioApp() {
                             Text(if (selectedFaceIndex == -1) "Настройка применяется ко всем найденным лицам." else "Настройка применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Divider(color = Color(0xFFE8EAF1))
                             Text("Локальная кисть", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FilterChip(selected = selectedSkinTool == SkinTool.HEAL, onClick = { selectedSkinTool = SkinTool.HEAL }, label = { Text("Удалить дефекты") }, enabled = editorControlsEnabled)
                                 FilterChip(selected = selectedSkinTool == SkinTool.SMOOTH, onClick = { selectedSkinTool = SkinTool.SMOOTH }, label = { Text("Сгладить текстуру") }, enabled = editorControlsEnabled)
+                                FilterChip(selected = selectedSkinTool == SkinTool.DODGE, onClick = { selectedSkinTool = SkinTool.DODGE }, label = { Text("Осветлить") }, enabled = editorControlsEnabled)
+                                FilterChip(selected = selectedSkinTool == SkinTool.BURN, onClick = { selectedSkinTool = SkinTool.BURN }, label = { Text("Затемнить") }, enabled = editorControlsEnabled)
                             }
-                            Text(if (selectedSkinTool == SkinTool.SMOOTH) "Мягко сглаживай мелкую текстуру кожи движением пальца. Кисть работает только внутри маски лица и старается сохранять контуры." else "Проводи пальцем по небольшим прыщикам и пятнам. Источник текстуры и область обработки ограничены зоной распознанного лица, чтобы не задеть фон.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            Text(when (selectedSkinTool) {
+                                SkinTool.SMOOTH -> "Мягко сглаживай мелкую текстуру кожи. Кисть ограничена маской лица и сохраняет естественный цвет."
+                                SkinTool.DODGE -> "Локально осветляй выбранные участки кожи. Яркость плавно затухает к краям кисти, фон не затрагивается."
+                                SkinTool.BURN -> "Локально затемняй участки кожи для мягкой ручной проработки света и теней. Обработка ограничена маской лица."
+                                else -> "Проводи по небольшим прыщикам и пятнам. Область обработки ограничена зоной распознанного лица."
+                            }, color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             AdjustmentSlider("Размер кисти", brushSize, 8f..64f, enabled = editorControlsEnabled) { updateSkinBrushSettings(size = it) }
-                            AdjustmentSlider(if (selectedSkinTool == SkinTool.SMOOTH) "Сила сглаживания" else "Сила удаления дефектов", brushStrength, 0.15f..1f, enabled = editorControlsEnabled) { updateSkinBrushSettings(strength = it) }
+                            AdjustmentSlider(when (selectedSkinTool) {
+                                SkinTool.SMOOTH -> "Сила сглаживания"
+                                SkinTool.DODGE -> "Сила осветления"
+                                SkinTool.BURN -> "Сила затемнения"
+                                else -> "Сила удаления дефектов"
+                            }, brushStrength, 0.15f..1f, enabled = editorControlsEnabled) { updateSkinBrushSettings(strength = it) }
                         }
                     }
                     EditorTab.MAKEUP -> {
