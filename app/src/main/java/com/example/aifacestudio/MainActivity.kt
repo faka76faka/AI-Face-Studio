@@ -282,7 +282,13 @@ private data class PhotoFinishingSettings(
     val sharpness: Float = 0f,
     val dehaze: Float = 0f,
     val splitTone: Float = 0f,
-    val softGlow: Float = 0f
+    val softGlow: Float = 0f,
+    val warmHueShift: Float = 0f,
+    val greenHueShift: Float = 0f,
+    val blueHueShift: Float = 0f,
+    val cyanRedBalance: Float = 0f,
+    val magentaGreenBalance: Float = 0f,
+    val yellowBlueBalance: Float = 0f
 )
 
 private data class EditorSnapshot(
@@ -1851,6 +1857,16 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Тёплые оттенки и кожа", photoFinish.warmColorSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(warmColorSaturation = it) }
                         AdjustmentSlider("Зелёные оттенки", photoFinish.greenSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(greenSaturation = it) }
                         AdjustmentSlider("Синие оттенки", photoFinish.blueSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(blueSaturation = it) }
+                        Divider(color = Color(0xFFE8EAF1))
+                        Text("СДВИГ ОТТЕНКОВ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        AdjustmentSlider("Тёплые оттенки", photoFinish.warmHueShift, -35f..35f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(warmHueShift = it) }
+                        AdjustmentSlider("Зелёные оттенки", photoFinish.greenHueShift, -45f..45f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(greenHueShift = it) }
+                        AdjustmentSlider("Синие оттенки", photoFinish.blueHueShift, -45f..45f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(blueHueShift = it) }
+                        Divider(color = Color(0xFFE8EAF1))
+                        Text("ЦВЕТОВОЙ БАЛАНС", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        AdjustmentSlider("Бирюзовый ↔ красный", photoFinish.cyanRedBalance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cyanRedBalance = it) }
+                        AdjustmentSlider("Пурпурный ↔ зелёный", photoFinish.magentaGreenBalance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(magentaGreenBalance = it) }
+                        AdjustmentSlider("Жёлтый ↔ синий", photoFinish.yellowBlueBalance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(yellowBlueBalance = it) }
                         Divider(color = Color(0xFFE8EAF1))
                         Text("КИНОТОНИРОВАНИЕ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         AdjustmentSlider("Холодные тени ↔ тёплые света", photoFinish.splitTone, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(splitTone = it) }
@@ -4349,6 +4365,10 @@ private fun renderExportBitmap(
         advance(applyPhotoColor(current, photoFinish.vibrance, photoFinish.tint, photoFinish.fade, checkCancelled))
         checkCancelled()
         advance(applySelectiveColor(current, photoFinish.warmColorSaturation, photoFinish.greenSaturation, photoFinish.blueSaturation, checkCancelled))
+        checkCancelled()
+        advance(applySelectiveHueShift(current, photoFinish.warmHueShift, photoFinish.greenHueShift, photoFinish.blueHueShift, checkCancelled))
+        checkCancelled()
+        advance(applyPhotoColorBalance(current, photoFinish.cyanRedBalance, photoFinish.magentaGreenBalance, photoFinish.yellowBlueBalance, checkCancelled))
         checkCancelled()
         advance(applyPhotoSplitTone(current, photoFinish.splitTone, checkCancelled))
         checkCancelled()
