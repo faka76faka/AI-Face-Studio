@@ -2837,20 +2837,30 @@ private fun renderExportBitmap(
 
 private fun saveBitmap(context: android.content.Context, bitmap: Bitmap): Boolean {
     var outputUri: android.net.Uri? = null
+    val modernMediaStore = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
     return try {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "AIFaceStudio_${System.currentTimeMillis()}.jpg")
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
             put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/AI Face Studio")
+            // Keep the image invisible to gallery apps until the JPEG is complete.
+            if (modernMediaStore) put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         outputUri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: return false
-        val written = context.contentResolver.openOutputStream(outputUri!!)?.use {
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it)
+        val written = context.contentResolver.openOutputStream(outputUri!!, "w")?.use { stream ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream)
         } ?: false
         if (!written) {
             context.contentResolver.delete(outputUri!!, null, null)
             return false
+        }
+        if (modernMediaStore) {
+            val publish = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+            if (context.contentResolver.update(outputUri!!, publish, null, null) <= 0) {
+                context.contentResolver.delete(outputUri!!, null, null)
+                return false
+            }
         }
         true
     } catch (_: Exception) {
