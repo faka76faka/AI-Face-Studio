@@ -496,3 +496,11 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Export retains explicit ownership of the generated full-resolution bitmap across the dispatcher handoff and recycles it if saving is cancelled before completion.
 - CI now verifies the APK package ID, version code/name, inclusion of the hair and FRAN models, presence of ARM64 native libraries, and absence of non-ARM64 native libraries before uploading the artifact.
 - These are source-level lifecycle protections and package-integrity checks. They do not replace physical-device profiling, photo-quality review, or interaction testing.
+
+
+## Canvas operation-lock audit — December 2026
+
+- The photo canvas now keys its pointer-input lifecycle to the same global busy states used by editor actions: export, portrait segmentation, hair segmentation, brush finalization, and age inference.
+- A new gesture is rejected while any of those operations is active.
+- If a heavyweight operation begins during an active drag, Compose restarts the pointer-input handler; the existing cancellation path invalidates queued preview work and releases temporary preview bitmaps after their workers finish.
+- This closes a UI-level path where a canvas gesture could previously start even though the corresponding action buttons were disabled. It is a concurrency/interaction guard, not a claim of measured rendering performance.
