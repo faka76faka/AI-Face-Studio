@@ -274,7 +274,10 @@ private data class PhotoFinishingSettings(
     val fade: Float = 0f,
     val vignette: Float = 0f,
     val grain: Float = 0f,
-    val noiseReduction: Float = 0f
+    val noiseReduction: Float = 0f,
+    val warmColorSaturation: Float = 0f,
+    val greenSaturation: Float = 0f,
+    val blueSaturation: Float = 0f
 )
 
 private data class EditorSnapshot(
@@ -1832,6 +1835,11 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Сочность цвета", photoFinish.vibrance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vibrance = it) }
                         AdjustmentSlider("Зелёный ↔ пурпурный", photoFinish.tint, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(tint = it) }
                         AdjustmentSlider("Матовость", photoFinish.fade, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(fade = it) }
+                        Divider(color = Color(0xFFE8EAF1))
+                        Text("ВЫБОРОЧНЫЙ ЦВЕТ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        AdjustmentSlider("Тёплые оттенки и кожа", photoFinish.warmColorSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(warmColorSaturation = it) }
+                        AdjustmentSlider("Зелёные оттенки", photoFinish.greenSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(greenSaturation = it) }
+                        AdjustmentSlider("Синие оттенки", photoFinish.blueSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(blueSaturation = it) }
                     }
                     EditorTab.SKIN -> {
                         FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = editorControlsEnabled, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
@@ -4324,6 +4332,8 @@ private fun renderExportBitmap(
         advance(applyPhotoTone(current, photoFinish.contrast, photoFinish.highlights, photoFinish.shadows, photoFinish.whites, photoFinish.blacks, checkCancelled))
         checkCancelled()
         advance(applyPhotoColor(current, photoFinish.vibrance, photoFinish.tint, photoFinish.fade, checkCancelled))
+        checkCancelled()
+        advance(applySelectiveColor(current, photoFinish.warmColorSaturation, photoFinish.greenSaturation, photoFinish.blueSaturation, checkCancelled))
         checkCancelled()
         advance(applyPhotoFinish(current, photoFinish.vignette, photoFinish.grain, checkCancelled))
         checkCancelled()
