@@ -46,4 +46,42 @@ class FaceOrderingTest {
         assertEquals(listOf(2, 0, 1), orderFaceIndices(bounds))
         assertEquals(emptyList<Int>(), orderFaceIndices(emptyList()))
     }
+
+    @Test
+    fun settingsFollowFaceWhenDetectorOrderChanges() {
+        val previous = listOf(FaceOrderBounds(10, 10, 110, 130), FaceOrderBounds(220, 15, 320, 135))
+        val next = listOf(FaceOrderBounds(222, 16, 322, 136), FaceOrderBounds(12, 11, 112, 131))
+        val association = associateFaceSettings(previous, listOf("left-person", "right-person"), next, 0) { "default" }
+        assertEquals(listOf("right-person", "left-person"), association.settings)
+        assertEquals(1, association.selectedIndex)
+    }
+
+    @Test
+    fun newFaceGetsDefaultWithoutShiftingExistingFaceSettings() {
+        val association = associateFaceSettings(
+            listOf(FaceOrderBounds(10, 10, 110, 130)), listOf("edited"),
+            listOf(FaceOrderBounds(220, 10, 320, 130), FaceOrderBounds(11, 10, 111, 130)), 0
+        ) { "default" }
+        assertEquals(listOf("default", "edited"), association.settings)
+        assertEquals(1, association.selectedIndex)
+    }
+
+    @Test
+    fun removedSelectedFaceClearsSelection() {
+        val association = associateFaceSettings(
+            listOf(FaceOrderBounds(10, 10, 110, 130), FaceOrderBounds(220, 10, 320, 130)),
+            listOf("first", "second"), listOf(FaceOrderBounds(12, 10, 112, 130)), 1
+        ) { "default" }
+        assertEquals(listOf("first"), association.settings)
+        assertEquals(-1, association.selectedIndex)
+    }
+
+    @Test
+    fun emptyDetectionClearsFaceSettingsAndSelection() {
+        val association = associateFaceSettings(
+            listOf(FaceOrderBounds(0, 0, 100, 100)), listOf("edited"), emptyList(), 0
+        ) { "default" }
+        assertEquals(emptyList<String>(), association.settings)
+        assertEquals(-1, association.selectedIndex)
+    }
 }

@@ -649,6 +649,7 @@ private fun FaceStudioApp() {
     var faceDetectionBusy by remember { mutableStateOf(false) }
     var faceDetectionError by remember { mutableStateOf<String?>(null) }
     var faceSettings by remember { mutableStateOf<List<FaceEffectSettings>>(emptyList()) }
+    var faceSettingsBounds by remember { mutableStateOf<List<FaceOrderBounds>>(emptyList()) }
     var selectedFaceIndex by remember { mutableIntStateOf(-1) }
     var portraitMask by remember { mutableStateOf<PortraitMask?>(null) }
     var segmentationBusy by remember { mutableStateOf(false) }
@@ -1028,6 +1029,7 @@ private fun FaceStudioApp() {
         hairBusy = false
         detectedFaces = emptyList()
         faceSettings = emptyList()
+        faceSettingsBounds = emptyList()
         selectedFaceIndex = -1
         selected = Preset.ORIGINAL
         brightness = 0f
@@ -1052,8 +1054,19 @@ private fun FaceStudioApp() {
         showOriginal = false
     }
     LaunchedEffect(detectedFaces) {
-        faceSettings = List(detectedFaces.size) { index -> faceSettings.getOrNull(index) ?: FaceEffectSettings() }
-        if (selectedFaceIndex >= detectedFaces.size) selectedFaceIndex = -1
+        val nextBounds = detectedFaces.map { face ->
+            val bounds = face.boundingBox
+            FaceOrderBounds(bounds.left, bounds.top, bounds.right, bounds.bottom)
+        }
+        val association = associateFaceSettings(
+            previousBounds = faceSettingsBounds,
+            previousSettings = faceSettings,
+            nextBounds = nextBounds,
+            selectedPreviousIndex = selectedFaceIndex
+        ) { FaceEffectSettings() }
+        faceSettings = association.settings
+        faceSettingsBounds = nextBounds
+        selectedFaceIndex = association.selectedIndex
     }
     fun updateFaceSetting(change: (FaceEffectSettings) -> FaceEffectSettings) {
         faceSettings = faceSettings.mapIndexed { index, setting ->
