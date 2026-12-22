@@ -4690,7 +4690,7 @@ private fun saveBitmap(context: android.content.Context, bitmap: Bitmap, format:
             if (modernMediaStore) put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         outputUri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: return false
+            ?: return null
         val scale = if (maxDimension > 0 && maxOf(bitmap.width, bitmap.height) > maxDimension) maxDimension.toFloat() / maxOf(bitmap.width, bitmap.height).toFloat() else 1f
         val outputBitmap = if (scale < 0.999f) Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true) else bitmap
         val written = try {
@@ -4700,13 +4700,13 @@ private fun saveBitmap(context: android.content.Context, bitmap: Bitmap, format:
         }
         if (!written) {
             context.contentResolver.delete(outputUri!!, null, null)
-            return false
+            return null
         }
         if (modernMediaStore) {
             val publish = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
             if (context.contentResolver.update(outputUri!!, publish, null, null) <= 0) {
                 context.contentResolver.delete(outputUri!!, null, null)
-                return false
+                return null
             }
         }
         outputUri
@@ -4715,7 +4715,7 @@ private fun saveBitmap(context: android.content.Context, bitmap: Bitmap, format:
         null
     } catch (_: Exception) {
         outputUri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
-        false
+        null
     }
 }
 
