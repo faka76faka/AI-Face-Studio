@@ -650,3 +650,11 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Invalid mask values are conservatively treated as foreground to avoid changing the subject. The mask transition is feathered to reduce visible cut-out edges.
 - Processing uses one scanline buffer, checks cancellation during rasterization and preserves source alpha.
 - Controls are part of shared photo settings and run in preview and full-resolution export; they are available after portrait segmentation alongside background blur.
+
+
+## Selective colour-family luminance
+
+- Added independent luminance controls for warm/skin, green and blue hue families.
+- Soft hue masks avoid hard colour borders; near-neutral pixels are protected from unintended tinting.
+- RGB channel ratios are preserved during the exposure adjustment to reduce hue shifts and washed-out colour.
+- Controls are included in shared photo-finishing state and the common preview/export pipeline, with row-level cancellation checks.
