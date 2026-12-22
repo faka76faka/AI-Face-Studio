@@ -12,8 +12,9 @@ android {
         applicationId = "com.example.aifacestudio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.9.0"
+        ndk { abiFilters += "arm64-v8a" }
+        versionCode = 36
+        versionName = "0.9.24"
     }
 
     buildFeatures { compose = true }
@@ -36,5 +37,21 @@ dependencies {
     implementation("com.google.mlkit:face-detection:16.1.7")
     implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
     implementation("com.google.mediapipe:tasks-vision:1.1.1")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // JVM regression tests for bitmap-based photo processing.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+}
+
+// Robolectric downloads the Android framework runtime at test execution time,
+// independently of Gradle's normal dependency resolution. Point that resolver
+// at the same Google-hosted Maven Central mirror used by settings.gradle.kts.
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    systemProperty(
+        "robolectric.dependency.repo.url",
+        "https://maven-central.storage-download.googleapis.com/maven2"
+    )
+    systemProperty("robolectric.dependency.repo.id", "google-central-mirror")
 }
