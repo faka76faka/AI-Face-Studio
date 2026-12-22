@@ -1748,18 +1748,38 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
         val maskY = IntArray(readBottom - readTop + 1) { index ->
             ((readTop + index).toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1)
         }
-        // Expand the low-resolution segmentation into a compact region mask once.
-        // The bilateral hot loop then performs direct byte lookups instead of
-        // repeating coordinate mapping and category decoding for every neighbour.
-        val hairPixels = ByteArray(regionArea.toInt())
+        // Build a soft, inside-only hair coverage map. Nearest category remains
+        // the safety gate: interpolation can feather pixels already classified as
+        // hair, but can never pull the effect across the silhouette into skin.
+        val hairCoverage = FloatArray(regionArea.toInt())
+        val maskPositionX = FloatArray(regionWidth) { index ->
+            ((readLeft + index + 0.5f) * maskWidth / w - 0.5f).coerceIn(0f, (maskWidth - 1).toFloat())
+        }
+        val maskPositionY = FloatArray(regionHeight) { index ->
+            ((readTop + index + 0.5f) * maskHeight / h - 0.5f).coerceIn(0f, (maskHeight - 1).toFloat())
+        }
+        fun isHair(mx: Int, my: Int): Float =
+            if ((categories[my * maskWidth + mx].toInt() and 0xFF) == 1) 1f else 0f
         for (localY in 0 until regionHeight) {
             if (localY % 8 == 0) checkCancelled()
-            val maskRow = maskY[localY] * maskWidth
+            val py = maskPositionY[localY]
+            val y0 = kotlin.math.floor(py).toInt()
+            val y1 = min(maskHeight - 1, y0 + 1)
+            val fy = py - y0
             val rowOffset = localY * regionWidth
             for (localX in 0 until regionWidth) {
-                if ((categories[maskRow + maskX[localX]].toInt() and 0xFF) == 1) {
-                    hairPixels[rowOffset + localX] = 1
-                }
+                if ((localX and 255) == 0) checkCancelled()
+                val px = maskPositionX[localX]
+                val x0 = kotlin.math.floor(px).toInt()
+                val x1 = min(maskWidth - 1, x0 + 1)
+                val fx = px - x0
+                val nearestX = maskX[localX]
+                val nearestY = maskY[localY]
+                if ((categories[nearestY * maskWidth + nearestX].toInt() and 0xFF) != 1) continue
+                val upper = isHair(x0, y0) * (1f - fx) + isHair(x1, y0) * fx
+                val lower = isHair(x0, y1) * (1f - fx) + isHair(x1, y1) * fx
+                val bilinear = (upper * (1f - fy) + lower * fy).coerceIn(0f, 1f)
+                hairCoverage[rowOffset + localX] = bilinear * bilinear * (3f - 2f * bilinear)
             }
         }
 
@@ -1772,18 +1792,20 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
             val localY = y - readTop
             for (localX in 1 until regionWidth - 1) {
                 if (localX % 256 == 0) checkCancelled()
-                if (hairPixels[localY * regionWidth + localX].toInt() == 0) continue
+                val centerCoverage = hairCoverage[localY * regionWidth + localX]
+                if (centerCoverage <= 0.001f) continue
                 val center = current[localX]
                 val red = Color.red(center).toFloat()
                 val green = Color.green(center).toFloat()
                 val blue = Color.blue(center).toFloat()
                 var sumR = 0f; var sumG = 0f; var sumB = 0f; var totalWeight = 0f
-                var hairNeighbours = 0
+                var coverageSum = 0f
                 for (oy in -1..1) for (ox in -1..1) {
                     val nx = localX + ox
                     val ny = localY + oy
-                    if (hairPixels[ny * regionWidth + nx].toInt() == 0) continue
-                    hairNeighbours++
+                    val neighbourCoverage = hairCoverage[ny * regionWidth + nx]
+                    if (neighbourCoverage <= 0.001f) continue
+                    coverageSum += neighbourCoverage
                     val row = when (oy) { -1 -> above; 0 -> current; else -> below }
                     val color = row[nx]
                     val nr = Color.red(color).toFloat()
@@ -1794,25 +1816,25 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
                     val db = nb - blue
                     val colorDistance = dr * dr + dg * dg + db * db
                     val spatial = if (ox == 0 && oy == 0) 4f else if (ox == 0 || oy == 0) 2f else 1f
-                    val weight = spatial / (1f + colorDistance / 1500f)
+                    val weight = spatial * neighbourCoverage / (1f + colorDistance / 1500f)
                     sumR += nr * weight
                     sumG += ng * weight
                     sumB += nb * weight
                     totalWeight += weight
                 }
-                val edgeConfidence = (hairNeighbours / 9f).coerceIn(0f, 1f)
-                val soften = if (totalWeight > 0f) smooth * edgeConfidence else 0f
+                val edgeConfidence = (coverageSum / 9f).coerceIn(0f, 1f)
+                val soften = if (totalWeight > 0f) smooth * centerCoverage * edgeConfidence else 0f
                 val softR = if (totalWeight > 0f) red + (sumR / totalWeight - red) * soften else red
                 val softG = if (totalWeight > 0f) green + (sumG / totalWeight - green) * soften else green
                 val softB = if (totalWeight > 0f) blue + (sumB / totalWeight - blue) * soften else blue
                 val luminance = 0.299f * red + 0.587f * green + 0.114f * blue
-                val highlight = ((luminance - 90f) / 165f).coerceIn(0f, 1f) * gloss * edgeConfidence * 255f
+                val highlight = ((luminance - 90f) / 165f).coerceIn(0f, 1f) * gloss * centerCoverage * 255f
                 val glossScale = if (luminance > 1f) (luminance + highlight) / luminance else 1f
                 outputRow[localX] = Color.argb(
                     255,
-                    (softR * glossScale).toInt().coerceIn(0, 255),
-                    (softG * glossScale).toInt().coerceIn(0, 255),
-                    (softB * glossScale).toInt().coerceIn(0, 255)
+                    (red + (softR * glossScale - red) * centerCoverage).toInt().coerceIn(0, 255),
+                    (green + (softG * glossScale - green) * centerCoverage).toInt().coerceIn(0, 255),
+                    (blue + (softB * glossScale - blue) * centerCoverage).toInt().coerceIn(0, 255)
                 )
             }
             output.setPixels(outputRow, 0, regionWidth, readLeft, y, regionWidth, 1)
