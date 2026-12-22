@@ -2886,6 +2886,7 @@ private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int, checkCance
         val maskRow = maskY[y] * mask.width
         val maskRowBelow = (maskY[y + 1]) * mask.width
         for (x in 1 until width - 1) {
+            if (x % 256 == 0) checkCancelled()
             var hairVotes = 0
             val mx = maskX[x]
             if ((mask.categories[maskRowAbove + maskX[x - 1]].toInt() and 0xFF) == 1) hairVotes++
@@ -2944,6 +2945,7 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
             if (y % 8 == 0) checkCancelled()
             val rowOffset = y * smallWidth
             for (x in 0 until smallWidth) {
+                if (x % 256 == 0) checkCancelled()
                 var red = 0
                 var green = 0
                 var blue = 0
@@ -2960,6 +2962,7 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
         for (y in 0 until smallHeight) {
             if (y % 8 == 0) checkCancelled()
             for (x in 0 until smallWidth) {
+                if (x % 256 == 0) checkCancelled()
                 var red = 0
                 var green = 0
                 var blue = 0
@@ -3000,6 +3003,7 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
             val maskRow = maskY[y] * mask.width
             val sy = sampleY[y]
             for (x in 0 until width) {
+                if (x % 256 == 0) checkCancelled()
                 val confidence = mask.confidence[maskRow + maskX[x]].coerceIn(0f, 1f)
                 val foreground = ((confidence - 0.32f) / 0.36f).coerceIn(0f, 1f)
                 val blurMix = (1f - foreground) * strength
