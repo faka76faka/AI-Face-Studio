@@ -101,6 +101,7 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
             for (tileY in 0..2) {
                 checkCancelled()
                 for (tileX in 0..2) {
+                    checkCancelled()
                     val originX = tileX * STRIDE
                     val originY = tileY * STRIDE
                     for (y in 0 until WINDOW_SIZE) {
@@ -136,6 +137,10 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
                     } finally {
                         tensor.close()
                     }
+                    // ONNX Runtime inference is not cooperatively cancellable while inside
+                    // session.run(); stop immediately after it returns instead of blending
+                    // another obsolete tile into the large accumulation buffers.
+                    checkCancelled()
 
                     for (y in 0 until WINDOW_SIZE) {
                         if (y % 8 == 0) checkCancelled()
@@ -164,6 +169,7 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
                 }
             }
 
+            checkCancelled()
             val editedPixels = IntArray(INPUT_PIXELS)
             // Derive the feathered oval from the detector's actual face box,
             // rather than masking almost the entire square crop.
@@ -198,6 +204,7 @@ internal class FaceAgeProcessor(context: Context) : AutoCloseable {
                 }
             }
 
+            checkCancelled()
             agedSmall = Bitmap.createBitmap(INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
             agedSmall.setPixels(editedPixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
             agedCrop = Bitmap.createScaledBitmap(agedSmall, side, side, true)
