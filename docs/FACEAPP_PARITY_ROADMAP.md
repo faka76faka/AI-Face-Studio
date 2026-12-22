@@ -641,3 +641,12 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Neutral values return the original bitmap. Processing checks cancellation every 16 rows and cleans up an incomplete output bitmap on cancellation or failure.
 - The controls are stored in the shared photo-finishing settings object and therefore participate in preview, full-resolution export, reset, undo and redo.
 - The radial and linear light controls are intentionally subtle; they are composition tools, not replacements for local dodge/burn retouching.
+
+
+## Mask-aware background finishing
+
+- Added independent background exposure, saturation and warmth controls, applied only outside the foreground/person confidence mask.
+- Uses the existing on-device portrait segmentation; no extra model or network request is required.
+- Invalid mask values are conservatively treated as foreground to avoid changing the subject. The mask transition is feathered to reduce visible cut-out edges.
+- Processing uses one scanline buffer, checks cancellation during rasterization and preserves source alpha.
+- Controls are part of shared photo settings and run in preview and full-resolution export; they are available after portrait segmentation alongside background blur.
