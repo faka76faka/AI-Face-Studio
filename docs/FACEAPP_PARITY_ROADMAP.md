@@ -517,3 +517,4 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Eyeliner intensity and color are stored in the same per-face settings as blush and lipstick, so multi-face selection, reset and snapshot history remain consistent.
 - Added a soft upper-eyelid eyeshadow band with five selectable colors. It follows the detected upper eyelid arc, tapers at the corners, and fades upward; it does not fill the eye interior. Intensity and color are per-face settings and are included in normal reset/history behavior.
 - Added a natural lip-gloss highlight effect. It is clipped to the detected lip polygon, fades by local brightness and does not flood-fill dark mouth pixels; intensity is stored per face.
+- Added per-face eyebrow tint with five natural shades. The tint is clipped to the polygon between ML Kit's upper and lower eyebrow contours; missing/incomplete contours safely skip the operation rather than painting an estimated rectangle.
