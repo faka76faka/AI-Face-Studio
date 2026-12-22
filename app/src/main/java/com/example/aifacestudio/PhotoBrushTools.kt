@@ -112,7 +112,7 @@ internal fun smoothSkinStroke(
     if (area <= 0L || area > MAX_BRUSH_REGION_PIXELS) {
         throw IllegalArgumentException("Область сглаживания слишком большая. Используйте несколько коротких мазков.")
     }
-    val brush = FloatArray(area.toInt())
+    val brush = ByteArray(area.toInt())
     val radiusSquared = r * r
     val featherWidth = (r * 0.32f).coerceAtLeast(1f)
     for (center in centers) {
@@ -132,17 +132,18 @@ internal fun smoothSkinStroke(
                 val t = ((r - sqrt(d2)) / featherWidth).coerceIn(0f, 1f)
                 val alpha = t * t * (3f - 2f * t) * amount
                 val index = (y - top) * rw + x - left
-                brush[index] = 1f - (1f - brush[index]) * (1f - alpha)
+                val previous = (brush[index].toInt() and 0xFF) / 255f
+                brush[index] = ((1f - (1f - previous) * (1f - alpha)) * 255f).toInt().coerceIn(0, 255).toByte()
             }
         }
     }
     val original = IntArray(area.toInt())
     source.getPixels(original, 0, rw, left, top, rw, rh)
-    val face = FloatArray(area.toInt())
+    val face = ByteArray(area.toInt())
     for (y in 0 until rh) {
         checkCancelled()
         for (x in 0 until rw) {
-            face[y * rw + x] = sampleFaceMaskCoverage(faceMask, maskWidth, maskHeight, w, h, left + x, top + y)
+            face[y * rw + x] = (sampleFaceMaskCoverage(faceMask, maskWidth, maskHeight, w, h, left + x, top + y) * 255f).toInt().coerceIn(0, 255).toByte()
         }
     }
     val out = source.copy(Bitmap.Config.ARGB_8888, true)
@@ -155,8 +156,9 @@ internal fun smoothSkinStroke(
                 if (x % 256 == 0) checkCancelled()
                 val index = y * rw + x
                 val center = original[index]
-                val alpha = brush[index]
-                if (alpha <= 0f || face[index] <= 0f) {
+                val alpha = (brush[index].toInt() and 0xFF) / 255f
+                val faceCenterCoverage = (face[index].toInt() and 0xFF) / 255f
+                if (alpha <= 0f || faceCenterCoverage <= 0f) {
                     row[x] = center
                     continue
                 }
@@ -174,8 +176,8 @@ internal fun smoothSkinStroke(
                     val ny = y + oy
                     if (nx !in 0 until rw || ny !in 0 until rh) continue
                     val ni = ny * rw + nx
-                    val coverage = face[ni]
-                    if (!coverage.isFinite() || coverage <= 0f) continue
+                    val coverage = (face[ni].toInt() and 0xFF) / 255f
+                    if (coverage <= 0f) continue
                     val sample = original[ni]
                     val sr = Color.red(sample).toFloat()
                     val sg = Color.green(sample).toFloat()
@@ -190,8 +192,7 @@ internal fun smoothSkinStroke(
                 if (total <= 0f) row[x] = center else {
                     // Apply a restrained luminance-only correction. Fine color detail
                     // remains intact, while the feathered brush softens harsh texture.
-                    val centerCoverage = face[index].takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
-                    val blend = alpha * centerCoverage * 0.30f
+                    val blend = alpha * faceCenterCoverage * 0.30f
                     val delta = (smoothLuma / total - centerLuma) * blend
                     row[x] = Color.argb(255,
                         (cr + delta).toInt().coerceIn(0, 255),
@@ -260,7 +261,7 @@ internal fun skinDodgeBurnStroke(
         throw IllegalArgumentException("Область кисти слишком большая. Уменьшите размер или разделите мазок.")
     }
     val size = area.toInt()
-    val coverage = FloatArray(size)
+    val coverage = ByteArray(size)
     val feather = (r * 0.34f).coerceAtLeast(1f)
     val radiusSquared = r * r
     for (center in centers) {
@@ -280,7 +281,8 @@ internal fun skinDodgeBurnStroke(
                 val t = ((r - sqrt(d2)) / feather).coerceIn(0f, 1f)
                 val alpha = t * t * (3f - 2f * t) * amount
                 val index = (y - top) * rw + x - left
-                coverage[index] = 1f - (1f - coverage[index]) * (1f - alpha)
+                val previous = (coverage[index].toInt() and 0xFF) / 255f
+                coverage[index] = ((1f - (1f - previous) * (1f - alpha)) * 255f).toInt().coerceIn(0, 255).toByte()
             }
         }
     }
@@ -296,7 +298,7 @@ internal fun skinDodgeBurnStroke(
                 if (x % 256 == 0) checkCancelled()
                 val index = y * rw + x
                 val faceCoverage = sampleFaceMaskCoverage(faceMask, maskWidth, maskHeight, w, h, left + x, top + y)
-                val alpha = coverage[index] * faceCoverage
+                val alpha = (coverage[index].toInt() and 0xFF) / 255f * faceCoverage
                 val color = sourcePixels[index]
                 if (alpha <= 0f) {
                     row[x] = color
@@ -375,7 +377,7 @@ internal fun skinTextureStroke(
         throw IllegalArgumentException("Область восстановления текстуры слишком большая. Уменьшите кисть.")
     }
     val size = area.toInt()
-    val coverage = FloatArray(size)
+    val coverage = ByteArray(size)
     val feather = (r * 0.34f).coerceAtLeast(1f)
     val radiusSquared = r * r
     for (center in centers) {
@@ -395,17 +397,18 @@ internal fun skinTextureStroke(
                 val t = ((r - sqrt(d2)) / feather).coerceIn(0f, 1f)
                 val alpha = t * t * (3f - 2f * t) * amount
                 val index = (y - top) * rw + x - left
-                coverage[index] = 1f - (1f - coverage[index]) * (1f - alpha)
+                val previous = (coverage[index].toInt() and 0xFF) / 255f
+                coverage[index] = ((1f - (1f - previous) * (1f - alpha)) * 255f).toInt().coerceIn(0, 255).toByte()
             }
         }
     }
     val sourcePixels = IntArray(size)
     source.getPixels(sourcePixels, 0, rw, left, top, rw, rh)
-    val faceCoverage = FloatArray(size)
+    val faceCoverage = ByteArray(size)
     for (y in 0 until rh) {
         if (y % 8 == 0) checkCancelled()
         for (x in 0 until rw) {
-            faceCoverage[y * rw + x] = sampleFaceMaskCoverage(faceMask, maskWidth, maskHeight, w, h, left + x, top + y)
+            faceCoverage[y * rw + x] = (sampleFaceMaskCoverage(faceMask, maskWidth, maskHeight, w, h, left + x, top + y) * 255f).toInt().coerceIn(0, 255).toByte()
         }
     }
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
@@ -418,7 +421,7 @@ internal fun skinTextureStroke(
                 if (x % 256 == 0) checkCancelled()
                 val index = y * rw + x
                 val color = sourcePixels[index]
-                val alpha = coverage[index] * faceCoverage[index]
+                val alpha = (coverage[index].toInt() and 0xFF) / 255f * ((faceCoverage[index].toInt() and 0xFF) / 255f)
                 if (alpha <= 0f) {
                     row[x] = color
                     continue
