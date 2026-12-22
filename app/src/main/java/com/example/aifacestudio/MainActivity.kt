@@ -722,6 +722,13 @@ private fun FaceStudioApp() {
             if (selectedFaceIndex == -1 || selectedFaceIndex == index) change(setting) else setting
         }
     }
+    // Reset only the selected face, or all detected faces when "Все лица" is active.
+    // Other editor settings (light, color, hair, background and manual brush edits) stay intact.
+    fun resetSelectedFaceSettings() {
+        faceSettings = faceSettings.mapIndexed { index, setting ->
+            if (selectedFaceIndex == -1 || selectedFaceIndex == index) FaceEffectSettings() else setting
+        }
+    }
     val activeSettings = if (selectedFaceIndex in faceSettings.indices) faceSettings[selectedFaceIndex] else faceSettings.firstOrNull() ?: FaceEffectSettings()
     fun captureEditorSnapshot() = EditorSnapshot(
         preset = selected,
@@ -1396,7 +1403,7 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Теплота", warmth, -0.5f..0.5f) { warmth = it }
                     }
                     EditorTab.SKIN -> {
-                        FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
+                        FaceSelector(original, detectedFaces, selectedFaceIndex, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
                         if (detectedFaces.isEmpty()) {
                             Text("Сначала выбери фотографию, на которой хорошо видно лицо. После распознавания станут доступны настройки кожи.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         } else {
@@ -1422,7 +1429,7 @@ private fun FaceStudioApp() {
                         }
                     }
                     EditorTab.MAKEUP -> {
-                        FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
+                        FaceSelector(original, detectedFaces, selectedFaceIndex, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
                         if (detectedFaces.isEmpty()) {
                             Text("Сначала выбери фотографию, на которой хорошо видно лицо. Макияж появится после распознавания.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         } else {
@@ -1439,7 +1446,7 @@ private fun FaceStudioApp() {
                         }
                     }
                     EditorTab.SMILES -> {
-                        FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
+                        FaceSelector(original, detectedFaces, selectedFaceIndex, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
                         if (detectedFaces.isEmpty()) {
                             Text("Для коррекции улыбки нужно распознанное лицо с видимым ртом.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         } else {
@@ -1454,7 +1461,7 @@ private fun FaceStudioApp() {
                         else Text("Сначала выбери фотографию", color = Color(0xFF687386))
                     }
                     EditorTab.GLASSES -> {
-                        FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
+                        FaceSelector(original, detectedFaces, selectedFaceIndex, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
                         if (detectedFaces.isEmpty()) {
                             Text("Сначала выбери фото с хорошо видимыми глазами. После распознавания можно примерить оправу.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         } else {
@@ -1474,7 +1481,7 @@ private fun FaceStudioApp() {
                         }
                     }
                     EditorTab.AGE -> {
-                        FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
+                        FaceSelector(original, detectedFaces, selectedFaceIndex, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
                         if (detectedFaces.isEmpty()) {
                             Text("Для изменения возраста нужно распознанное лицо на фото.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         } else {
@@ -1543,7 +1550,7 @@ private fun FaceStudioApp() {
                     }
                     EditorTab.SHAPE -> {
                         Text("КОРРЕКЦИЯ ФОРМЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        FaceSelector(original, detectedFaces, selectedFaceIndex) { selectedFaceIndex = it }
+                        FaceSelector(original, detectedFaces, selectedFaceIndex, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
                         if (detectedFaces.isNotEmpty()) {
                             AdjustmentSlider("Сузить лицо", activeSettings.faceSlimming, 0f..1f) { value ->
                                 updateFaceSetting { settings -> settings.copy(faceSlimming = value.coerceIn(0f, 1f)) }
@@ -2588,10 +2595,24 @@ private fun drawGlassesOverlay(
 }
 
 @Composable
-private fun FaceSelector(bitmap: Bitmap?, faces: List<Face>, selectedIndex: Int, onSelect: (Int) -> Unit) {
+private fun FaceSelector(
+    bitmap: Bitmap?,
+    faces: List<Face>,
+    selectedIndex: Int,
+    onReset: (() -> Unit)? = null,
+    onSelect: (Int) -> Unit
+) {
     if (faces.isEmpty()) return
     Column(Modifier.fillMaxWidth()) {
-        Text("КОГО РЕДАКТИРУЕМ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("КОГО РЕДАКТИРУЕМ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            if (onReset != null) {
+                TextButton(onClick = onReset, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                    Text("Сбросить", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = selectedIndex == -1, onClick = { onSelect(-1) }, label = { Text("Все лица") })
