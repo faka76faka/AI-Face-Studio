@@ -2087,8 +2087,8 @@ internal fun hairTextureStroke(
                 // Keep texture enhancement perceptible on fine, low-contrast strands without
                 // turning flat hair areas into noisy halos. A soft gate starts near zero
                 // contrast and ramps smoothly as real strand detail becomes stronger.
-                val textureGain = (0.95f + kotlin.math.abs(highPass) * 0.10f).coerceAtMost(1.8f)
-                val delta = highPass * brush * centerHairCoverage * confidence * textureGain
+                val edgeGate = ((kotlin.math.abs(highPass) - 0.25f) / 4.5f).coerceIn(0f, 1f)
+                val delta = highPass * brush * centerHairCoverage * confidence * edgeGate * 0.72f
                 row[x] = Color.argb(Color.alpha(center),
                     (cr + delta).toInt().coerceIn(0, 255),
                     (cg + delta).toInt().coerceIn(0, 255),

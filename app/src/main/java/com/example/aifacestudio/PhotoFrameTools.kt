@@ -30,56 +30,27 @@ internal fun applyPhotoFrame(source: Bitmap, borderRatio: Float, paddingRatio: F
         return source
     }
     try {
-        output.eraseColor(backgroundColor)
-        val left = ((shadowPad + inset) * scale).toInt()
-        val top = ((shadowPad + inset) * scale).toInt()
-        val photoWidth = (source.width * scale).toInt().coerceAtLeast(1)
-        val photoHeight = (source.height * scale).toInt().coerceAtLeast(1)
+        val canvas = Canvas(output)
+        canvas.drawColor(backgroundColor)
+        val left = (shadowPad + inset).toFloat() * scale
+        val top = (shadowPad + inset).toFloat() * scale
+        val bounds = RectF(left, top, left + source.width * scale, top + source.height * scale)
+        val radius = shortSide * corner * scale
         if (shadowPad > 0) {
-            val canvas = Canvas(output)
-            val bounds = RectF(left.toFloat(), top.toFloat(), (left + photoWidth).toFloat(), (top + photoHeight).toFloat())
-            val radius = shortSide * corner * scale
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0x55000000
-                maskFilter = BlurMaskFilter((shadowPad * scale * 0.9f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
-            }
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55000000; maskFilter = BlurMaskFilter(shadowPad * scale * 0.9f, BlurMaskFilter.Blur.NORMAL) }
             canvas.drawRoundRect(bounds, radius, radius, paint)
         }
         checkCancelled()
-        if (scale == 1f) {
-            val pixels = IntArray(source.width * source.height)
-            source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
-            val radius = (shortSide * corner).coerceIn(0f, minOf(source.width, source.height) / 2f)
-            for (y in 0 until source.height) {
-                if (y % 16 == 0) checkCancelled()
-                for (x in 0 until source.width) {
-                    val inRounded = if (radius <= 0f) true else {
-                        val cx = when { x < radius -> radius; x >= source.width - radius -> source.width - radius; else -> x.toFloat() }
-                        val cy = when { y < radius -> radius; y >= source.height - radius -> source.height - radius; else -> y.toFloat() }
-                        val dx = x + 0.5f - cx
-                        val dy = y + 0.5f - cy
-                        (x >= radius || y >= radius || x < source.width - radius || y < source.height - radius || dx * dx + dy * dy <= radius * radius)
-                    }
-                    if (!inRounded) continue
-                    val edge = stroke > 0 && (x < stroke || y < stroke || x >= source.width - stroke || y >= source.height - stroke)
-                    output.setPixel(left + x, top + y, if (edge) borderColor else pixels[y * source.width + x])
-                }
-            }
-        } else {
-            val canvas = Canvas(output)
-            val bounds = RectF(left.toFloat(), top.toFloat(), (left + photoWidth).toFloat(), (top + photoHeight).toFloat())
-            val radius = shortSide * corner * scale
-            canvas.save()
-            val path = Path().apply { addRoundRect(bounds, radius, radius, Path.Direction.CW) }
-            canvas.clipPath(path)
-            canvas.drawBitmap(source, null, bounds, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-            canvas.restore()
-            if (stroke > 0) {
-                val half = stroke * scale * 0.5f
-                val inner = RectF(bounds.left + half, bounds.top + half, bounds.right - half, bounds.bottom - half)
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = stroke * scale; color = borderColor }
-                canvas.drawRoundRect(inner, (radius - half).coerceAtLeast(0f), (radius - half).coerceAtLeast(0f), paint)
-            }
+        canvas.save()
+        canvas.clipPath(Path().apply { addRoundRect(bounds, radius, radius, Path.Direction.CW) })
+        canvas.drawBitmap(source, null, bounds, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        canvas.restore()
+        if (stroke > 0) {
+            val half = stroke * scale * 0.5f
+            val inner = RectF(bounds.left + half, bounds.top + half, bounds.right - half, bounds.bottom - half)
+            val r = (radius - half).coerceAtLeast(0f)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = stroke * scale; color = borderColor }
+            canvas.drawRoundRect(inner, r, r, paint)
         }
         checkCancelled()
         return output

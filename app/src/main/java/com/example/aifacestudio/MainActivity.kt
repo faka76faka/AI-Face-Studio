@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.onSizeChanged
@@ -1279,6 +1280,27 @@ private fun FaceStudioApp() {
                     Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp, bottom = 10.dp)
                         .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
                         .onSizeChanged { previewSize = it }
+                        .pointerInput(tab, editorControlsEnabled, previewSize, photoFinish.cropZoom, photoFinish.cropOffsetX, photoFinish.cropOffsetY) {
+                            if (tab == EditorTab.TRANSFORM && editorControlsEnabled) {
+                                detectTransformGestures { _, pan, zoomChange, _ ->
+                                    val update = updatePhotoCropGesture(
+                                        photoFinish.cropZoom,
+                                        photoFinish.cropOffsetX,
+                                        photoFinish.cropOffsetY,
+                                        pan.x,
+                                        pan.y,
+                                        previewSize.width.toFloat(),
+                                        previewSize.height.toFloat(),
+                                        zoomChange
+                                    )
+                                    photoFinish = photoFinish.copy(
+                                        cropZoom = update.zoom,
+                                        cropOffsetX = update.offsetX,
+                                        cropOffsetY = update.offsetY
+                                    )
+                                }
+                            }
+                        }
                         .pointerInput(tab, original, brushSize, brushStrength, previewSize, manualEdits, undoStack, redoStack, selectedHairTool, selectedSkinTool, hairMask, portraitMask, faceShapeMask, busy, brushBusy, segmentationBusy, hairBusy, ageBusy, retouchMode) {
                             // The canvas must obey the same global operation lock as the editor controls.
                             // Keying pointerInput by each lock also cancels an in-flight gesture safely
