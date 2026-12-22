@@ -1531,7 +1531,7 @@ private fun FaceStudioApp() {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy && undoStack.isNotEmpty()) { Text("↶ Отменить") }
                                 OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy && redoStack.isNotEmpty()) { Text("↷ Повторить") }
-                                TextButton(onClick = { hairSmoothness = 0f; hairShine = 0f; manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }) { Text("Сбросить все локальные правки") }
+                                TextButton(onClick = { hairSmoothness = 0f; hairShine = 0f; manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { Text("Сбросить все локальные правки") }
                             }
                             Text("Объём, приглаживание и ретушь отдельных волосков работают по распознанной области или кисти. Окрашивание находится в отдельном разделе. Новая форма причёски не подменяется фальшивым эффектом.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         }
@@ -1551,7 +1551,7 @@ private fun FaceStudioApp() {
                             Text("Выбери оттенок. Маска ограничивает окрашивание распознанными волосами.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                 hairColors.forEach { (name, color) ->
-                                    Column(Modifier.width(72.dp).clickable { selectedHairColor = color }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Column(Modifier.width(72.dp).clickable(enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { selectedHairColor = color }, horizontalAlignment = Alignment.CenterHorizontally) {
                                         Box(Modifier.size(48.dp).background(Color(color), CircleShape), contentAlignment = Alignment.Center) {
                                             if (selectedHairColor == color) Text("✓", color = Color(0xFF202536), fontWeight = FontWeight.Bold)
                                         }
@@ -1560,8 +1560,8 @@ private fun FaceStudioApp() {
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { selectedHairColor = null }) { Text("Оригинальный цвет") }
-                                TextButton(onClick = { hairMask = null; selectedHairColor = null }) { Text("Сбросить маску") }
+                                OutlinedButton(onClick = { selectedHairColor = null }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { Text("Оригинальный цвет") }
+                                TextButton(onClick = { hairMask = null; selectedHairColor = null }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { Text("Сбросить маску") }
                             }
                         }
                     }
@@ -1585,7 +1585,7 @@ private fun FaceStudioApp() {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy && undoStack.isNotEmpty()) { Text("↶ Отменить") }
                             OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy && redoStack.isNotEmpty()) { Text("↷ Повторить") }
-                            TextButton(onClick = { manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }) { Text("Сбросить все локальные правки") }
+                            TextButton(onClick = { manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { Text("Сбросить все локальные правки") }
                         }
                     }
                     EditorTab.LIGHT -> {
@@ -1596,7 +1596,7 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Теплота", warmth, -0.5f..0.5f) { warmth = it }
                     }
                     EditorTab.SKIN -> {
-                        FaceSelector(original, detectedFaces, selectedFaceIndex, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
+                        FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
                         if (detectedFaces.isEmpty()) {
                             Text("Сначала выбери фотографию, на которой хорошо видно лицо. После распознавания станут доступны настройки кожи.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         } else {
@@ -1622,7 +1622,7 @@ private fun FaceStudioApp() {
                         }
                     }
                     EditorTab.MAKEUP -> {
-                        FaceSelector(original, detectedFaces, selectedFaceIndex, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
+                        FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
                         if (detectedFaces.isEmpty()) {
                             Text("Сначала выбери фотографию, на которой хорошо видно лицо. Макияж появится после распознавания.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         } else {
@@ -1639,7 +1639,7 @@ private fun FaceStudioApp() {
                         }
                     }
                     EditorTab.SMILES -> {
-                        FaceSelector(original, detectedFaces, selectedFaceIndex, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
+                        FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
                         if (detectedFaces.isEmpty()) {
                             Text("Для коррекции улыбки нужно распознанное лицо с видимым ртом.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         } else {
@@ -1655,7 +1655,7 @@ private fun FaceStudioApp() {
                         ) else Text("Сначала выбери фотографию", color = Color(0xFF687386))
                     }
                     EditorTab.GLASSES -> {
-                        FaceSelector(original, detectedFaces, selectedFaceIndex, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
+                        FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
                         if (detectedFaces.isEmpty()) {
                             Text("Сначала выбери фото с хорошо видимыми глазами. После распознавания можно примерить оправу.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         } else {
@@ -1671,11 +1671,11 @@ private fun FaceStudioApp() {
                                 }
                             }
                             Text(if (selectedFaceIndex == -1) "Очки применяются ко всем найденным лицам." else "Очки применяются только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = { updateFaceSetting { it.copy(glassesStyle = -1) } }) { Text("Снять очки") }
+                            TextButton(onClick = { updateFaceSetting { it.copy(glassesStyle = -1) } }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { Text("Снять очки") }
                         }
                     }
                     EditorTab.AGE -> {
-                        FaceSelector(original, detectedFaces, selectedFaceIndex, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
+                        FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
                         if (detectedFaces.isEmpty()) {
                             Text("Для изменения возраста нужно распознанное лицо на фото.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         } else {
@@ -1764,7 +1764,7 @@ private fun FaceStudioApp() {
                     }
                     EditorTab.SHAPE -> {
                         Text("КОРРЕКЦИЯ ФОРМЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        FaceSelector(original, detectedFaces, selectedFaceIndex, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
+                        FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
                         if (detectedFaces.isNotEmpty()) {
                             AdjustmentSlider("Сузить лицо", activeSettings.faceSlimming, 0f..1f) { value ->
                                 updateFaceSetting { settings -> settings.copy(faceSlimming = value.coerceIn(0f, 1f)) }
@@ -1808,12 +1808,12 @@ private fun FaceStudioApp() {
                             Text("Маска лица активна. Деформация ограничена лицом, фон защищён.", color = Color(0xFF39835C), style = MaterialTheme.typography.bodySmall)
                             AdjustmentSlider("Размер области", brushSize, 18f..110f) { updateFaceShapeBrushSettings(size = it) }
                             AdjustmentSlider("Сила деформации", brushStrength, 0.1f..1f) { updateFaceShapeBrushSettings(strength = it) }
-                            TextButton(onClick = { portraitMask = null }) { Text("Сбросить маску защиты") }
+                            TextButton(onClick = { portraitMask = null }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { Text("Сбросить маску защиты") }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy && undoStack.isNotEmpty()) { Text("↶ Отменить") }
                             OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy && redoStack.isNotEmpty()) { Text("↷ Повторить") }
-                            TextButton(onClick = { manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }) { Text("Сброс") }
+                            TextButton(onClick = { manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { Text("Сброс") }
                         }
                     }
                     EditorTab.AI -> {
@@ -1834,7 +1834,7 @@ private fun FaceStudioApp() {
                                 }
                                 if (portraitMask != null) {
                                     AdjustmentSlider("Сила размытия фона", backgroundBlur, 0f..1f) { backgroundBlur = it }
-                                    OutlinedButton(onClick = { portraitMask = null }, modifier = Modifier.fillMaxWidth()) { Text("Сбросить сегментацию") }
+                                    OutlinedButton(onClick = { portraitMask = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { Text("Сбросить сегментацию") }
                                 }
 
                                 Text("Обработка выполняется на устройстве. Интернет нужен только для первоначальной установки приложения.", color = Color(0xFF39835C), style = MaterialTheme.typography.bodySmall)
@@ -2836,6 +2836,7 @@ private fun FaceSelector(
     bitmap: Bitmap?,
     faces: List<Face>,
     selectedIndex: Int,
+    enabled: Boolean = true,
     onReset: (() -> Unit)? = null,
     onSelect: (Int) -> Unit
 ) {
@@ -2845,7 +2846,7 @@ private fun FaceSelector(
             Text("КОГО РЕДАКТИРУЕМ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             if (onReset != null) {
-                TextButton(onClick = onReset, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                TextButton(onClick = onReset, enabled = enabled, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
                     Text("Сбросить", style = MaterialTheme.typography.labelSmall)
                 }
             }
@@ -2859,6 +2860,7 @@ private fun FaceSelector(
                 FilterChip(
                     selected = selectedIndex == -1,
                     onClick = { onSelect(-1) },
+                    enabled = enabled,
                     modifier = Modifier.semantics {
                         contentDescription = if (selectedIndex == -1) "Все лица, выбрано" else "Все лица"
                     },
@@ -2909,6 +2911,7 @@ private fun FaceSelector(
                 FilterChip(
                     selected = selectedIndex == index,
                     onClick = { onSelect(index) },
+                    enabled = enabled,
                     modifier = Modifier.semantics {
                         contentDescription = if (selectedIndex == index) "Лицо ${index + 1}, выбрано" else "Лицо ${index + 1}"
                     },
