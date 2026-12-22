@@ -69,7 +69,15 @@ internal fun applyPhotoTransform(source: Bitmap, rotationDegrees: Float, straigh
         val bottom = ceil(top + cropHeight).toInt().coerceIn(y + 1, height)
         if (x == 0 && y == 0 && right == width && bottom == height) return rotated
         checkCancelled()
-        val cropped = Bitmap.createBitmap(rotated, x, y, right - x, bottom - y)
+        val cropped = try {
+            Bitmap.createBitmap(rotated, x, y, right - x, bottom - y)
+        } catch (_: OutOfMemoryError) {
+            // Cropping is optional if the device is out of memory. Preserve
+            // any already-rendered rotation/flip instead of crashing or
+            // recycling the only valid transformed bitmap.
+            ownsRotated = false
+            return rotated
+        }
         if (ownsRotated && rotated !== cropped && !rotated.isRecycled) rotated.recycle()
         ownsRotated = false
         return cropped
