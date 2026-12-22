@@ -1873,7 +1873,7 @@ private fun FaceStudioApp() {
                                             }
                                         }
                                     },
-                                    enabled = ageProcessor != null && !ageBusy && !busy && !brushBusy && !segmentationBusy && !hairBusy && sourceAge.toInt() != targetAge.toInt(),
+                                    enabled = ageProcessor != null && editorControlsEnabled && sourceAge.toInt() != targetAge.toInt(),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     if (ageBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -1920,7 +1920,7 @@ private fun FaceStudioApp() {
                             if (detectedFaces.isEmpty()) Text("Сначала дождись распознавания лица на фотографии.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Button(
                                 onClick = { original?.let { startPortraitSegmentation(it) } },
-                                enabled = original != null && !segmentationBusy && !ageBusy && !brushBusy && !hairBusy && !busy && portraitMask == null
+                                enabled = original != null && editorControlsEnabled && portraitMask == null
                             ) {
                                 if (segmentationBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                 else Text(if (portraitMask == null) "Защитить фон и включить форму" else "Ожидаем распознавание лица")
@@ -1947,7 +1947,7 @@ private fun FaceStudioApp() {
                                 Text("Портретная сегментация работает локально: модель отделяет человека от фона прямо на телефоне.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                                 Button(
                                     onClick = { original?.let { startPortraitSegmentation(it) } },
-                                    enabled = original != null && !segmentationBusy && !ageBusy && !brushBusy && !hairBusy && !busy,
+                                    enabled = original != null && editorControlsEnabled,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     if (segmentationBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
