@@ -322,16 +322,6 @@ internal fun skinDodgeBurnStroke(
     val sourcePixels = IntArray(size)
     source.getPixels(sourcePixels, 0, rw, left, top, rw, rh)
     val faceCoverage = expandFaceMaskCoverage(faceMask, maskWidth, maskHeight, w, h, left, top, rw, rh, checkCancelled)
-    // Cache 8-bit luminance once for the neighbourhood pass. Without this,
-    // each output pixel recalculates RGB-to-luma for up to nine overlapping
-    // neighbours, repeating the same channel reads many times.
-    val lumaMap = ByteArray(size)
-    for (index in sourcePixels.indices) {
-        if ((index and 4095) == 0) checkCancelled()
-        val color = sourcePixels[index]
-        val luma = 0.299f * Color.red(color) + 0.587f * Color.green(color) + 0.114f * Color.blue(color)
-        lumaMap[index] = luma.toInt().coerceIn(0, 255).toByte()
-    }
     val output = try {
         source.copy(Bitmap.Config.ARGB_8888, true) ?: return source
     } catch (_: OutOfMemoryError) {
@@ -452,6 +442,16 @@ internal fun skinTextureStroke(
     val sourcePixels = IntArray(size)
     source.getPixels(sourcePixels, 0, rw, left, top, rw, rh)
     val faceCoverage = expandFaceMaskCoverage(faceMask, maskWidth, maskHeight, w, h, left, top, rw, rh, checkCancelled)
+    // Cache 8-bit luminance once for the neighbourhood pass. Without this,
+    // each output pixel recalculates RGB-to-luma for up to nine overlapping
+    // neighbours, repeating the same channel reads many times.
+    val lumaMap = ByteArray(size)
+    for (index in sourcePixels.indices) {
+        if ((index and 4095) == 0) checkCancelled()
+        val color = sourcePixels[index]
+        val luma = 0.299f * Color.red(color) + 0.587f * Color.green(color) + 0.114f * Color.blue(color)
+        lumaMap[index] = luma.toInt().coerceIn(0, 255).toByte()
+    }
     val output = try {
         source.copy(Bitmap.Config.ARGB_8888, true) ?: return source
     } catch (_: OutOfMemoryError) {
