@@ -894,10 +894,17 @@ private fun FaceStudioApp() {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
             busy = true
+            // Keep ownership of a decoded bitmap until it is installed as the new
+            // editor source. If this coroutine is cancelled at a dispatcher boundary,
+            // the not-yet-published bitmap is still released here.
+            var decodedCandidate: Bitmap? = null
             try {
+                val decodeContext = currentCoroutineContext()
                 val decodedPhoto = withContext(Dispatchers.IO) {
-                    decodePhotoForEditing(context, uri)
+                    decodePhotoForEditing(context, uri) { decodeContext.ensureActive() }
+                        .also { decodedCandidate = it }
                 }
+                currentCoroutineContext().ensureActive()
                 if (decodedPhoto == null) {
                     Toast.makeText(context, "Не удалось открыть фото", Toast.LENGTH_SHORT).show()
                 } else {
@@ -922,6 +929,7 @@ private fun FaceStudioApp() {
                     effectSnapshot = null
                     showOriginal = false
                     original = decodedPhoto
+                    decodedCandidate = null
                     selected = Preset.ORIGINAL
                     brightness = 0f
                     saturation = 1f
@@ -933,6 +941,7 @@ private fun FaceStudioApp() {
             } catch (error: Exception) {
                 Toast.makeText(context, "Ошибка открытия фото: ${error.localizedMessage ?: "неизвестно"}", Toast.LENGTH_LONG).show()
             } finally {
+                decodedCandidate?.takeIf { it !== original && !it.isRecycled }?.recycle()
                 busy = false
             }
         }
@@ -3076,8 +3085,13 @@ private fun saveBitmap(context: android.content.Context, bitmap: Bitmap): Boolea
 private const val MAX_EDIT_PIXELS = 16_000_000L
 private const val MAX_EDIT_DIMENSION = 8192
 
-/** Decode large gallery images with a bounded working resolution before allocating ARGB pixels. */
-private fun decodePhotoForEditing(context: android.content.Context, uri: android.net.Uri): Bitmap? {
+/** Decode large gallery images with bounded resolution and cancellation-aware bitmap ownership. */
+private fun decodePhotoForEditing(
+    context: android.content.Context,
+    uri: android.net.Uri,
+    checkCancelled: () -> Unit = {}
+): Bitmap? {
+    checkCancelled()
     val resolver = context.contentResolver
     val orientation = runCatching {
         resolver.openInputStream(uri)?.use { stream ->
@@ -3087,9 +3101,11 @@ private fun decodePhotoForEditing(context: android.content.Context, uri: android
             )
         } ?: android.media.ExifInterface.ORIENTATION_NORMAL
     }.getOrDefault(android.media.ExifInterface.ORIENTATION_NORMAL)
+    checkCancelled()
 
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+    checkCancelled()
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
     var sample = 1
@@ -3097,6 +3113,7 @@ private fun decodePhotoForEditing(context: android.content.Context, uri: android
         (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > MAX_EDIT_PIXELS ||
         maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_EDIT_DIMENSION
     ) {
+        checkCancelled()
         sample *= 2
     }
     val options = BitmapFactory.Options().apply {
@@ -3104,29 +3121,47 @@ private fun decodePhotoForEditing(context: android.content.Context, uri: android
         inPreferredConfig = Bitmap.Config.ARGB_8888
     }
     val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
-    val transform = android.graphics.Matrix()
-    when (orientation) {
-        android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> transform.setScale(-1f, 1f)
-        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> transform.setRotate(180f)
-        android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> transform.setScale(1f, -1f)
-        android.media.ExifInterface.ORIENTATION_TRANSPOSE -> {
-            transform.setRotate(90f)
-            transform.postScale(-1f, 1f)
+    var transformed: Bitmap? = null
+    var keepResult = false
+    try {
+        checkCancelled()
+        val transform = android.graphics.Matrix()
+        when (orientation) {
+            android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> transform.setScale(-1f, 1f)
+            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> transform.setRotate(180f)
+            android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> transform.setScale(1f, -1f)
+            android.media.ExifInterface.ORIENTATION_TRANSPOSE -> {
+                transform.setRotate(90f)
+                transform.postScale(-1f, 1f)
+            }
+            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> transform.setRotate(90f)
+            android.media.ExifInterface.ORIENTATION_TRANSVERSE -> {
+                transform.setRotate(-90f)
+                transform.postScale(-1f, 1f)
+            }
+            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> transform.setRotate(-90f)
+            else -> {
+                keepResult = true
+                return decoded
+            }
         }
-        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> transform.setRotate(90f)
-        android.media.ExifInterface.ORIENTATION_TRANSVERSE -> {
-            transform.setRotate(-90f)
-            transform.postScale(-1f, 1f)
+        transformed = try {
+            Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, transform, true)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
         }
-        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> transform.setRotate(-90f)
-        else -> return decoded
-    }
-    return try {
-        Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, transform, true).also {
-            if (it !== decoded && !decoded.isRecycled) decoded.recycle()
+        checkCancelled()
+        val result = transformed ?: decoded
+        if (result !== decoded && !decoded.isRecycled) decoded.recycle()
+        keepResult = true
+        return result
+    } finally {
+        if (!keepResult) {
+            transformed?.takeIf { it !== decoded && !it.isRecycled }?.recycle()
+            if (!decoded.isRecycled) decoded.recycle()
         }
-    } catch (_: Exception) {
-        decoded
     }
 }
 
