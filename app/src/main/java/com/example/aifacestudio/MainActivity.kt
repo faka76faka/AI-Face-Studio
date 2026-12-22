@@ -1225,7 +1225,6 @@ private fun FaceStudioApp() {
                                             val activeRetouchMode = retouchMode
                                             val activeBrushSize = brushSize
                                             val activeBrushStrength = brushStrength
-                                            val activeHairProtection = hairProtectionMask
                                             val activeHairMask = hairMask
                                             val activePortraitMask = portraitMask
                                             val activeFaceShapeMask = faceShapeMask
