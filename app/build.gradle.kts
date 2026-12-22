@@ -44,3 +44,14 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
 }
+
+// Robolectric downloads the Android framework runtime at test execution time,
+// independently of Gradle's normal dependency resolution. Point that resolver
+// at the same Google-hosted Maven Central mirror used by settings.gradle.kts.
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    systemProperty(
+        "robolectric.dependency.repo.url",
+        "https://maven-central.storage-download.googleapis.com/maven2"
+    )
+    systemProperty("robolectric.dependency.repo.id", "google-central-mirror")
+}
