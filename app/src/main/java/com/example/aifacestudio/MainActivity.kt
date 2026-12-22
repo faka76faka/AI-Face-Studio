@@ -1740,11 +1740,12 @@ private fun FaceStudioApp() {
                                 scope.launch {
                                     try {
                                         val result = withContext(Dispatchers.Default) {
+                                            val renderContext = currentCoroutineContext()
                                             renderExportBitmap(
                                                 sourcePhoto, exportPreset, exportBrightness, exportSaturation, exportWarmth,
                                                 exportFaces, exportFaceSettings, exportMask, exportBlur, exportHairMask,
                                                 exportHairColor, exportHairSmoothness, exportHairShine, exportDetail
-                                            )
+                                            ) { renderContext.ensureActive() }
                                         }
                                         val saved = try {
                                             withContext(Dispatchers.IO) { saveBitmap(context, result) }
