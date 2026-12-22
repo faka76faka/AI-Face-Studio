@@ -5248,26 +5248,6 @@ private fun saveBitmap(context: android.content.Context, bitmap: Bitmap, format:
 private const val MAX_EDIT_PIXELS = 16_000_000L
 private const val MAX_EDIT_DIMENSION = 8192
 
-private fun sampleSizeForEditing(
-    uri: android.net.Uri,
-    resolver: android.content.ContentResolver,
-    checkCancelled: () -> Unit
-): Int {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        ?: return 1
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return 1
-    var sample = 1
-    while (
-        (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > MAX_EDIT_PIXELS ||
-        maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_EDIT_DIMENSION
-    ) {
-        checkCancelled()
-        sample *= 2
-    }
-    return sample
-}
-
 /** Decode large gallery images with bounded resolution and cancellation-aware bitmap ownership. */
 private fun decodePhotoForEditing(
     context: android.content.Context,
@@ -5284,9 +5264,17 @@ private fun decodePhotoForEditing(
         var modernDecoded: Bitmap? = null
         try {
             val source = android.graphics.ImageDecoder.createSource(resolver, uri)
-            modernDecoded = android.graphics.ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+            modernDecoded = android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
-                decoder.setTargetSampleSize(sampleSizeForEditing(uri, resolver, checkCancelled))
+                var sample = 1
+                while (
+                    (info.size.width.toLong() / sample) * (info.size.height.toLong() / sample) > MAX_EDIT_PIXELS ||
+                    maxOf(info.size.width, info.size.height) / sample > MAX_EDIT_DIMENSION
+                ) {
+                    checkCancelled()
+                    sample *= 2
+                }
+                decoder.setTargetSampleSize(sample)
             }
             checkCancelled()
             if (modernDecoded.width > 0 && modernDecoded.height > 0) {
