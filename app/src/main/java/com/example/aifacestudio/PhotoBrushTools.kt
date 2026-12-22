@@ -12,14 +12,22 @@ private const val MAX_LIQUIFY_REGION_PIXELS = 2_500_000L
 private const val MAX_LIQUIFY_PATCH_PIXELS = 4_000_000L
 private const val MAX_BRUSH_CENTERS = 4096
 private const val MAX_BRUSH_REGION_PIXELS = 2_500_000L
-/** Keep finite pointer coordinates inside the bitmap before converting them to Int. */
-private fun clampBrushPoints(points: List<Offset>, width: Int, height: Int): List<Offset> =
-    points.map { point ->
+/** Keep pointer work bounded and preserve both ends of long gestures before rasterization. */
+private fun clampBrushPoints(points: List<Offset>, width: Int, height: Int): List<Offset> {
+    if (points.isEmpty()) return emptyList()
+    val count = min(points.size, MAX_BRUSH_CENTERS)
+    return List(count) { index ->
+        // Even sampling retains the stroke's start and final finger position while
+        // preventing a long Compose pointer history from creating huge temporary lists.
+        val sourceIndex = if (count == 1) 0 else
+            (index.toLong() * (points.size - 1) / (count - 1)).toInt()
+        val point = points[sourceIndex]
         Offset(
             point.x.coerceIn(0f, (width - 1).coerceAtLeast(0).toFloat()),
             point.y.coerceIn(0f, (height - 1).coerceAtLeast(0).toFloat())
         )
     }
+}
 
 
 /** Local edge-aware skin texture smoothing brush, constrained to the detected face mask. */
@@ -33,6 +41,7 @@ internal fun smoothSkinStroke(
     strength: Float,
     checkCancelled: () -> Unit = {}
 ): Bitmap {
+    if (source.isRecycled) return source
     val w = source.width
     val h = source.height
     if (w < 3 || h < 3 || faceMask.isEmpty() || maskWidth <= 0 || maskHeight <= 0 ||
@@ -405,7 +414,7 @@ internal fun liquifyStroke(
     // A stationary pointer path has no displacement. Avoid allocating the
     // raster field and a full output bitmap for this common cancelled/no-op gesture.
     if (points.all { it == points.first() }) return source
-    if (!radius.isFinite() || !strength.isFinite()) return source
+    if (!radius.isFinite() || !strength.isFinite() || source.isRecycled) return source
     val w = source.width
     val h = source.height
     // A malformed or stale mask must never turn a protected edit into an
@@ -641,7 +650,7 @@ internal fun liquifyStroke(
 
 internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, checkCancelled: () -> Unit = {}, hairCategories: ByteArray? = null, hairMaskWidth: Int = 0, hairMaskHeight: Int = 0, faceProtectionMask: FloatArray? = null, faceMaskWidth: Int = 0, faceMaskHeight: Int = 0, strength: Float = 1f): Bitmap {
     if (points.isEmpty() || !radius.isFinite()) return source
-    if (points.any { !it.x.isFinite() || !it.y.isFinite() }) return source
+    if (source.isRecycled || points.any { !it.x.isFinite() || !it.y.isFinite() }) return source
     val w = source.width
     val h = source.height
     if (hairCategories != null && (hairMaskWidth <= 0 || hairMaskHeight <= 0 ||
@@ -1047,6 +1056,7 @@ internal fun polishHairStroke(
     strength: Float,
     checkCancelled: () -> Unit = {}
 ): Bitmap {
+    if (source.isRecycled) return source
     val w = source.width
     val h = source.height
     if (w < 3 || h < 3 || categories.isEmpty() || maskWidth <= 0 || maskHeight <= 0 ||
@@ -1225,6 +1235,7 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
     val safeSmoothness = smoothness.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
     val safeShine = shine.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
     if (safeSmoothness <= 0f && safeShine <= 0f) return source
+    if (source.isRecycled) return source
     val w = source.width
     val h = source.height
     if (w < 3 || h < 3) return source
