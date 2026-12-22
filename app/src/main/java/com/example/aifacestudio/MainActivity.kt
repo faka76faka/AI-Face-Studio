@@ -60,6 +60,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -878,7 +880,9 @@ private fun FaceStudioApp() {
                     },
                     actions = {
                         Box(
-                            modifier = Modifier.size(48.dp).pointerInput(original) {
+                            modifier = Modifier.size(48.dp)
+                                .semantics { contentDescription = "Удерживайте, чтобы сравнить с оригиналом" }
+                                .pointerInput(original) {
                                 detectTapGestures(
                                     onPress = {
                                         if (original != null) {
