@@ -69,6 +69,7 @@ import kotlinx.coroutines.withContext
 import java.util.IdentityHashMap
 
 private const val BITMAP_HISTORY_BUDGET_BYTES = 96L * 1024L * 1024L
+private const val MAX_BITMAP_HISTORY_ENTRIES = 40
 
 /** Keep newest immutable bitmap states within a bounded memory budget. */
 private fun pushBitmapHistory(history: List<Bitmap>, bitmap: Bitmap): List<Bitmap> {
@@ -83,7 +84,7 @@ private fun pushBitmapHistory(history: List<Bitmap>, bitmap: Bitmap): List<Bitma
         if (retained.isNotEmpty() && bytes + itemBytes > BITMAP_HISTORY_BUDGET_BYTES) break
         retained.addFirst(item)
         bytes += itemBytes
-        if (bytes >= BITMAP_HISTORY_BUDGET_BYTES) break
+        if (bytes >= BITMAP_HISTORY_BUDGET_BYTES || retained.size >= MAX_BITMAP_HISTORY_ENTRIES) break
     }
     return retained.toList()
 }
@@ -198,6 +199,7 @@ private data class EditorSnapshot(
 )
 
 private const val SNAPSHOT_HISTORY_BUDGET_BYTES = 96L * 1024L * 1024L
+private const val MAX_SNAPSHOT_HISTORY_ENTRIES = 40
 
 private fun EditorSnapshot.estimatedHistoryBytes(seen: IdentityHashMap<Any, Boolean>): Long {
     var bytes = 0L
@@ -226,7 +228,9 @@ private fun pushSnapshotHistory(history: List<EditorSnapshot>, snapshot: EditorS
         if (retained.isNotEmpty() && bytes + itemBytes > SNAPSHOT_HISTORY_BUDGET_BYTES) break
         retained.addFirst(item)
         bytes += itemBytes
-        if (bytes >= SNAPSHOT_HISTORY_BUDGET_BYTES) break
+        // Tiny/no-bitmap snapshots still consume objects and lists, so the byte
+        // budget alone cannot bound an endless sequence of slider-only applies.
+        if (bytes >= SNAPSHOT_HISTORY_BUDGET_BYTES || retained.size >= MAX_SNAPSHOT_HISTORY_ENTRIES) break
     }
     return retained.toList()
 }
