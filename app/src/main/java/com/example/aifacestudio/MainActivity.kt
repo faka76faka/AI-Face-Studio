@@ -4302,6 +4302,7 @@ private fun renderExportBitmap(
     brightness: Float,
     saturation: Float,
     warmth: Float,
+    photoFinish: PhotoFinishingSettings,
     faces: List<Face>,
     faceSettings: List<FaceEffectSettings>,
     portraitMask: PortraitMask?,
