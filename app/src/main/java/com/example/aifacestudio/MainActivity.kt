@@ -3007,52 +3007,75 @@ private fun decodePhotoForEditing(context: android.content.Context, uri: android
 }
 
 
-private fun drawFaceMap(source: Bitmap, faces: List<Face>): Bitmap {
-    val output = source.copy(Bitmap.Config.ARGB_8888, true)
-    val canvas = AndroidCanvas(output)
-    val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.rgb(90, 230, 190)
-        style = Paint.Style.STROKE
-        strokeWidth = (source.width.coerceAtMost(source.height) * 0.006f).coerceAtLeast(3f)
-    }
-    val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.rgb(255, 210, 80)
-        style = Paint.Style.FILL
-    }
-    val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.rgb(80, 210, 255)
-        style = Paint.Style.STROKE
-        strokeWidth = (source.width.coerceAtMost(source.height) * 0.0035f).coerceAtLeast(2f)
-    }
-    val radius = (source.width.coerceAtMost(source.height) * 0.009f).coerceAtLeast(5f)
-
-    faces.forEach { face ->
-        val bounds = face.boundingBox
-        canvas.drawRect(bounds, boxPaint)
-
-        val leftEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE)?.position
-        val rightEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE)?.position
-        val nose = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.NOSE_BASE)?.position
-        val mouthLeft = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_LEFT)?.position
-        val mouthRight = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_RIGHT)?.position
-        val mouthBottom = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_BOTTOM)?.position
-
-        if (leftEye != null && rightEye != null) {
-            canvas.drawLine(leftEye.x, leftEye.y, rightEye.x, rightEye.y, linePaint)
+private fun drawFaceMap(
+    source: Bitmap,
+    faces: List<Face>,
+    checkCancelled: () -> Unit = {}
+): Bitmap {
+    checkCancelled()
+    val scale = minOf(1f, 960f / maxOf(source.width, source.height).toFloat())
+    val targetWidth = (source.width * scale).toInt().coerceAtLeast(1)
+    val targetHeight = (source.height * scale).toInt().coerceAtLeast(1)
+    val output = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+    try {
+        val canvas = AndroidCanvas(output)
+        val basePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(
+            source,
+            null,
+            android.graphics.Rect(0, 0, targetWidth, targetHeight),
+            basePaint
+        )
+        // Face coordinates remain in source-image space; scale the canvas once.
+        canvas.scale(scale, scale)
+        val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(90, 230, 190)
+            style = Paint.Style.STROKE
+            strokeWidth = (source.width.coerceAtMost(source.height) * 0.006f).coerceAtLeast(3f)
         }
-        if (leftEye != null && nose != null) canvas.drawLine(leftEye.x, leftEye.y, nose.x, nose.y, linePaint)
-        if (rightEye != null && nose != null) canvas.drawLine(rightEye.x, rightEye.y, nose.x, nose.y, linePaint)
-        if (nose != null && mouthLeft != null) canvas.drawLine(nose.x, nose.y, mouthLeft.x, mouthLeft.y, linePaint)
-        if (nose != null && mouthRight != null) canvas.drawLine(nose.x, nose.y, mouthRight.x, mouthRight.y, linePaint)
-        if (mouthLeft != null && mouthRight != null) canvas.drawLine(mouthLeft.x, mouthLeft.y, mouthRight.x, mouthRight.y, linePaint)
-        if (mouthBottom != null && mouthLeft != null) canvas.drawLine(mouthBottom.x, mouthBottom.y, mouthLeft.x, mouthLeft.y, linePaint)
-        if (mouthBottom != null && mouthRight != null) canvas.drawLine(mouthBottom.x, mouthBottom.y, mouthRight.x, mouthRight.y, linePaint)
-
-        face.allLandmarks.forEach { landmark ->
-            canvas.drawCircle(landmark.position.x, landmark.position.y, radius, dotPaint)
+        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(255, 210, 80)
+            style = Paint.Style.FILL
         }
+        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(80, 210, 255)
+            style = Paint.Style.STROKE
+            strokeWidth = (source.width.coerceAtMost(source.height) * 0.0035f).coerceAtLeast(2f)
+        }
+        val radius = (source.width.coerceAtMost(source.height) * 0.009f).coerceAtLeast(5f)
+
+        faces.forEach { face ->
+            checkCancelled()
+            val bounds = face.boundingBox
+            canvas.drawRect(bounds, boxPaint)
+
+            val leftEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE)?.position
+            val rightEye = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE)?.position
+            val nose = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.NOSE_BASE)?.position
+            val mouthLeft = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_LEFT)?.position
+            val mouthRight = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_RIGHT)?.position
+            val mouthBottom = face.getLandmark(com.google.mlkit.vision.face.FaceLandmark.MOUTH_BOTTOM)?.position
+
+            if (leftEye != null && rightEye != null) canvas.drawLine(leftEye.x, leftEye.y, rightEye.x, rightEye.y, linePaint)
+            if (leftEye != null && nose != null) canvas.drawLine(leftEye.x, leftEye.y, nose.x, nose.y, linePaint)
+            if (rightEye != null && nose != null) canvas.drawLine(rightEye.x, rightEye.y, nose.x, nose.y, linePaint)
+            if (nose != null && mouthLeft != null) canvas.drawLine(nose.x, nose.y, mouthLeft.x, mouthLeft.y, linePaint)
+            if (nose != null && mouthRight != null) canvas.drawLine(nose.x, nose.y, mouthRight.x, mouthRight.y, linePaint)
+            if (mouthLeft != null && mouthRight != null) canvas.drawLine(mouthLeft.x, mouthLeft.y, mouthRight.x, mouthRight.y, linePaint)
+            if (mouthBottom != null && mouthLeft != null) canvas.drawLine(mouthBottom.x, mouthBottom.y, mouthLeft.x, mouthLeft.y, linePaint)
+            if (mouthBottom != null && mouthRight != null) canvas.drawLine(mouthBottom.x, mouthBottom.y, mouthRight.x, mouthRight.y, linePaint)
+
+            face.allLandmarks.forEach { landmark ->
+                checkCancelled()
+                canvas.drawCircle(landmark.position.x, landmark.position.y, radius, dotPaint)
+            }
+        }
+        checkCancelled()
+        return output
+    } catch (error: Throwable) {
+        if (!output.isRecycled) output.recycle()
+        throw error
     }
-    return output
 }
 
 
@@ -3095,8 +3118,29 @@ private fun FaceDetectionPanel(bitmap: Bitmap) {
         }
     }
 
-    val mappedBitmap = remember(bitmap, faces) {
-        if (faces.isNotEmpty()) drawFaceMap(bitmap, faces) else null
+    // The face map is a disposable preview, not an export. Render it off the
+    // UI thread and cap its long edge so a 16 MP photo never creates another
+    // full-resolution working copy just to show a 220 dp diagnostic panel.
+    val mappedBitmapState = produceState<Bitmap?>(initialValue = null, bitmap, faces) {
+        var generated: Bitmap? = null
+        try {
+            if (faces.isNotEmpty() && !bitmap.isRecycled) {
+                withContext(Dispatchers.Default) {
+                    val renderContext = currentCoroutineContext()
+                    generated = drawFaceMap(bitmap, faces) { renderContext.ensureActive() }
+                }
+            }
+            value = generated
+            generated = null
+        } finally {
+            generated?.takeIf { it !== bitmap && !it.isRecycled }?.recycle()
+        }
+    }
+    val mappedBitmap = mappedBitmapState.value
+    DisposableEffect(mappedBitmap) {
+        onDispose {
+            mappedBitmap?.takeIf { it !== bitmap && !it.isRecycled }?.recycle()
+        }
     }
 
     Card(
@@ -3151,7 +3195,7 @@ private fun applyDetailEnhancement(source: Bitmap, amount: Float, checkCancelled
     val width = source.width
     val height = source.height
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Unable to allocate detail output bitmap")
+        ?: throw IllegalStateException("Не удалось выделить память для повышения детализации")
     var keepOutput = false
     try {
     val above = IntArray(width)
