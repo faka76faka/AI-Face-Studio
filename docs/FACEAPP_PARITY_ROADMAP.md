@@ -659,3 +659,11 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Film grain has independent size and chroma controls, from fine monochrome texture to larger subtle colour grain.
 - Noise is deterministic by image coordinates, so slider previews do not flicker between frames.
 - All controls are stored in PhotoFinishingSettings and use the shared preview/export pipeline with cancellation-safe output cleanup.
+
+
+## Selective luminance and independent tonal colour grading
+
+- Added separate luminance controls for warm/skin, green and blue hue families using soft hue masks and conservative saturation/brightness guards.
+- Added four independent tonal colour controls: warmth and green-magenta tint for shadows, plus warmth and tint for highlights.
+- Shadow/highlight masks use smooth transitions, so colour grading does not introduce a hard boundary between tonal ranges.
+- Both tools are part of PhotoFinishingSettings and the shared preview/export pipeline. Neutral values return the source bitmap unchanged; processing uses a single scanline buffer and checks cancellation every four rows.

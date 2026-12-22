@@ -302,7 +302,14 @@ private data class PhotoFinishingSettings(
     val vignetteRoundness: Float = 0f,
     val vignetteFeather: Float = 0.55f,
     val grainSize: Float = 1f,
-    val grainChroma: Float = 0f
+    val grainChroma: Float = 0f,
+    val warmLuminance: Float = 0f,
+    val greenLuminance: Float = 0f,
+    val blueLuminance: Float = 0f,
+    val shadowWarmth: Float = 0f,
+    val shadowTint: Float = 0f,
+    val highlightWarmth: Float = 0f,
+    val highlightTint: Float = 0f
 )
 
 private data class EditorSnapshot(
@@ -1907,6 +1914,17 @@ private fun FaceStudioApp() {
                         Divider(color = Color(0xFFE8EAF1))
                         Text("КИНОТОНИРОВАНИЕ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         AdjustmentSlider("Холодные тени ↔ тёплые света", photoFinish.splitTone, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(splitTone = it) }
+                        Divider(color = Color(0xFFE8EAF1))
+                        Text("ОТДЕЛЬНАЯ ТОНАЛЬНАЯ КОРРЕКЦИЯ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        AdjustmentSlider("Теплота теней", photoFinish.shadowWarmth, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(shadowWarmth = it) }
+                        AdjustmentSlider("Зелёный ↔ пурпурный в тенях", photoFinish.shadowTint, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(shadowTint = it) }
+                        AdjustmentSlider("Теплота светов", photoFinish.highlightWarmth, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(highlightWarmth = it) }
+                        AdjustmentSlider("Зелёный ↔ пурпурный в светах", photoFinish.highlightTint, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(highlightTint = it) }
+                        Divider(color = Color(0xFFE8EAF1))
+                        Text("СВЕТЛОТА ОТДЕЛЬНЫХ ЦВЕТОВ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        AdjustmentSlider("Светлота кожи и тёплых оттенков", photoFinish.warmLuminance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(warmLuminance = it) }
+                        AdjustmentSlider("Светлота зелёных оттенков", photoFinish.greenLuminance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(greenLuminance = it) }
+                        AdjustmentSlider("Светлота синих оттенков", photoFinish.blueLuminance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(blueLuminance = it) }
                     }
                     EditorTab.SKIN -> {
                         FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = editorControlsEnabled, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
@@ -4417,6 +4435,16 @@ private fun renderExportBitmap(
         advance(applyPhotoColorBalance(current, photoFinish.cyanRedBalance, photoFinish.magentaGreenBalance, photoFinish.yellowBlueBalance, checkCancelled))
         checkCancelled()
         advance(applyPhotoSplitTone(current, photoFinish.splitTone, checkCancelled))
+        checkCancelled()
+        advance(applyTonalColorGrading(
+            current, photoFinish.shadowWarmth, photoFinish.shadowTint,
+            photoFinish.highlightWarmth, photoFinish.highlightTint, checkCancelled
+        ))
+        checkCancelled()
+        advance(applySelectiveLuminance(
+            current, photoFinish.warmLuminance, photoFinish.greenLuminance,
+            photoFinish.blueLuminance, checkCancelled
+        ))
         checkCancelled()
         advance(applyPhotoClarity(current, photoFinish.clarity, photoFinish.sharpness, photoFinish.dehaze, checkCancelled))
         checkCancelled()
