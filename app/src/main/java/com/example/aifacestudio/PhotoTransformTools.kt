@@ -1,0 +1,95 @@
+package com.example.aifacestudio
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+private const val TRANSFORM_PIXEL_LIMIT = 16_000_000L
+
+/** Non-destructive composition: rotate without clipping corners, then crop. */
+internal fun applyPhotoTransform(
+    source: Bitmap,
+    rotationDegrees: Float,
+    straightenDegrees: Float,
+    flipHorizontal: Boolean,
+    flipVertical: Boolean,
+    cropAspectRatio: Float,
+    cropZoom: Float,
+    cropOffsetX: Float,
+    cropOffsetY: Float,
+    checkCancelled: () -> Unit = {}
+): Bitmap {
+    val angle = (rotationDegrees + straightenDegrees).let { ((it % 360f) + 360f) % 360f }
+    val ratio = cropAspectRatio.takeIf { it.isFinite() && it > 0.05f }?.coerceIn(0.2f, 5f) ?: 0f
+    val zoom = cropZoom.takeIf { it.isFinite() }?.coerceIn(1f, 3f) ?: 1f
+    val ox = cropOffsetX.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
+    val oy = cropOffsetY.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
+    val needsRotation = abs(angle) > 0.01f
+    val needsCrop = zoom > 1.001f || ratio > 0f || abs(ox) > 0.001f || abs(oy) > 0.001f
+    if (!needsRotation && !flipHorizontal && !flipVertical && !needsCrop) return source
+    checkCancelled()
+
+    var rotated: Bitmap = source
+    var ownsRotated = false
+    try {
+        if (needsRotation || flipHorizontal || flipVertical) {
+            val radians = Math.toRadians(angle.toDouble())
+            val c = abs(cos(radians)).toFloat()
+            val s = abs(sin(radians)).toFloat()
+            val rawWidth = ceil(source.width * c + source.height * s).toInt().coerceAtLeast(1)
+            val rawHeight = ceil(source.width * s + source.height * c).toInt().coerceAtLeast(1)
+            val rawArea = rawWidth.toLong() * rawHeight.toLong()
+            val scale = if (rawArea > TRANSFORM_PIXEL_LIMIT) sqrt(TRANSFORM_PIXEL_LIMIT.toDouble() / rawArea).toFloat() else 1f
+            val outWidth = (rawWidth * scale).toInt().coerceAtLeast(1)
+            val outHeight = (rawHeight * scale).toInt().coerceAtLeast(1)
+            val output = Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888)
+            try {
+                val canvas = Canvas(output)
+                canvas.translate(outWidth / 2f, outHeight / 2f)
+                canvas.scale(scale * if (flipHorizontal) -1f else 1f, scale * if (flipVertical) -1f else 1f)
+                canvas.rotate(angle)
+                canvas.translate(-source.width / 2f, -source.height / 2f)
+                canvas.drawBitmap(source, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                checkCancelled()
+                rotated = output
+                ownsRotated = true
+            } catch (error: Throwable) {
+                if (!output.isRecycled) output.recycle()
+                throw error
+            }
+        }
+
+        val width = rotated.width
+        val height = rotated.height
+        var cropWidth = width.toFloat() / zoom
+        var cropHeight = height.toFloat() / zoom
+        if (ratio > 0f) {
+            if (cropWidth / cropHeight > ratio) cropWidth = cropHeight * ratio
+            else cropHeight = cropWidth / ratio
+        }
+        cropWidth = cropWidth.coerceIn(1f, width.toFloat())
+        cropHeight = cropHeight.coerceIn(1f, height.toFloat())
+        val maxLeft = (width - cropWidth).coerceAtLeast(0f)
+        val maxTop = (height - cropHeight).coerceAtLeast(0f)
+        val left = (maxLeft * (0.5f + ox * 0.5f)).coerceIn(0f, maxLeft)
+        val top = (maxTop * (0.5f + oy * 0.5f)).coerceIn(0f, maxTop)
+        val x = left.toInt().coerceIn(0, width - 1)
+        val y = top.toInt().coerceIn(0, height - 1)
+        val right = ceil(left + cropWidth).toInt().coerceIn(x + 1, width)
+        val bottom = ceil(top + cropHeight).toInt().coerceIn(y + 1, height)
+        if (x == 0 && y == 0 && right == width && bottom == height) return rotated
+        checkCancelled()
+        val cropped = Bitmap.createBitmap(rotated, x, y, right - x, bottom - y)
+        if (ownsRotated && rotated !== cropped && !rotated.isRecycled) rotated.recycle()
+        ownsRotated = false
+        return cropped
+    } catch (error: Throwable) {
+        if (ownsRotated && rotated !== source && !rotated.isRecycled) rotated.recycle()
+        throw error
+    }
+}
