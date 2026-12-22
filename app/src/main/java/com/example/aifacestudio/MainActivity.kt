@@ -2836,7 +2836,7 @@ private fun FaceDetectionPanel(bitmap: Bitmap) {
 
 
 private fun applyDetailEnhancement(source: Bitmap, amount: Float, checkCancelled: () -> Unit = {}): Bitmap {
-    val strength = amount.coerceIn(0f, 1f)
+    val strength = amount.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
     if (strength <= 0.001f || source.width < 3 || source.height < 3) return source
     val width = source.width
     val height = source.height
@@ -2962,7 +2962,7 @@ private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int, checkCance
 }
 
 private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float, checkCancelled: () -> Unit = {}): Bitmap {
-    val strength = amount.coerceIn(0f, 1f)
+    val strength = amount.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
     if (strength <= 0f || mask.width <= 0 || mask.height <= 0 ||
         mask.confidence.size.toLong() < mask.width.toLong() * mask.height.toLong()) return source
     val width = source.width
