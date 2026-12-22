@@ -707,6 +707,38 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
     val faceSampleMaskX = if (faceProtectionMask != null) IntArray(sampleWidth) { index ->
         ((sampleLeft + index).toLong() * faceMaskWidth / w).toInt().coerceIn(0, faceMaskWidth - 1)
     } else null
+    // Precompute the one-cell destination halo used for flyaway cleanup.
+    // Rechecking nine segmentation cells for every overlapping brush center
+    // made dense strokes disproportionately expensive on mobile CPUs.
+    val nearHairDestination = if (hairCategories != null && outputMaskX != null) {
+        ByteArray(outputWidth * (lastY - firstY + 1)).also { nearHair ->
+            for (rowIndex in 0 until (lastY - firstY + 1)) {
+                if (rowIndex % 8 == 0) checkCancelled()
+                val maskY = ((firstY + rowIndex).toLong() * hairMaskHeight / h)
+                    .toInt().coerceIn(0, hairMaskHeight - 1)
+                val minMaskY = (maskY - 1).coerceAtLeast(0)
+                val maxMaskY = (maskY + 1).coerceAtMost(hairMaskHeight - 1)
+                val rowOffset = rowIndex * outputWidth
+                for (xIndex in 0 until outputWidth) {
+                    val maskX = outputMaskX[xIndex]
+                    val minMaskX = (maskX - 1).coerceAtLeast(0)
+                    val maxMaskX = (maskX + 1).coerceAtMost(hairMaskWidth - 1)
+                    var found = false
+                    for (my in minMaskY..maxMaskY) {
+                        val maskRow = my * hairMaskWidth
+                        for (mx in minMaskX..maxMaskX) {
+                            if ((hairCategories[maskRow + mx].toInt() and 0xFF) == 1) {
+                                found = true
+                                break
+                            }
+                        }
+                        if (found) break
+                    }
+                    if (found) nearHair[rowOffset + xIndex] = 1
+                }
+            }
+        }
+    } else null
     // Convert path centers once. The row renderer visits every center for every
     // output row, so keep integer coordinates and clone-source offsets out of that loop.
     val centerCount = centers.size
@@ -816,24 +848,10 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
                     // wisps, but only clone texture from pixels classified as hair.
                     // The narrow halo is bounded in model-mask space, not photo pixels.
                     if (hairCategories != null && outputMaskX != null && sampleMaskX != null) {
-                        val destinationMaskX = outputMaskX[px - outputLeft]
-                        var nearHair = false
-                        val minMaskY = (hairMaskY - 1).coerceAtLeast(0)
-                        val maxMaskY = (hairMaskY + 1).coerceAtMost(hairMaskHeight - 1)
-                        val minMaskX = (destinationMaskX - 1).coerceAtLeast(0)
-                        val maxMaskX = (destinationMaskX + 1).coerceAtMost(hairMaskWidth - 1)
-                        for (maskY in minMaskY..maxMaskY) {
-                            val rowStart = maskY * hairMaskWidth
-                            for (maskX in minMaskX..maxMaskX) {
-                                if ((hairCategories[rowStart + maskX].toInt() and 0xFF) == 1) {
-                                    nearHair = true
-                                    break
-                                }
-                            }
-                            if (nearHair) break
-                        }
+                        val destinationIndex = (py - firstY) * outputWidth + (px - outputLeft)
                         val sampleMaskIndex = hairMaskRow + sampleMaskX[sampleX - sampleLeft]
-                        if (!nearHair || (hairCategories[sampleMaskIndex].toInt() and 0xFF) != 1) continue
+                        if (nearHairDestination == null || nearHairDestination[destinationIndex].toInt() == 0 ||
+                            (hairCategories[sampleMaskIndex].toInt() and 0xFF) != 1) continue
                     }
                     val sample = sourceRow[sampleX - sampleLeft]
                     val index = px - outputLeft
