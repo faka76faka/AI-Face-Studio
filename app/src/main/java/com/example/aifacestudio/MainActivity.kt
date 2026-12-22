@@ -3373,10 +3373,10 @@ private fun applyUnderEyeBrightening(
     eyeContour: List<android.graphics.PointF> = emptyList(),
     checkCancelled: () -> Unit = {}
 ) {
+    val bounds = face.bounds
     val centerY = eyeY + bounds.height() * 0.045f
     val radiusX = (bounds.width() * 0.105f).coerceAtLeast(3f)
     val radiusY = (bounds.height() * 0.045f).coerceAtLeast(3f)
-    val bounds = face.bounds
     val x0 = (eyeX - radiusX).toInt().coerceIn(0, width - 1)
     val x1 = (eyeX + radiusX).toInt().coerceIn(0, width - 1)
     val y0 = (centerY - radiusY).toInt().coerceIn(0, height - 1)
@@ -3446,7 +3446,6 @@ private fun applyEyeShadow(
         if (maxX <= minX) continue
         var segment = 0
         for (x in minX..maxX) {
-            if (!face.ownsPixel(x, y)) continue
             if ((x - minX) % 16 == 0) checkCancelled()
             val px = x + 0.5f
             while (segment < upperArc.lastIndex - 1 && px > upperArc[segment + 1].x) segment++
