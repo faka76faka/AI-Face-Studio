@@ -513,3 +513,6 @@ Based on the supplied reference video and current official FaceApp feature descr
 - If inner-mouth contours are missing or the teeth are not visible, the whitening operation safely does nothing rather than painting a generic white strip.
 - CI compilation and APK packaging are required before this change is build-verified. The appearance of whitening, contour stability, and preview responsiveness still require visual testing on Xiaomi Pad 8 and Redmi Note 14.
 
+- Makeup also includes a restrained upper-eyelid eyeliner tool with five selectable colors. It follows the detected upper eye contour only; the lower contour and eye interior are excluded. Missing or incomplete eye contours safely skip the effect.
+- Eyeliner intensity and color are stored in the same per-face settings as blush and lipstick, so multi-face selection, reset and snapshot history remain consistent.
+
