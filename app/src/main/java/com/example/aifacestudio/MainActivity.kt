@@ -620,13 +620,24 @@ private fun FaceStudioApp() {
     LaunchedEffect(tab, context) {
         if (tab == EditorTab.AGE && ageProcessor == null && !ageModelLoading) {
             ageModelLoading = true
+            // ONNX sessions own native resources. Keep a reference across the
+            // IO dispatcher boundary so cancellation cannot orphan a just-created session.
+            var createdProcessor: FaceAgeProcessor? = null
             try {
-                ageProcessor = withContext(Dispatchers.IO) { FaceAgeProcessor(context) }
+                val processor = withContext(Dispatchers.IO) {
+                    FaceAgeProcessor(context).also {
+                        createdProcessor = it
+                        currentCoroutineContext().ensureActive()
+                    }
+                }
+                ageProcessor = processor
+                createdProcessor = null
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 Toast.makeText(context, "Не удалось подготовить модель возраста: ${error.localizedMessage ?: "ошибка"}", Toast.LENGTH_LONG).show()
             } finally {
+                createdProcessor?.close()
                 ageModelLoading = false
             }
         }
