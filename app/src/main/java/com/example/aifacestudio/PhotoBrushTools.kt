@@ -990,7 +990,8 @@ internal fun liquifyStroke(
     maskWidth: Int = 0,
     maskHeight: Int = 0,
     checkCancelled: () -> Unit = {},
-    hairCategories: ByteArray? = null
+    hairCategories: ByteArray? = null,
+    reverseDirection: Boolean = false
 ): Bitmap {
     if (points.size < 2) return source
     // A stationary pointer path has no displacement. Avoid allocating the
@@ -1041,7 +1042,8 @@ internal fun liquifyStroke(
         val shiftLength = kotlin.math.hypot(scaledDx, scaledDy)
         val maxShift = r * 0.65f
         val shiftScale = if (shiftLength > maxShift && shiftLength > 0.0) maxShift / shiftLength else 1.0
-        val shift = Offset((scaledDx * shiftScale).toFloat(), (scaledDy * shiftScale).toFloat())
+        val direction = if (reverseDirection) -1f else 1f
+        val shift = Offset((scaledDx * shiftScale * direction).toFloat(), (scaledDy * shiftScale * direction).toFloat())
         for (step in 0..steps) {
             // Adjacent segments share an endpoint; keep it only once.
             if (i > 1 && step == 0) continue

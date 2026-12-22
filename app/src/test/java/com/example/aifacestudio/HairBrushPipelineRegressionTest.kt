@@ -86,6 +86,29 @@ class HairBrushPipelineRegressionTest {
         }
 
     @Test
+    fun volumeIncreaseAndDecreaseProduceOppositeDisplacements() {
+        val source = patternedPhoto()
+        val mask = hairMask()
+        val path = listOf(Offset(10f, 16f), Offset(22f, 16f))
+        val increase = liquifyStroke(source, path, 9f, 0.65f,
+            maskWidth = 32, maskHeight = 32, hairCategories = mask)
+        val decrease = liquifyStroke(source, path, 9f, 0.65f,
+            maskWidth = 32, maskHeight = 32, hairCategories = mask, reverseDirection = true)
+        assertNotSame(source, increase)
+        assertNotSame(source, decrease)
+        var differentPixels = 0
+        for (y in 0 until 32) for (x in 0 until 32) {
+            if (increase.getPixel(x, y) != decrease.getPixel(x, y)) differentPixels++
+        }
+        assertTrue("Opposite volume modes must produce distinct deformation fields", differentPixels > 0)
+        assertOutsideHairUnchanged(source, increase, mask)
+        assertOutsideHairUnchanged(source, decrease, mask)
+        increase.recycle()
+        decrease.recycle()
+        source.recycle()
+    }
+
+    @Test
     fun flyawayBrushKeepsOutputShapeAlphaAndSourceIntegrity() =
         assertHairBrushIntegrity("flyaways") { photo, mask, path ->
             healStroke(photo, path, 5f, hairCategories = mask, hairMaskWidth = 32, hairMaskHeight = 32, strength = 0.65f)

@@ -201,7 +201,7 @@ private data class BrushPreviewWork(
     val originalBitmap: Bitmap?
 )
 private enum class HairTool(val title: String, val icon: String) {
-    VOLUME("Объём у корней", "↗"), FLYAWAYS("Убрать волоски", "✂"), POLISH("Пригладить", "〰"), SHINE("Блеск", "✦"), TEXTURE("Текстура", "✧"), DENSITY("Плотность", "▥")
+    VOLUME("Добавить объём", "↗"), VOLUME_REDUCE("Уменьшить объём", "↘"), FLYAWAYS("Убрать волоски", "✂"), POLISH("Пригладить", "〰"), SHINE("Блеск", "✦"), TEXTURE("Текстура", "✧"), DENSITY("Плотность", "▥")
 }
 private val eyebrowColors = listOf(
     "Тёмный шатен" to android.graphics.Color.rgb(55, 36, 29),
@@ -672,6 +672,7 @@ private fun FaceStudioApp() {
         mutableStateOf(
             mapOf(
                 HairTool.VOLUME to (28f to 0.55f),
+                HairTool.VOLUME_REDUCE to (28f to 0.45f),
                 HairTool.FLYAWAYS to (12f to 0.70f),
                 HairTool.POLISH to (24f to 0.55f),
                 HairTool.SHINE to (28f to 0.55f),
@@ -1312,7 +1313,7 @@ private fun FaceStudioApp() {
                             // The canvas must obey the same global operation lock as the editor controls.
                             // Keying pointerInput by each lock also cancels an in-flight gesture safely
                             // if export or model segmentation starts while the finger is still down.
-                            if (editorControlsEnabled && (tab == EditorTab.RETOUCH || (tab == EditorTab.SKIN && faceShapeMask != null) || (tab == EditorTab.SHAPE && portraitMask != null && faceShapeMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS || selectedHairTool == HairTool.POLISH || selectedHairTool == HairTool.SHINE || selectedHairTool == HairTool.TEXTURE || selectedHairTool == HairTool.DENSITY)))) {
+                            if (editorControlsEnabled && (tab == EditorTab.RETOUCH || (tab == EditorTab.SKIN && faceShapeMask != null) || (tab == EditorTab.SHAPE && portraitMask != null && faceShapeMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.VOLUME_REDUCE || selectedHairTool == HairTool.FLYAWAYS || selectedHairTool == HairTool.POLISH || selectedHairTool == HairTool.SHINE || selectedHairTool == HairTool.TEXTURE || selectedHairTool == HairTool.DENSITY)))) {
                                 val path = mutableListOf<Offset>()
                                 var strokeBase: Bitmap? = null
                                 var previewBase: Bitmap? = null
@@ -1472,6 +1473,8 @@ private fun FaceStudioApp() {
                                                                             healStroke(work.bitmap, work.points, work.radius, checkCancelled = checkPreviewActive, faceProtectionMask = work.faceMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = work.strength)
                                                                         work.tab == EditorTab.HAIR && work.hairTool == HairTool.FLYAWAYS ->
                                                                             healStroke(work.bitmap, work.points, work.radius, checkCancelled = checkPreviewActive, hairCategories = work.hairMask?.categories, hairMaskWidth = work.hairMask?.width ?: 0, hairMaskHeight = work.hairMask?.height ?: 0, faceProtectionMask = work.faceMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = work.strength)
+                                                                        work.tab == EditorTab.HAIR && work.hairTool == HairTool.VOLUME_REDUCE ->
+                                                                            liquifyStroke(work.bitmap, work.points, work.radius, work.strength, maskWidth = work.hairMask?.width ?: 0, maskHeight = work.hairMask?.height ?: 0, checkCancelled = checkPreviewActive, hairCategories = work.hairMask?.categories, reverseDirection = true)
                                                                         work.tab == EditorTab.HAIR && work.hairTool == HairTool.POLISH && work.hairMask != null ->
                                                                             polishHairStroke(work.bitmap, work.hairMask.categories, work.hairMask.width, work.hairMask.height, work.points, work.radius, work.strength, checkCancelled = checkPreviewActive)
                                                                         work.tab == EditorTab.HAIR && work.hairTool == HairTool.SHINE && work.hairMask != null ->
@@ -1574,6 +1577,8 @@ private fun FaceStudioApp() {
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, faceProtectionMask = activeFaceShapeMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = activeBrushStrength)
                                                             activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS ->
                                                                 healStroke(base, points, radius.coerceAtMost(24f / displayScale), checkCancelled = { renderContext.ensureActive() }, hairCategories = activeHairMask?.categories, hairMaskWidth = activeHairMask?.width ?: 0, hairMaskHeight = activeHairMask?.height ?: 0, strength = activeBrushStrength)
+                                                            activeTab == EditorTab.HAIR && activeHairTool == HairTool.VOLUME_REDUCE ->
+                                                                liquifyStroke(base, points, radius * 2.4f, activeBrushStrength, maskWidth = activeHairMask?.width ?: 0, maskHeight = activeHairMask?.height ?: 0, checkCancelled = { renderContext.ensureActive() }, hairCategories = activeHairMask?.categories, reverseDirection = true)
                                                             activeTab == EditorTab.HAIR && activeHairTool == HairTool.POLISH && activeHairMask != null ->
                                                                 polishHairStroke(base, activeHairMask.categories, activeHairMask.width, activeHairMask.height, points, radius, activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                             activeTab == EditorTab.HAIR && activeHairTool == HairTool.SHINE && activeHairMask != null ->
@@ -1884,8 +1889,13 @@ private fun FaceStudioApp() {
                             }
                             when (selectedHairTool) {
                                 HairTool.VOLUME -> {
-                                    Text("Проведи по корням и слегка потяни наружу. Деформация ограничена маской волос.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                                    AdjustmentSlider("Сила объёма", brushStrength, 0.10f..0.75f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
+                                    Text("Проведи по корням в направлении, куда нужно добавить объём. Изменения ограничены распознанной областью волос.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                    AdjustmentSlider("Сила увеличения", brushStrength, 0.10f..0.75f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
+                                    AdjustmentSlider("Размер области", brushSize, 12f..72f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
+                                }
+                                HairTool.VOLUME_REDUCE -> {
+                                    Text("Проведи по слишком пышному участку в направлении внутрь причёски. Инструмент уменьшает объём, не затрагивая кожу и фон.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                    AdjustmentSlider("Сила уменьшения", brushStrength, 0.10f..0.75f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
                                     AdjustmentSlider("Размер области", brushSize, 12f..72f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
                                 }
                                 HairTool.FLYAWAYS -> {
