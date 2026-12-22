@@ -269,6 +269,9 @@ private data class PhotoFinishingSettings(
     val shadows: Float = 0f,
     val whites: Float = 0f,
     val blacks: Float = 0f,
+    val shadowLift: Float = 0f,
+    val midtoneContrast: Float = 0f,
+    val highlightRollOff: Float = 0f,
     val vibrance: Float = 0f,
     val tint: Float = 0f,
     val fade: Float = 0f,
@@ -1908,6 +1911,11 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Тени", photoFinish.shadows, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(shadows = it) }
                         AdjustmentSlider("Белые", photoFinish.whites, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(whites = it) }
                         AdjustmentSlider("Чёрные", photoFinish.blacks, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(blacks = it) }
+                        Divider(color = Color(0xFFE8EAF1))
+                        Text("ТОНОВАЯ КРИВАЯ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        AdjustmentSlider("Поднять / углубить тени", photoFinish.shadowLift, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(shadowLift = it) }
+                        AdjustmentSlider("Контраст средних тонов", photoFinish.midtoneContrast, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(midtoneContrast = it) }
+                        AdjustmentSlider("Сжать / раскрыть света", photoFinish.highlightRollOff, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(highlightRollOff = it) }
                         Divider(color = Color(0xFFE8EAF1))
                         Text("ФИНИШ ФОТОГРАФИИ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         AdjustmentSlider("Виньетка", photoFinish.vignette, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vignette = it) }
@@ -4531,6 +4539,8 @@ private fun renderExportBitmap(
         advance(applyChromaNoiseReduction(current, photoFinish.chromaNoiseReduction, checkCancelled))
         checkCancelled()
         advance(applyPhotoTone(current, photoFinish.contrast, photoFinish.highlights, photoFinish.shadows, photoFinish.whites, photoFinish.blacks, checkCancelled))
+        checkCancelled()
+        advance(applyPortraitToneCurve(current, photoFinish.shadowLift, photoFinish.midtoneContrast, photoFinish.highlightRollOff, checkCancelled))
         checkCancelled()
         advance(applyPhotoAutoLevels(current, photoFinish.autoLevels, checkCancelled))
         checkCancelled()
