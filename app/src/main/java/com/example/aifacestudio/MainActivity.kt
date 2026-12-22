@@ -288,7 +288,9 @@ private data class PhotoFinishingSettings(
     val blueHueShift: Float = 0f,
     val cyanRedBalance: Float = 0f,
     val magentaGreenBalance: Float = 0f,
-    val yellowBlueBalance: Float = 0f
+    val yellowBlueBalance: Float = 0f,
+    val autoLevels: Float = 0f,
+    val autoWhiteBalance: Float = 0f
 )
 
 private data class EditorSnapshot(
@@ -1845,10 +1847,12 @@ private fun FaceStudioApp() {
                         AdjustmentSlider("Резкость", photoFinish.sharpness, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(sharpness = it) }
                         AdjustmentSlider("Убрать дымку", photoFinish.dehaze, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(dehaze = it) }
                         AdjustmentSlider("Мягкое свечение", photoFinish.softGlow, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(softGlow = it) }
+                        AdjustmentSlider("Автоуровни", photoFinish.autoLevels, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(autoLevels = it) }
                     }
                     EditorTab.COLOR -> {
                         AdjustmentSlider("Насыщенность", saturation, 0f..2f, enabled = editorControlsEnabled) { saturation = it }
                         AdjustmentSlider("Теплота", warmth, -0.5f..0.5f, enabled = editorControlsEnabled) { warmth = it }
+                        AdjustmentSlider("Автобаланс белого", photoFinish.autoWhiteBalance, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(autoWhiteBalance = it) }
                         AdjustmentSlider("Сочность цвета", photoFinish.vibrance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vibrance = it) }
                         AdjustmentSlider("Зелёный ↔ пурпурный", photoFinish.tint, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(tint = it) }
                         AdjustmentSlider("Матовость", photoFinish.fade, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(fade = it) }
@@ -4356,11 +4360,15 @@ private fun renderExportBitmap(
         checkCancelled()
         advance(applyPreset(current, preset, checkCancelled))
         checkCancelled()
+        advance(applyPhotoAutoWhiteBalance(current, photoFinish.autoWhiteBalance, checkCancelled))
+        checkCancelled()
         advance(applyAdjustments(current, brightness, saturation, warmth, checkCancelled))
         checkCancelled()
         advance(applyPhotoNoiseReduction(current, photoFinish.noiseReduction, checkCancelled))
         checkCancelled()
         advance(applyPhotoTone(current, photoFinish.contrast, photoFinish.highlights, photoFinish.shadows, photoFinish.whites, photoFinish.blacks, checkCancelled))
+        checkCancelled()
+        advance(applyPhotoAutoLevels(current, photoFinish.autoLevels, checkCancelled))
         checkCancelled()
         advance(applyPhotoColor(current, photoFinish.vibrance, photoFinish.tint, photoFinish.fade, checkCancelled))
         checkCancelled()
