@@ -528,3 +528,10 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Added a subtle warm tan adjustment with luminance protection.
 - Added a soft under-eye concealer adjustment with a bounded eye-area falloff; eye interiors and mouth regions remain excluded by the existing facial-detail protection.
 - All five controls are stored per face and use the editor's shared processing lock and cancellation path. Visual quality still needs real-photo review on target devices.
+
+
+## Local hair shine brush
+
+- Added a feathered shine brush that works only on pixels classified as hair by the segmentation mask.
+- The brush preserves the existing strand hue, applies a restrained luminance lift, interpolates fast pointer movement, and checks cancellation during rasterization.
+- Added brush strength and radius controls alongside the existing global hair shine slider.
