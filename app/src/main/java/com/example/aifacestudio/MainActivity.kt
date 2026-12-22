@@ -4915,8 +4915,11 @@ private fun applyDetailEnhancement(source: Bitmap, amount: Float, checkCancelled
     if (strength <= 0.001f || source.width < 3 || source.height < 3) return source
     val width = source.width
     val height = source.height
-    val output = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Не удалось выделить память для повышения детализации")
+    val output = try {
+        source.copy(Bitmap.Config.ARGB_8888, true) ?: return source
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     var keepOutput = false
     try {
     val above = IntArray(width)
@@ -4982,8 +4985,11 @@ private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int, checkCance
     val width = source.width
     val height = source.height
     if (width < 3 || height < 3) return source
-    val output = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Не удалось выделить память для окрашивания волос")
+    val output = try {
+        source.copy(Bitmap.Config.ARGB_8888, true) ?: return source
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     var keepOutput = false
     try {
     val tintR = android.graphics.Color.red(tint).toFloat()
@@ -5053,7 +5059,11 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
     val smallHeight = (height / blurDownsample).coerceAtLeast(1)
     val smallArea = smallWidth.toLong() * smallHeight.toLong()
     if (smallArea <= 0L || smallArea > Int.MAX_VALUE.toLong()) return source
-    val tiny = Bitmap.createScaledBitmap(source, smallWidth, smallHeight, true)
+    val tiny = try {
+        Bitmap.createScaledBitmap(source, smallWidth, smallHeight, true)
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     var outputBitmap: Bitmap? = null
     var keepOutput = false
     try {
@@ -5102,8 +5112,11 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
                 tinyPixels[y * smallWidth + x] = android.graphics.Color.rgb(red / 16, green / 16, blue / 16)
             }
         }
-        val output = source.copy(Bitmap.Config.ARGB_8888, true)
-            ?: throw IllegalStateException("Не удалось выделить память для размытия фона")
+        val output = try {
+            source.copy(Bitmap.Config.ARGB_8888, true) ?: return source
+        } catch (_: OutOfMemoryError) {
+            return source
+        }
         outputBitmap = output
         val originalRow = IntArray(width)
         val outputRow = IntArray(width)
@@ -5195,6 +5208,8 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
         }
         keepOutput = true
         return output
+    } catch (_: OutOfMemoryError) {
+        return source
     } finally {
         if (!keepOutput) outputBitmap?.let { if (!it.isRecycled) it.recycle() }
         if (tiny !== source && !tiny.isRecycled) tiny.recycle()
