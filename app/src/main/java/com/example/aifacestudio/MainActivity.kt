@@ -2262,11 +2262,17 @@ private fun FaceStudioApp() {
                         Text("КОМПОЗИЦИЯ И КАДРИРОВАНИЕ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Text("Поворот, выравнивание и обрезка применяются к итоговому кадру после локальной обработки лица и волос. Исходное фото не перезаписывается.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { photoFinish = photoFinish.copy(rotationDegrees = (photoFinish.rotationDegrees - 90f).let { ((it + 180f) % 360f + 360f) % 360f - 180f }) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("↶ 90°") }
-                            OutlinedButton(onClick = { photoFinish = photoFinish.copy(rotationDegrees = (photoFinish.rotationDegrees + 90f).let { ((it + 180f) % 360f + 360f) % 360f - 180f }) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("90° ↷") }
+                            OutlinedButton(onClick = { photoFinish = photoFinish.copy(rotationDegrees = normalizePhotoRotation(photoFinish.rotationDegrees - 90f)) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("↶ 90°") }
+                            OutlinedButton(onClick = { photoFinish = photoFinish.copy(rotationDegrees = normalizePhotoRotation(photoFinish.rotationDegrees + 90f)) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("90° ↷") }
+                            OutlinedButton(onClick = { photoFinish = photoFinish.copy(rotationDegrees = normalizePhotoRotation(photoFinish.rotationDegrees + 180f)) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("180°") }
                         }
                         AdjustmentSlider("Поворот", photoFinish.rotationDegrees, -180f..180f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(rotationDegrees = it) }
                         AdjustmentSlider("Выравнивание горизонта", photoFinish.straightenDegrees, -15f..15f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(straightenDegrees = it) }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            OutlinedButton(onClick = { photoFinish = photoFinish.copy(straightenDegrees = adjustPhotoStraighten(photoFinish.straightenDegrees, -0.5f)) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("−0,5°") }
+                            OutlinedButton(onClick = { photoFinish = photoFinish.copy(straightenDegrees = 0f) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("Горизонт 0°") }
+                            OutlinedButton(onClick = { photoFinish = photoFinish.copy(straightenDegrees = adjustPhotoStraighten(photoFinish.straightenDegrees, 0.5f)) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("+0,5°") }
+                        }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(selected = photoFinish.flipHorizontal, onClick = { photoFinish = photoFinish.copy(flipHorizontal = !photoFinish.flipHorizontal) }, label = { Text("Отразить ↔") }, enabled = editorControlsEnabled)
                             FilterChip(selected = photoFinish.flipVertical, onClick = { photoFinish = photoFinish.copy(flipVertical = !photoFinish.flipVertical) }, label = { Text("Отразить ↕") }, enabled = editorControlsEnabled)

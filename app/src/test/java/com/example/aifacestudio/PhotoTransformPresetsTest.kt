@@ -1,0 +1,28 @@
+package com.example.aifacestudio
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class PhotoTransformPresetsTest {
+    @Test
+    fun rotationQuickActionsNormalizeToSignedHalfTurn() {
+        assertEquals(90f, normalizePhotoRotation(450f), 0.0001f)
+        assertEquals(-90f, normalizePhotoRotation(270f), 0.0001f)
+        assertEquals(-180f, normalizePhotoRotation(180f), 0.0001f)
+        assertEquals(0f, normalizePhotoRotation(Float.NaN), 0.0001f)
+    }
+
+    @Test
+    fun fineStraightenStepsStayWithinSafeRange() {
+        assertEquals(0.5f, adjustPhotoStraighten(0f, 0.5f), 0.0001f)
+        assertEquals(-0.5f, adjustPhotoStraighten(0f, -0.5f), 0.0001f)
+        assertEquals(15f, adjustPhotoStraighten(14.8f, 0.5f), 0.0001f)
+        assertEquals(-15f, adjustPhotoStraighten(-14.8f, -0.5f), 0.0001f)
+    }
+
+    @Test
+    fun invalidStraightenValuesAreSanitized() {
+        assertEquals(0f, adjustPhotoStraighten(Float.NaN, 1f), 0.0001f)
+        assertEquals(4f, adjustPhotoStraighten(3f, Float.NaN), 0.0001f)
+    }
+}
