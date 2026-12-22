@@ -41,8 +41,8 @@ class PhotoExportPresetsTest {
         assertEquals(1, result.second)
     }
 
-    @Test fun onePixelPortraitIsNeverExpandedOrMadeZeroSized() {
-        assertEquals(1 to 1, calculatePhotoExportSize(1, 100_000, 1024))
+    @Test fun onePixelPortraitKeepsItsNarrowEdgeAndRespectsExportLimit() {
+        assertEquals(1 to 1024, calculatePhotoExportSize(1, 100_000, 1024))
     }
 
     @Test fun invalidQualityExtremesAreClampedWithoutOverflow() {
