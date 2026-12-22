@@ -2327,9 +2327,16 @@ private fun applyFaceEffects(
     // the same array, so creating the bitmap earlier caused a redundant full-frame upload.
     checkCancelled()
     val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    output.setPixels(result, 0, width, 0, 0, width, height)
-    drawGlassesOverlay(output, faces, safeSettings, checkCancelled)
-    return output
+    try {
+        output.setPixels(result, 0, width, 0, 0, width, height)
+        drawGlassesOverlay(output, faces, safeSettings, checkCancelled)
+        return output
+    } catch (error: Throwable) {
+        // Cancellation can happen during the final overlay pass. Do not retain
+        // a full-resolution bitmap that will never be handed to the preview.
+        if (!output.isRecycled) output.recycle()
+        throw error
+    }
 }
 
 private fun drawGlassesOverlay(
