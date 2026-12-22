@@ -242,6 +242,143 @@ internal fun smoothSkinStroke(
     }
 }
 
+/** Local skin tone evening: bilateral color correction constrained to the face mask. */
+internal fun evenSkinToneStroke(
+    source: Bitmap,
+    faceMask: FloatArray,
+    maskWidth: Int,
+    maskHeight: Int,
+    points: List<Offset>,
+    radius: Float,
+    strength: Float,
+    checkCancelled: () -> Unit = {}
+): Bitmap {
+    if (source.isRecycled || source.width < 5 || source.height < 5 ||
+        faceMask.isEmpty() || maskWidth <= 0 || maskHeight <= 0 ||
+        faceMask.size.toLong() < maskWidth.toLong() * maskHeight.toLong() ||
+        points.isEmpty() || !radius.isFinite() || !strength.isFinite() ||
+        points.any { !it.x.isFinite() || !it.y.isFinite() }) return source
+    val amount = strength.coerceIn(0f, 1f)
+    if (amount <= 0f) return source
+    val w = source.width
+    val h = source.height
+    val r = radius.coerceIn(3f, min(w, h).toFloat())
+    val safe = clampBrushPoints(points, w, h)
+    val centers = ArrayList<Offset>()
+    centers.add(safe.first())
+    for (i in 1 until safe.size) {
+        if (i % 64 == 0) checkCancelled()
+        val a = safe[i - 1]
+        val b = safe[i]
+        val distance = kotlin.math.hypot(b.x - a.x, b.y - a.y)
+        val steps = kotlin.math.ceil(distance / (r * 0.30f).coerceAtLeast(1f)).toInt().coerceAtLeast(1)
+        if (steps > MAX_BRUSH_CENTERS - centers.size) {
+            throw IllegalArgumentException("Слишком длинный мазок выравнивания тона. Разделите его на несколько движений.")
+        }
+        for (step in 1..steps) {
+            val t = step.toFloat() / steps
+            centers.add(Offset(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))
+        }
+    }
+    val pad = kotlin.math.ceil(r.toDouble()).toInt() + 3
+    val left = max(2, (centers.minOf { it.x } - pad).toInt())
+    val right = min(w - 3, (centers.maxOf { it.x } + pad).toInt())
+    val top = max(2, (centers.minOf { it.y } - pad).toInt())
+    val bottom = min(h - 3, (centers.maxOf { it.y } + pad).toInt())
+    val rw = right - left + 1
+    val rh = bottom - top + 1
+    val area = rw.toLong() * rh.toLong()
+    if (area <= 0L || area > MAX_BRUSH_REGION_PIXELS) {
+        throw IllegalArgumentException("Область выравнивания тона слишком большая. Уменьшите кисть.")
+    }
+    val size = area.toInt()
+    val brush = ByteArray(size)
+    val r2 = r * r
+    val feather = (r * 0.35f).coerceAtLeast(1f)
+    for (center in centers) {
+        checkCancelled()
+        val x0 = max(left, (center.x - r).toInt())
+        val x1 = min(right, (center.x + r).toInt())
+        val y0 = max(top, (center.y - r).toInt())
+        val y1 = min(bottom, (center.y + r).toInt())
+        for (y in y0..y1) {
+            if ((y - y0) % 8 == 0) checkCancelled()
+            for (x in x0..x1) {
+                val dx = x - center.x
+                val dy = y - center.y
+                val d2 = dx * dx + dy * dy
+                if (d2 >= r2) continue
+                val t = ((r - sqrt(d2)) / feather).coerceIn(0f, 1f)
+                val a = t * t * (3f - 2f * t) * amount
+                val index = (y - top) * rw + x - left
+                val previous = (brush[index].toInt() and 0xFF) / 255f
+                brush[index] = ((1f - (1f - previous) * (1f - a)) * 255f).toInt().coerceIn(0, 255).toByte()
+            }
+        }
+    }
+    val pixels = IntArray(size)
+    source.getPixels(pixels, 0, rw, left, top, rw, rh)
+    val face = expandFaceMaskCoverage(faceMask, maskWidth, maskHeight, w, h, left, top, rw, rh, checkCancelled)
+    val output = try { source.copy(Bitmap.Config.ARGB_8888, true) ?: return source }
+    catch (_: OutOfMemoryError) { return source }
+    try {
+        val row = IntArray(rw)
+        for (y in 0 until rh) {
+            if (y % 3 == 0) checkCancelled()
+            for (x in 0 until rw) {
+                val index = y * rw + x
+                val original = pixels[index]
+                val paint = (brush[index].toInt() and 0xFF) / 255f
+                val centerMask = (face[index].toInt() and 0xFF) / 255f
+                if (paint <= 0f || centerMask < 0.15f) {
+                    row[x] = original
+                    continue
+                }
+                val cr = Color.red(original).toFloat()
+                val cg = Color.green(original).toFloat()
+                val cb = Color.blue(original).toFloat()
+                val centerY = 0.299f * cr + 0.587f * cg + 0.114f * cb
+                var sumR = 0f; var sumG = 0f; var sumB = 0f; var total = 0f
+                for (oy in -2..2) for (ox in -2..2) {
+                    val nx = x + ox
+                    val ny = y + oy
+                    if (nx !in 0 until rw || ny !in 0 until rh) continue
+                    val ni = ny * rw + nx
+                    val mask = (face[ni].toInt() and 0xFF) / 255f
+                    if (mask < 0.15f) continue
+                    val sample = pixels[ni]
+                    val sr = Color.red(sample).toFloat()
+                    val sg = Color.green(sample).toFloat()
+                    val sb = Color.blue(sample).toFloat()
+                    val sampleY = 0.299f * sr + 0.587f * sg + 0.114f * sb
+                    val dy = sampleY - centerY
+                    val spatial = 1f / (1f + ox * ox + oy * oy)
+                    val edge = 1f / (1f + dy * dy / 324f)
+                    val weight = spatial * edge * mask
+                    sumR += sr * weight; sumG += sg * weight; sumB += sb * weight
+                    total += weight
+                }
+                if (total <= 0f) {
+                    row[x] = original
+                } else {
+                    // A restrained bilateral blend evens blotchy color without crossing
+                    // strong edges or flattening the whole face into a plastic surface.
+                    val blend = (paint * centerMask * 0.24f).coerceIn(0f, 0.24f)
+                    val nr = cr + (sumR / total - cr) * blend
+                    val ng = cg + (sumG / total - cg) * blend
+                    val nb = cb + (sumB / total - cb) * blend
+                    row[x] = Color.argb(Color.alpha(original), nr.toInt().coerceIn(0,255), ng.toInt().coerceIn(0,255), nb.toInt().coerceIn(0,255))
+                }
+            }
+            output.setPixels(row, 0, rw, left, top + y, rw, 1)
+        }
+        return output
+    } catch (error: Throwable) {
+        if (!output.isRecycled) output.recycle()
+        throw error
+    }
+}
+
 /** Local dodge/burn brush constrained to the detected face mask. */
 internal fun skinDodgeBurnStroke(
     source: Bitmap,
