@@ -47,7 +47,11 @@ internal fun applyPhotoAutoWhiteBalance(
     val greenGain = (neutral / meanGreen).coerceIn(0.88f, 1.12f)
     val blueGain = (neutral / meanBlue).coerceIn(0.88f, 1.12f)
     if (kotlin.math.abs(redGain - 1f) + kotlin.math.abs(greenGain - 1f) + kotlin.math.abs(blueGain - 1f) < 0.006f) return source
-    val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    val output = try {
+        Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     try {
         for (y in 0 until source.height) {
             if (y % 4 == 0) checkCancelled()
