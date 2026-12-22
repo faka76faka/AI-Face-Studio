@@ -1348,10 +1348,14 @@ private fun FaceStudioApp() {
                                                 try {
                                                     val base: Bitmap = photo!!
                                                     val result = withContext(Dispatchers.Default) {
+                                                        val renderContext = currentCoroutineContext()
                                                         var edited = base
                                                         try {
                                                             faces.forEach { face ->
-                                                                val next = processor.apply(edited, face, inputSourceAge, inputTargetAge, inputStrength)
+                                                                renderContext.ensureActive()
+                                                                val next = processor.apply(
+                                                                    edited, face, inputSourceAge, inputTargetAge, inputStrength
+                                                                ) { renderContext.ensureActive() }
                                                                 if (edited !== base && edited !== next) edited.recycle()
                                                                 edited = next
                                                             }
