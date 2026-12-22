@@ -481,7 +481,7 @@ internal fun skinTextureStroke(
                     val ny = y + dy
                     if (nx !in 0 until rw || ny !in 0 until rh) continue
                     val ni = ny * rw + nx
-                    if (faceCoverage[ni] < 0.25f) continue
+                    if ((faceCoverage[ni].toInt() and 0xFF) < 64) continue
                     val luma = (lumaMap[ni].toInt() and 0xFF).toFloat()
                     val spatial = if (dx == 0 && dy == 0) 2f else 1f
                     sum += luma * spatial
