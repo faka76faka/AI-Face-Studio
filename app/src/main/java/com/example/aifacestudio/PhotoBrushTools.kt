@@ -884,6 +884,7 @@ internal fun restoreStroke(
     val safePoints = clampBrushPoints(points, w, h)
     val r = radius.coerceIn(3f, 120f)
     val amount = strength.coerceIn(0f, 1f)
+    if (amount <= 0f) return source
     val spacing = (r * 0.25f).coerceAtLeast(2f)
     val centers = ArrayList<Offset>()
     for (i in safePoints.indices) {
@@ -951,6 +952,7 @@ internal fun restoreStroke(
             if ((py - brushTop) % 8 == 0) checkCancelled()
             val dy = py - center.y
             for (px in brushLeft..brushRight) {
+                if ((px - brushLeft) % 256 == 0) checkCancelled()
                 val dx = px - center.x
                 val distanceSquared = dx * dx + dy * dy
                 if (distanceSquared >= radiusSquared) continue
