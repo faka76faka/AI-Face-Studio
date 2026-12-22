@@ -9,10 +9,11 @@ import kotlin.math.max
 import kotlin.math.sqrt
 private const val FRAME_PIXEL_LIMIT = 16_000_000L
 internal fun applyPhotoFrame(source: Bitmap, borderRatio: Float, paddingRatio: Float, cornerRatio: Float, shadowStrength: Float, borderColor: Int, backgroundColor: Int, checkCancelled: () -> Unit = {}): Bitmap {
-    val border = borderRatio.coerceIn(0f, 0.08f)
-    val padding = paddingRatio.coerceIn(0f, 0.12f)
-    val corner = cornerRatio.coerceIn(0f, 0.20f)
-    val shadow = shadowStrength.coerceIn(0f, 1f)
+    if (source.isRecycled || source.width <= 0 || source.height <= 0) return source
+    val border = borderRatio.takeIf { it.isFinite() }?.coerceIn(0f, 0.08f) ?: 0f
+    val padding = paddingRatio.takeIf { it.isFinite() }?.coerceIn(0f, 0.12f) ?: 0f
+    val corner = cornerRatio.takeIf { it.isFinite() }?.coerceIn(0f, 0.20f) ?: 0f
+    val shadow = shadowStrength.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
     if (border < 0.0005f && padding < 0.0005f && corner < 0.0005f && shadow < 0.005f) return source
     checkCancelled()
     val shortSide = minOf(source.width, source.height).toFloat()
@@ -23,7 +24,11 @@ internal fun applyPhotoFrame(source: Bitmap, borderRatio: Float, paddingRatio: F
     val rawHeight = source.height + inset * 2 + shadowPad * 2
     val area = rawWidth.toLong() * rawHeight.toLong()
     val scale = if (area > FRAME_PIXEL_LIMIT) sqrt(FRAME_PIXEL_LIMIT.toDouble() / area).toFloat() else 1f
-    val output = Bitmap.createBitmap((rawWidth * scale).toInt().coerceAtLeast(1), (rawHeight * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+    val output = try {
+        Bitmap.createBitmap((rawWidth * scale).toInt().coerceAtLeast(1), (rawHeight * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     try {
         val canvas = Canvas(output)
         canvas.drawColor(backgroundColor)
