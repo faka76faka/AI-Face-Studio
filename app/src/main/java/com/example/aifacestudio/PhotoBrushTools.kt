@@ -96,6 +96,17 @@ private fun expandFaceMaskCoverage(
     return coverage
 }
 
+/**
+ * Preserve high-frequency skin detail during smoothing.
+ * Flat areas can be softened more, while pores, freckles and sharp facial edges
+ * receive a progressively lighter blend. Invalid contrast fails closed.
+ */
+internal fun skinSmoothingDetailProtection(localContrast: Float): Float {
+    if (!localContrast.isFinite()) return 0f
+    val safeContrast = localContrast.coerceAtLeast(0f)
+    return (1f / (1f + safeContrast / 32f)).coerceIn(0.25f, 1f)
+}
+
 /** Local edge-aware skin texture smoothing brush, constrained to the detected face mask. */
 internal fun smoothSkinStroke(
     source: Bitmap,
@@ -203,6 +214,7 @@ internal fun smoothSkinStroke(
                 // patches that a conventional blur can create around freckles and blush.
                 var smoothLuma = 0f
                 var total = 0f
+                var weightedDetail = 0f
                 val centerLuma = 0.299f * cr + 0.587f * cg + 0.114f * cb
                 for (oy in -1..1) for (ox in -1..1) {
                     val nx = x + ox
@@ -220,12 +232,16 @@ internal fun smoothSkinStroke(
                     val spatial = if (ox == 0 && oy == 0) 4f else if (ox == 0 || oy == 0) 2f else 1f
                     val weight = spatial * coverage.coerceIn(0f, 1f) / (1f + lumaDifference * lumaDifference / 500f)
                     smoothLuma += sampleLuma * weight
+                    weightedDetail += kotlin.math.abs(lumaDifference) * weight
                     total += weight
                 }
                 if (total <= 0f) row[x] = center else {
-                    // Apply a restrained luminance-only correction. Fine color detail
-                    // remains intact, while the feathered brush softens harsh texture.
-                    val blend = alpha * faceCenterCoverage * 0.30f
+                    // Reduce smoothing around pores, freckles and crisp facial edges.
+                    // The protection is calculated from the same bilateral samples,
+                    // so no extra image pass or full-resolution buffer is required.
+                    val localContrast = weightedDetail / total
+                    val detailProtection = skinSmoothingDetailProtection(localContrast)
+                    val blend = alpha * faceCenterCoverage * 0.30f * detailProtection
                     val delta = (smoothLuma / total - centerLuma) * blend
                     row[x] = Color.argb(255,
                         (cr + delta).toInt().coerceIn(0, 255),
