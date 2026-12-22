@@ -376,7 +376,10 @@ private enum class EditorTab(val title: String, val icon: String) {
 @Composable
 private fun EditorToolTile(item: EditorTab, selected: Boolean, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.width(72.dp).height(78.dp).clickable(onClick = onClick),
+        modifier = Modifier.width(72.dp).height(78.dp).clickable(onClick = onClick)
+            .semantics {
+                contentDescription = if (selected) "Категория ${item.title}, выбрана" else "Категория ${item.title}"
+            },
         shape = RoundedCornerShape(18.dp),
         border = if (selected) androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFF756BE8)) else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8EAF1)),
         colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFFF0EFFF) else Color.White),
@@ -1774,7 +1777,12 @@ private fun AdjustmentSlider(label: String, value: Float, range: ClosedFloatingP
             Text(label, style = MaterialTheme.typography.bodySmall)
             Text(String.format(java.util.Locale.US, "%.2f", value), style = MaterialTheme.typography.bodySmall, color = Color(0xFF687386))
         }
-        Slider(value = value, onValueChange = onChange, valueRange = range)
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            valueRange = range,
+            modifier = Modifier.semantics { contentDescription = label }
+        )
     }
 }
 
@@ -2651,6 +2659,9 @@ private fun FaceSelector(
                 FilterChip(
                     selected = selectedIndex == index,
                     onClick = { onSelect(index) },
+                    modifier = Modifier.semantics {
+                        contentDescription = if (selectedIndex == index) "Лицо ${index + 1}, выбрано" else "Лицо ${index + 1}"
+                    },
                     label = {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (thumbnail != null) Image(
