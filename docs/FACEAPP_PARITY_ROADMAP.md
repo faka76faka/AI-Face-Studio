@@ -717,3 +717,11 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Integrated all three controls into the Light category and the shared preview/export renderer, so preview and saved output use the same processing stage.
 - The processor preserves RGB hue by applying a common luminance ratio to channels, processes one row at a time, checks cancellation between row batches, and returns the source unchanged when settings are neutral or allocation fails.
 - Visual tuning and runtime measurements on target Android devices remain required; compilation alone does not establish photographic quality.
+
+
+## Hair-density mask edge refinement
+
+- The local density brush now builds an inside-only bilinear coverage map from the low-resolution hair segmentation mask.
+- The nearest category still decides whether a photo pixel is hair, so the interpolation cannot extend the edit into pixels classified as skin/background. Neighbouring mask cells only soften the edge for pixels already inside the hair category.
+- A smoothstep response feathers the transition and reduces blocky segmentation boundaries while preserving bright strand highlights and the existing short-stroke/cancellation limits.
+- This is a mask-boundary quality improvement, not generative hair filling. It still needs visual checks on varied hair colours, curls, fine flyaways, and backlit hair on target devices.
