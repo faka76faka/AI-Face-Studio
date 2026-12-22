@@ -618,3 +618,10 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Added separate hue shifts for warm, green and blue colour families, using soft circular hue masks to avoid abrupt boundaries.
 - Added three-axis colour balance (cyan-red, magenta-green and yellow-blue) with luminance-dependent weighting.
 - Both stages run after selective saturation and before split toning in the shared preview/export pipeline. Their values are part of the single photo finishing settings object, so reset and undo/redo remain consistent.
+
+
+## Automatic photo correction
+
+- Auto levels maps the 0.5th and 99.5th luminance percentiles to the available range, reducing sensitivity to isolated outlier pixels and preserving RGB ratios.
+- Auto white balance estimates channel gains from low-chroma midtone samples, clamps the correction, and leaves images unchanged when there are too few plausible neutral samples.
+- Both corrections are optional strength controls, included in editor snapshots and applied in preview and export.
