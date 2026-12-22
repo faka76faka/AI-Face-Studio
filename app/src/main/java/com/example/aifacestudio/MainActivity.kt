@@ -2618,13 +2618,25 @@ private fun FaceSelector(
             FilterChip(selected = selectedIndex == -1, onClick = { onSelect(-1) }, label = { Text("Все лица") })
             faces.forEachIndexed { index, face ->
                 val thumbnail = remember(bitmap, face) {
-                    if (bitmap == null) null else {
+                    if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0) null else {
                         val bounds = face.boundingBox
                         val left = bounds.left.coerceIn(0, bitmap.width - 1)
                         val top = bounds.top.coerceIn(0, bitmap.height - 1)
                         val right = bounds.right.coerceIn(left + 1, bitmap.width)
                         val bottom = bounds.bottom.coerceIn(top + 1, bitmap.height)
-                        Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top)
+                        val cropWidth = right - left
+                        val cropHeight = bottom - top
+                        // Face chips are UI previews, not working copies: never allocate
+                        // a full-resolution crop for a 30 dp thumbnail.
+                        val scale = minOf(96f / cropWidth, 96f / cropHeight, 1f)
+                        val targetWidth = (cropWidth * scale).toInt().coerceAtLeast(1)
+                        val targetHeight = (cropHeight * scale).toInt().coerceAtLeast(1)
+                        Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888).also { preview ->
+                            val sourceRect = android.graphics.Rect(left, top, right, bottom)
+                            val targetRect = android.graphics.Rect(0, 0, targetWidth, targetHeight)
+                            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                            AndroidCanvas(preview).drawBitmap(bitmap, sourceRect, targetRect, paint)
+                        }
                     }
                 }
                 DisposableEffect(thumbnail) {
