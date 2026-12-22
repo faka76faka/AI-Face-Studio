@@ -112,6 +112,7 @@ class HairBrushPipelineRegressionTest {
         val source = patternedPhoto()
         val mask = hairMask()
         val outsideBefore = source.getPixel(4, 16)
+        val centerBefore = source.getPixel(16, 16)
         val result = liquifyStroke(
             source,
             listOf(Offset(11f, 16f), Offset(20f, 16f)),
@@ -124,7 +125,7 @@ class HairBrushPipelineRegressionTest {
         assertNotSame(source, result)
         assertEquals(outsideBefore, result.getPixel(4, 16))
         assertEquals(source.getPixel(4, 4), result.getPixel(4, 4))
-        assertTrue("Volume brush must not mutate source", source.getPixel(16, 16) != Color.TRANSPARENT)
+        assertEquals("Volume brush must not mutate source", centerBefore, source.getPixel(16, 16))
         result.recycle()
         source.recycle()
     }
