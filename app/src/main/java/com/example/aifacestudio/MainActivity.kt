@@ -5021,8 +5021,12 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
     if (width <= 0 || height <= 0) return source
     val sourceArea = width.toLong() * height.toLong()
     if (sourceArea <= 0L || sourceArea > Int.MAX_VALUE.toLong()) return source
-    val smallWidth = (width / 12).coerceAtLeast(1)
-    val smallHeight = (height / 12).coerceAtLeast(1)
+    // Scale blur radius with the requested strength instead of changing only
+    // opacity. Weak settings retain more background detail; strong settings
+    // produce a visibly deeper portrait separation.
+    val blurDownsample = (5f + strength * 13f).toInt().coerceIn(5, 18)
+    val smallWidth = (width / blurDownsample).coerceAtLeast(1)
+    val smallHeight = (height / blurDownsample).coerceAtLeast(1)
     val smallArea = smallWidth.toLong() * smallHeight.toLong()
     if (smallArea <= 0L || smallArea > Int.MAX_VALUE.toLong()) return source
     val tiny = Bitmap.createScaledBitmap(source, smallWidth, smallHeight, true)
