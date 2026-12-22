@@ -73,13 +73,20 @@ class HairBrushPipelineRegressionTest {
             assertEquals("$name width", source.width, result.width)
             assertEquals("$name height", source.height, result.height)
             assertOutsideHairUnchanged(source, result, mask)
+            var changedHairPixels = 0
+            for (y in 0 until result.height) for (x in 0 until result.width) {
+                val before = source.getPixel(x, y)
+                val afterPixel = result.getPixel(x, y)
+                assertEquals("$name changed alpha at ($x,$y)",
+                    Color.alpha(before), Color.alpha(afterPixel))
+                if ((mask[y * source.width + x].toInt() and 0xFF) == 1 && before != afterPixel) {
+                    changedHairPixels++
+                }
+            }
+            assertTrue("$name did not visibly affect any pixel inside the hair mask", changedHairPixels > 0)
             val after = IntArray(source.width * source.height)
             source.getPixels(after, 0, source.width, 0, 0, source.width, source.height)
             assertTrue("$name mutated its source bitmap", originalPixels.contentEquals(after))
-            for (y in 0 until result.height) for (x in 0 until result.width) {
-                assertEquals("$name changed alpha at ($x,$y)",
-                    Color.alpha(source.getPixel(x, y)), Color.alpha(result.getPixel(x, y)))
-            }
             if (result !== source) result.recycle()
         }
         source.recycle()
