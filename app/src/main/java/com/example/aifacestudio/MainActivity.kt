@@ -296,7 +296,13 @@ private data class PhotoFinishingSettings(
     val centerColor: Float = 0f,
     val backgroundExposure: Float = 0f,
     val backgroundSaturation: Float = 0f,
-    val backgroundWarmth: Float = 0f
+    val backgroundWarmth: Float = 0f,
+    val vignetteCenterX: Float = 0f,
+    val vignetteCenterY: Float = 0f,
+    val vignetteRoundness: Float = 0f,
+    val vignetteFeather: Float = 0.55f,
+    val grainSize: Float = 1f,
+    val grainChroma: Float = 0f
 )
 
 private data class EditorSnapshot(
@@ -1855,7 +1861,13 @@ private fun FaceStudioApp() {
                         Divider(color = Color(0xFFE8EAF1))
                         Text("ФИНИШ ФОТОГРАФИИ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         AdjustmentSlider("Виньетка", photoFinish.vignette, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vignette = it) }
+                        AdjustmentSlider("Центр виньетки по горизонтали", photoFinish.vignetteCenterX, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vignetteCenterX = it) }
+                        AdjustmentSlider("Центр виньетки по вертикали", photoFinish.vignetteCenterY, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vignetteCenterY = it) }
+                        AdjustmentSlider("Форма виньетки", photoFinish.vignetteRoundness, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vignetteRoundness = it) }
+                        AdjustmentSlider("Растушёвка виньетки", photoFinish.vignetteFeather, 0.15f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vignetteFeather = it) }
                         AdjustmentSlider("Плёночное зерно", photoFinish.grain, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(grain = it) }
+                        AdjustmentSlider("Размер зерна", photoFinish.grainSize, 1f..4f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(grainSize = it) }
+                        AdjustmentSlider("Цветное зерно", photoFinish.grainChroma, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(grainChroma = it) }
                         AdjustmentSlider("Уменьшить шум", photoFinish.noiseReduction, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(noiseReduction = it) }
                         Divider(color = Color(0xFFE8EAF1))
                         Text("ДЕТАЛИ И РЕЗКОСТЬ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
@@ -4412,7 +4424,12 @@ private fun renderExportBitmap(
         checkCancelled()
         advance(applyPhotoGradients(current, photoFinish.radialLight, photoFinish.linearLight, photoFinish.centerColor, checkCancelled))
         checkCancelled()
-        advance(applyPhotoFinish(current, photoFinish.vignette, photoFinish.grain, checkCancelled))
+        advance(applyPhotoFinish(
+            current, photoFinish.vignette, photoFinish.grain, checkCancelled,
+            photoFinish.vignetteCenterX, photoFinish.vignetteCenterY,
+            photoFinish.vignetteRoundness, photoFinish.vignetteFeather,
+            photoFinish.grainSize, photoFinish.grainChroma
+        ))
         checkCancelled()
         advance(applyFaceEffects(current, faces, faceSettings, checkCancelled, faceGeometryOverride))
         checkCancelled()

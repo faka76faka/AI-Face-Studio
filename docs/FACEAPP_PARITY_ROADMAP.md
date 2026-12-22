@@ -650,3 +650,12 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Invalid mask values are conservatively treated as foreground to avoid changing the subject. The mask transition is feathered to reduce visible cut-out edges.
 - Processing uses one scanline buffer, checks cancellation during rasterization and preserves source alpha.
 - Controls are part of shared photo settings and run in preview and full-resolution export; they are available after portrait segmentation alongside background blur.
+
+
+## Advanced vignette and film grain
+
+- Vignette centre can be shifted independently on horizontal and vertical axes, useful for off-centre portraits and compositions.
+- Vignette shape and feathering are independent controls; a smoothstep transition avoids a hard ring.
+- Film grain has independent size and chroma controls, from fine monochrome texture to larger subtle colour grain.
+- Noise is deterministic by image coordinates, so slider previews do not flicker between frames.
+- All controls are stored in PhotoFinishingSettings and use the shared preview/export pipeline with cancellation-safe output cleanup.
