@@ -32,44 +32,6 @@ private fun clampBrushPoints(points: List<Offset>, width: Int, height: Int): Lis
 
 
 /**
- * Bilinearly sample a soft face-protection mask in photo pixel-centre
- * coordinates. Invalid confidence values are treated as zero so malformed
- * model output can never expand a retouch operation beyond the detected face.
- */
-private fun sampleFaceMaskCoverage(
-    mask: FloatArray,
-    maskWidth: Int,
-    maskHeight: Int,
-    photoWidth: Int,
-    photoHeight: Int,
-    photoX: Int,
-    photoY: Int
-): Float {
-    if (maskWidth <= 0 || maskHeight <= 0 || photoWidth <= 0 || photoHeight <= 0) return 0f
-    val fx = ((photoX + 0.5f) * maskWidth / photoWidth - 0.5f).coerceIn(0f, (maskWidth - 1).toFloat())
-    val fy = ((photoY + 0.5f) * maskHeight / photoHeight - 0.5f).coerceIn(0f, (maskHeight - 1).toFloat())
-    val x0 = kotlin.math.floor(fx).toInt()
-    val y0 = kotlin.math.floor(fy).toInt()
-    val x1 = min(maskWidth - 1, x0 + 1)
-    val y1 = min(maskHeight - 1, y0 + 1)
-    val tx = fx - x0
-    val ty = fy - y0
-    // Four direct reads keep this sampler cheap: it is evaluated for every
-    // pixel in the face-brush region, often millions of times per gesture.
-    val raw00 = mask[y0 * maskWidth + x0]
-    val raw10 = mask[y0 * maskWidth + x1]
-    val raw01 = mask[y1 * maskWidth + x0]
-    val raw11 = mask[y1 * maskWidth + x1]
-    val v00 = if (raw00.isFinite()) raw00.coerceIn(0f, 1f) else 0f
-    val v10 = if (raw10.isFinite()) raw10.coerceIn(0f, 1f) else 0f
-    val v01 = if (raw01.isFinite()) raw01.coerceIn(0f, 1f) else 0f
-    val v11 = if (raw11.isFinite()) raw11.coerceIn(0f, 1f) else 0f
-    val upper = v00 * (1f - tx) + v10 * tx
-    val lower = v01 * (1f - tx) + v11 * tx
-    return (upper * (1f - ty) + lower * ty).coerceIn(0f, 1f)
-}
-
-/**
  * Expand a low-resolution face confidence mask over a bounded photo region.
  * Axis coordinates are computed once, then reused for every pixel.
  */
