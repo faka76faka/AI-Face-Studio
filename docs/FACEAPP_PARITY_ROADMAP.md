@@ -550,3 +550,11 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Added independent lip-width shaping using the detected upper/lower outer lip contours. The existing lip-volume adjustment remains separate.
 - Both adjustments are stored per face, sanitized before rendering, and use the existing bounded local warp with cancellation checks.
 - These geometry effects require real-photo review for naturalness and contour stability.
+
+
+## Facial proportion batch
+
+- Added nose shortening using the detected nose bridge and lower-nose contours, separate from nose slimming and tip lift.
+- Added eye spacing adjustment using both detected eye contours. Each eye is warped in its own bounded region with mirrored horizontal offsets.
+- Extended the existing local warp with an optional horizontal offset and matching source-patch padding; existing effects retain their previous defaults.
+- Both controls are per-face, normalized before processing, and safely skip when required contours are unavailable.
