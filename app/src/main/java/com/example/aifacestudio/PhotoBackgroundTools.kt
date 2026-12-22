@@ -43,16 +43,27 @@ internal fun applyPortraitBackgroundFinish(
         for (y in 0 until height) {
             if ((y and 7) == 0) checkCancelled()
             source.getPixels(row, 0, width, 0, y, width, 1)
-            val maskY = ((y.toLong() * maskHeight) / height).toInt().coerceIn(0, maskHeight - 1)
-            val maskRow = maskY * maskWidth
+            val maskY = ((y + 0.5f) * maskHeight / height - 0.5f).coerceIn(0f, (maskHeight - 1).toFloat())
+            val maskY0 = maskY.toInt()
+            val maskY1 = (maskY0 + 1).coerceAtMost(maskHeight - 1)
+            val fy = maskY - maskY0
             for (x in 0 until width) {
                 if ((x and 255) == 0) checkCancelled()
-                val maskX = ((x.toLong() * maskWidth) / width).toInt().coerceIn(0, maskWidth - 1)
-                val raw = confidence[maskRow + maskX]
+                val maskX = ((x + 0.5f) * maskWidth / width - 0.5f).coerceIn(0f, (maskWidth - 1).toFloat())
+                val maskX0 = maskX.toInt()
+                val maskX1 = (maskX0 + 1).coerceAtMost(maskWidth - 1)
+                val fx = maskX - maskX0
+                val i00 = confidence[maskY0 * maskWidth + maskX0]
+                val i10 = confidence[maskY0 * maskWidth + maskX1]
+                val i01 = confidence[maskY1 * maskWidth + maskX0]
+                val i11 = confidence[maskY1 * maskWidth + maskX1]
                 // Invalid model values are treated as foreground for safety.
-                val foreground = if (raw.isFinite()) {
-                    ((raw.coerceIn(0f, 1f) - 0.30f) / 0.42f).coerceIn(0f, 1f)
+                val raw = if (i00.isFinite() && i10.isFinite() && i01.isFinite() && i11.isFinite()) {
+                    val top = i00 * (1f - fx) + i10 * fx
+                    val bottom = i01 * (1f - fx) + i11 * fx
+                    top * (1f - fy) + bottom * fy
                 } else 1f
+                val foreground = ((raw.coerceIn(0f, 1f) - 0.30f) / 0.42f).coerceIn(0f, 1f)
                 val background = 1f - foreground
                 if (background <= 0.005f) continue
 
