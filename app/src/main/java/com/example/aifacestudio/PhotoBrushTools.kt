@@ -920,18 +920,9 @@ internal fun liquifyStroke(
                 val shiftY = (sumShiftY[index] / total) * influence
                 val sampleX = (px - shiftX).coerceIn(0f, (w - 1).toFloat())
                 val sampleY = (py - shiftY).coerceIn(0f, (h - 1).toFloat())
-                // Keep the interpolation source inside the hair segmentation too.
-                // Checking only the destination still lets a boundary pixel pull
-                // forehead or background color into the hair during a volume stroke.
-                if (protectionMask != null || hairCategories != null) {
-                    val sourceMaskX = (sampleX / w * maskWidth).toInt().coerceIn(0, maskWidth - 1)
-                    val sourceMaskY = (sampleY / h * maskHeight).toInt().coerceIn(0, maskHeight - 1)
-                    val sourceMaskIndex = sourceMaskY * maskWidth + sourceMaskX
-                    if (protectionMask != null) {
-                        val coverage = protectionMask[sourceMaskIndex]
-                        if (!coverage.isFinite() || coverage < 0.30f) continue
-                    } else if (hairCategories != null && (hairCategories[sourceMaskIndex].toInt() and 0xFF) != 1) continue
-                }
+                // The four bilinear source taps are all checked against the
+                // protection mask below. That is stricter than a separate center
+                // lookup and avoids repeating two mask-coordinate conversions here.
                 val localX = (sampleX - patchLeft).coerceIn(0f, (patchWidth - 1).toFloat())
                 val localY = (sampleY - patchTop).coerceIn(0f, (patchHeight - 1).toFloat())
                 val x0 = localX.toInt()
