@@ -59,6 +59,20 @@ class PhotoFrameToolsTest {
     }
 
     @Test
+    fun roundedCornersExposeBackgroundAtAllFourCorners() {
+        val source = photo(60, 60)
+        val background = Color.rgb(12, 34, 56)
+        val result = applyPhotoFrame(source, 0f, 0f, 0.2f, 0f, Color.WHITE, background)
+        assertEquals(background, result.getPixel(0, 0))
+        assertEquals(background, result.getPixel(result.width - 1, 0))
+        assertEquals(background, result.getPixel(0, result.height - 1))
+        assertEquals(background, result.getPixel(result.width - 1, result.height - 1))
+        assertEquals(Color.rgb(180, 90, 45), result.getPixel(result.width / 2, result.height / 2))
+        result.recycle()
+        source.recycle()
+    }
+
+    @Test
     fun shadowAddsCanvasPaddingAroundPhoto() {
         val source = photo(60, 40)
         val result = applyPhotoFrame(source, 0f, 0f, 0f, 1f, Color.WHITE, Color.WHITE)
