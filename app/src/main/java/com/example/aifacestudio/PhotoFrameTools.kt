@@ -46,12 +46,12 @@ internal fun applyPhotoFrame(source: Bitmap, borderRatio: Float, paddingRatio: F
         }
         checkCancelled()
         if (scale == 1f) {
-            val pixels = IntArray(source.width * source.height)
+            // Process one scanline at a time: avoid a second full-frame IntArray on 16 MP photos.
             val row = IntArray(source.width)
-            source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
             val radius = (shortSide * corner).coerceIn(0f, minOf(source.width, source.height) / 2f)
             for (y in 0 until source.height) {
-                if (y % 16 == 0) checkCancelled()
+                if (y % 8 == 0) checkCancelled()
+                source.getPixels(row, 0, source.width, 0, y, source.width, 1)
                 val py = y + 0.5f
                 val topCorner = py < radius
                 val bottomCorner = py > source.height - radius
@@ -71,7 +71,7 @@ internal fun applyPhotoFrame(source: Bitmap, borderRatio: Float, paddingRatio: F
                         row[x] = backgroundColor
                     } else {
                         val edge = stroke > 0 && (x < stroke || y < stroke || x >= source.width - stroke || y >= source.height - stroke)
-                        row[x] = if (edge) borderColor else pixels[y * source.width + x]
+                        if (edge) row[x] = borderColor
                     }
                 }
                 output.setPixels(row, 0, source.width, left, top + y, source.width, 1)
