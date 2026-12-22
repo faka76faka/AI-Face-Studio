@@ -1471,20 +1471,24 @@ private fun FaceStudioApp() {
                                                                             smoothSkinStroke(work.bitmap, work.faceMask, 256, 256, work.points, work.radius, work.strength, checkCancelled = checkPreviewActive)
                                                                         work.tab == EditorTab.SKIN ->
                                                                             healStroke(work.bitmap, work.points, work.radius, checkCancelled = checkPreviewActive, faceProtectionMask = work.faceMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = work.strength)
+                                                                        // Never allow a hair brush to fall back to an unmasked whole-image edit.
+                                                                        // Wait for valid segmentation so skin and background remain protected.
+                                                                        work.tab == EditorTab.HAIR && work.hairMask == null ->
+                                                                            work.bitmap
                                                                         work.tab == EditorTab.HAIR && work.hairTool == HairTool.FLYAWAYS ->
-                                                                            healStroke(work.bitmap, work.points, work.radius, checkCancelled = checkPreviewActive, hairCategories = work.hairMask?.categories, hairMaskWidth = work.hairMask?.width ?: 0, hairMaskHeight = work.hairMask?.height ?: 0, faceProtectionMask = work.faceMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = work.strength)
+                                                                            healStroke(work.bitmap, work.points, work.radius, checkCancelled = checkPreviewActive, hairCategories = work.hairMask.categories, hairMaskWidth = work.hairMask.width, hairMaskHeight = work.hairMask.height, faceProtectionMask = work.faceMask, faceMaskWidth = 256, faceMaskHeight = 256, strength = work.strength)
                                                                         work.tab == EditorTab.HAIR && work.hairTool == HairTool.VOLUME_REDUCE ->
-                                                                            liquifyStroke(work.bitmap, work.points, work.radius, work.strength, maskWidth = work.hairMask?.width ?: 0, maskHeight = work.hairMask?.height ?: 0, checkCancelled = checkPreviewActive, hairCategories = work.hairMask?.categories, reverseDirection = true)
-                                                                        work.tab == EditorTab.HAIR && work.hairTool == HairTool.POLISH && work.hairMask != null ->
+                                                                            liquifyStroke(work.bitmap, work.points, work.radius, work.strength, maskWidth = work.hairMask.width, maskHeight = work.hairMask.height, checkCancelled = checkPreviewActive, hairCategories = work.hairMask.categories, reverseDirection = true)
+                                                                        work.tab == EditorTab.HAIR && work.hairTool == HairTool.POLISH ->
                                                                             polishHairStroke(work.bitmap, work.hairMask.categories, work.hairMask.width, work.hairMask.height, work.points, work.radius, work.strength, checkCancelled = checkPreviewActive)
-                                                                        work.tab == EditorTab.HAIR && work.hairTool == HairTool.SHINE && work.hairMask != null ->
-                                                                             hairShineStroke(work.bitmap, work.hairMask.categories, work.hairMask.width, work.hairMask.height, work.points, work.radius, work.strength, checkCancelled = checkPreviewActive)
-                                                                         work.tab == EditorTab.HAIR && work.hairTool == HairTool.TEXTURE && work.hairMask != null ->
-                                                                             hairTextureStroke(work.bitmap, work.hairMask.categories, work.hairMask.width, work.hairMask.height, work.points, work.radius, work.strength, checkCancelled = checkPreviewActive)
-                                                                        work.tab == EditorTab.HAIR && work.hairTool == HairTool.DENSITY && work.hairMask != null ->
+                                                                        work.tab == EditorTab.HAIR && work.hairTool == HairTool.SHINE ->
+                                                                            hairShineStroke(work.bitmap, work.hairMask.categories, work.hairMask.width, work.hairMask.height, work.points, work.radius, work.strength, checkCancelled = checkPreviewActive)
+                                                                        work.tab == EditorTab.HAIR && work.hairTool == HairTool.TEXTURE ->
+                                                                            hairTextureStroke(work.bitmap, work.hairMask.categories, work.hairMask.width, work.hairMask.height, work.points, work.radius, work.strength, checkCancelled = checkPreviewActive)
+                                                                        work.tab == EditorTab.HAIR && work.hairTool == HairTool.DENSITY ->
                                                                             hairDensityStroke(work.bitmap, work.hairMask.categories, work.hairMask.width, work.hairMask.height, work.points, work.radius, work.strength, checkCancelled = checkPreviewActive)
-                                                                         work.tab == EditorTab.HAIR ->
-                                                                            liquifyStroke(work.bitmap, work.points, work.radius, work.strength, maskWidth = work.hairMask?.width ?: 0, maskHeight = work.hairMask?.height ?: 0, checkCancelled = checkPreviewActive, hairCategories = work.hairMask?.categories)
+                                                                        work.tab == EditorTab.HAIR ->
+                                                                            work.bitmap
                                                                         else ->
                                                                             liquifyStroke(work.bitmap, work.points, work.radius, work.strength, work.faceMask, 256, 256, checkCancelled = checkPreviewActive)
                                                                     }
