@@ -589,3 +589,10 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Added a soft vignette and deterministic monochrome film grain in the Light category.
 - The three processing stages are part of the shared preview/export pipeline, are included in editor snapshots, and use row-sized pixel buffers with cancellation checks.
 - Neutral settings return the original bitmap from each stage, avoiding unnecessary full-frame copies.
+
+
+## Edge-aware photo noise reduction
+
+- Added an optional full-photo noise reduction stage with luminance-aware 3×3 weights, reducing noise while protecting stronger edges.
+- Uses a three-row ring buffer rather than a full-frame pixel array, so working memory remains bounded as image resolution grows.
+- Preserves alpha, checks cancellation during processing, and runs in both preview and full-resolution export.
