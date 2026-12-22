@@ -23,7 +23,11 @@ internal fun applyPhotoClarity(
     if (source.isRecycled || source.width < 3 || source.height < 3) return source
     val width = source.width
     val height = source.height
-    val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val output = try {
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    } catch (_: OutOfMemoryError) {
+        return source
+    }
     val top = IntArray(width)
     val middle = IntArray(width)
     val bottom = IntArray(width)
@@ -35,6 +39,7 @@ internal fun applyPhotoClarity(
             source.getPixels(middle, 0, width, 0, y, width, 1)
             source.getPixels(bottom, 0, width, 0, (y + 1).coerceAtMost(height - 1), width, 1)
             for (x in 0 until width) {
+                if ((x and 511) == 0) checkCancelled()
                 val center = middle[x]
                 val r = Color.red(center).toFloat()
                 val g = Color.green(center).toFloat()
