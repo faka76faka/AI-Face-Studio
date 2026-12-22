@@ -2524,7 +2524,8 @@ private fun renderPreviewBitmap(
             it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f ||
             it.lipPlump > 0f || it.cheekLift > 0f ||
             it.underEyeBrightening > 0f || it.faceSlimming > 0f ||
-            it.jawSlimming > 0f || it.glassesStyle >= 0
+            it.jawSlimming > 0f || it.chinLength > 0f || it.eyeEnlarge > 0f ||
+            it.cheekVolume > 0f || it.foreheadHeight > 0f || it.glassesStyle >= 0
     }
     val maxPreviewDimension = 1280
     val scale = if (hasActiveFaceEffects) 1f else
