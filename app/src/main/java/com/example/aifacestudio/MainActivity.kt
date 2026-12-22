@@ -2492,7 +2492,7 @@ private fun FaceSelector(bitmap: Bitmap?, faces: List<Face>, selectedIndex: Int,
                 }
                 DisposableEffect(thumbnail) {
                     onDispose {
-                        thumbnail?.takeIf { !it.isRecycled }?.recycle()
+                        thumbnail?.takeIf { it !== bitmap && !it.isRecycled }?.recycle()
                     }
                 }
                 FilterChip(
