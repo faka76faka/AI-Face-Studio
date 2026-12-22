@@ -4,6 +4,14 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import kotlin.math.abs
 
+private fun chromaNoiseDistance(a: Int, b: Int): Float {
+    val aU = Color.blue(a) - (0.2126f * Color.red(a) + 0.7152f * Color.green(a) + 0.0722f * Color.blue(a))
+    val aV = Color.red(a) - (0.2126f * Color.red(a) + 0.7152f * Color.green(a) + 0.0722f * Color.blue(a))
+    val bU = Color.blue(b) - (0.2126f * Color.red(b) + 0.7152f * Color.green(b) + 0.0722f * Color.blue(b))
+    val bV = Color.red(b) - (0.2126f * Color.red(b) + 0.7152f * Color.green(b) + 0.0722f * Color.blue(b))
+    return abs(aU - bU) + abs(aV - bV)
+}
+
 /**
  * Edge-aware chroma-only denoising. It averages colour-difference channels
  * while retaining the centre pixel's luminance, so fine luminance texture
@@ -58,7 +66,7 @@ internal fun applyChromaNoiseReduction(
                         val sg = Color.green(sample).toFloat()
                         val sb = Color.blue(sample).toFloat()
                         val sampleY = 0.2126f * sr + 0.7152f * sg + 0.0722f * sb
-                        val rangeWeight = 1f / (1f + abs(sampleY - centerY) * (0.045f + strength * 0.11f))
+                        val rangeWeight = 1f / (1f + abs(sampleY - centerY) * (0.045f + strength * 0.11f) + chromaNoiseDistance(sample, center) * (0.018f + strength * 0.045f))
                         val spatialWeight = if (dx == 0 && dy == 0) 2f else 1f
                         val weight = rangeWeight * spatialWeight
                         sumU += (sb - sampleY) * weight
@@ -85,7 +93,13 @@ internal fun applyChromaNoiseReduction(
                 val rightY = 0.2126f * rightR + 0.7152f * rightG + 0.0722f * rightB
                 val horizontalChromaEdge = abs((leftB - leftY) - (rightB - rightY)) +
                     abs((leftR - leftY) - (rightR - rightY))
-                val edgeProtection = (1f - horizontalChromaEdge / (42f + strength * 58f)).coerceIn(0.25f, 1f)
+                val topPixel = top[x]
+                val bottomPixel = bottom[x]
+                val topY = 0.2126f * Color.red(topPixel) + 0.7152f * Color.green(topPixel) + 0.0722f * Color.blue(topPixel)
+                val bottomY = 0.2126f * Color.red(bottomPixel) + 0.7152f * Color.green(bottomPixel) + 0.0722f * Color.blue(bottomPixel)
+                val verticalChromaEdge = chromaNoiseDistance(topPixel, bottomPixel)
+                val twoDimensionalEdge = maxOf(horizontalChromaEdge, verticalChromaEdge, abs(topY - bottomY) * 0.35f)
+                val edgeProtection = (1f - twoDimensionalEdge / (42f + strength * 58f)).coerceIn(0.25f, 1f)
                 val adaptiveBlend = blend * edgeProtection
                 val u = centerU + (averageU - centerU) * adaptiveBlend
                 val v = centerV + (averageV - centerV) * adaptiveBlend
