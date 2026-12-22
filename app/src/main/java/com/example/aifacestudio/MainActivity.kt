@@ -276,39 +276,44 @@ private fun BeautyPresetCard(
     faces: List<Face>,
     onClick: () -> Unit
 ) {
-    val preview = remember(photo, preset) {
-        photo?.let { source ->
-            val scale = minOf(1f, 240f / maxOf(source.width, source.height).toFloat())
-            val thumb = if (scale < 1f) Bitmap.createScaledBitmap(
-                source, (source.width * scale).toInt().coerceAtLeast(1), (source.height * scale).toInt().coerceAtLeast(1), true
-            ) else source
-            var presetBitmap: Bitmap? = null
-            var adjustedBitmap: Bitmap? = null
-            var ownedPreview: Bitmap? = null
-            try {
-                presetBitmap = applyPreset(thumb, preset.base)
-                val adjusted = applyAdjustments(presetBitmap, preset.brightness, preset.saturation, preset.warmth)
-                adjustedBitmap = adjusted
-                // The preview must own its pixels independently of the source,
-                // thumbnail and intermediate preset bitmap. Transfer ownership
-                // explicitly so finally never recycles the bitmap returned to Compose.
-                ownedPreview = if (adjusted === source || adjusted === thumb || adjusted === presetBitmap) {
-                    adjusted.copy(Bitmap.Config.ARGB_8888, false)
-                } else {
-                    adjusted
+    // Preset thumbnails are generated off the UI thread. Building a dozen
+    // scaled/filter bitmaps during composition made opening the Looks carousel
+    // block touch and animation on mid-range phones.
+    val previewState = produceState<Bitmap?>(initialValue = null, photo, preset) {
+        value = photo?.let { source ->
+            withContext(Dispatchers.Default) {
+                val scale = minOf(1f, 240f / maxOf(source.width, source.height).toFloat())
+                val thumb = if (scale < 1f) Bitmap.createScaledBitmap(
+                    source, (source.width * scale).toInt().coerceAtLeast(1), (source.height * scale).toInt().coerceAtLeast(1), true
+                ) else source
+                var presetBitmap: Bitmap? = null
+                var adjustedBitmap: Bitmap? = null
+                var ownedPreview: Bitmap? = null
+                try {
+                    presetBitmap = applyPreset(thumb, preset.base)
+                    val adjusted = applyAdjustments(presetBitmap, preset.brightness, preset.saturation, preset.warmth)
+                    adjustedBitmap = adjusted
+                    // The preview must own its pixels independently of the source,
+                    // thumbnail and intermediate preset bitmap.
+                    ownedPreview = if (adjusted === source || adjusted === thumb || adjusted === presetBitmap) {
+                        adjusted.copy(Bitmap.Config.ARGB_8888, false)
+                    } else {
+                        adjusted
+                    }
+                    ownedPreview
+                } finally {
+                    adjustedBitmap?.let {
+                        if (it !== ownedPreview && it !== source && it !== thumb && !it.isRecycled) it.recycle()
+                    }
+                    presetBitmap?.let {
+                        if (it !== ownedPreview && it !== source && it !== thumb && !it.isRecycled) it.recycle()
+                    }
+                    if (thumb !== source && !thumb.isRecycled) thumb.recycle()
                 }
-                ownedPreview
-            } finally {
-                adjustedBitmap?.let {
-                    if (it !== ownedPreview && it !== source && it !== thumb && !it.isRecycled) it.recycle()
-                }
-                presetBitmap?.let {
-                    if (it !== ownedPreview && it !== source && it !== thumb && !it.isRecycled) it.recycle()
-                }
-                if (thumb !== source && !thumb.isRecycled) thumb.recycle()
             }
         }
     }
+    val preview = previewState.value
     DisposableEffect(preview) {
         onDispose {
             preview?.let { if (!it.isRecycled) it.recycle() }
