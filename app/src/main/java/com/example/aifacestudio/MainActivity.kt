@@ -255,22 +255,26 @@ private fun BeautyPresetCard(
             ) else source
             var presetBitmap: Bitmap? = null
             var adjustedBitmap: Bitmap? = null
+            var ownedPreview: Bitmap? = null
             try {
                 presetBitmap = applyPreset(thumb, preset.base)
                 adjustedBitmap = applyAdjustments(presetBitmap, preset.brightness, preset.saturation, preset.warmth)
-                // The original preset and neutral adjustments can return the input
-                // bitmap unchanged. The card owns its preview, never the photo or
-                // a temporary thumbnail that is recycled in this finally block.
-                if (adjustedBitmap === source || adjustedBitmap === thumb || adjustedBitmap === presetBitmap) {
+                // The preview must own its pixels independently of the source,
+                // thumbnail and intermediate preset bitmap. Transfer ownership
+                // explicitly so finally never recycles the bitmap returned to Compose.
+                ownedPreview = if (adjustedBitmap === source || adjustedBitmap === thumb || adjustedBitmap === presetBitmap) {
                     adjustedBitmap.copy(Bitmap.Config.ARGB_8888, false)
                 } else {
                     adjustedBitmap
                 }
+                ownedPreview
             } finally {
                 adjustedBitmap?.let {
-                    if (it !== source && it !== thumb && it !== presetBitmap && !it.isRecycled) it.recycle()
+                    if (it !== ownedPreview && it !== source && it !== thumb && !it.isRecycled) it.recycle()
                 }
-                presetBitmap?.let { if (it !== source && it !== thumb && !it.isRecycled) it.recycle() }
+                presetBitmap?.let {
+                    if (it !== ownedPreview && it !== source && it !== thumb && !it.isRecycled) it.recycle()
+                }
                 if (thumb !== source && !thumb.isRecycled) thumb.recycle()
             }
         }
