@@ -1244,13 +1244,14 @@ private fun FaceStudioApp() {
                                                     Toast.makeText(context, "Ошибка обработки кисти: ${error.localizedMessage ?: "неизвестно"}", Toast.LENGTH_LONG).show()
                                                 } finally {
                                                     renderedResult?.takeIf { it !== base && it !== photo && !it.isRecycled }?.recycle()
-                                                    livePreview = null
                                                     if (previewBitmapToRelease != null && previewBitmapToRelease !== base && !previewBitmapToRelease.isRecycled) previewBitmapToRelease.recycle()
                                                     if (previewOriginalToRelease != null && previewOriginalToRelease !== photo && previewOriginalToRelease !== previewBitmapToRelease && !previewOriginalToRelease.isRecycled) previewOriginalToRelease.recycle()
                                                     previewBase = null
                                                     previewOriginal = null
                                                     strokeBase = null
+                                                    // An older cancelled job must not clear the new photo's live preview.
                                                     if (brushRenderJob === thisJob) {
+                                                        livePreview = null
                                                         brushRenderJob = null
                                                         brushBusy = false
                                                     }
