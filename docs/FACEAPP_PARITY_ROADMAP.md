@@ -580,3 +580,12 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Added a feathered brush that restores restrained micro-contrast after excessive smoothing.
 - It sharpens luminance detail only, keeps RGB chroma aligned, and excludes neighbouring samples outside the detected face mask.
 - The operation uses a bounded patch, checks cancellation during rasterization, and has independent brush strength/radius settings.
+
+
+## Photo-wide tonal and finishing controls
+
+- Added independent contrast, highlights, shadows, whites and blacks adjustments in the Light category.
+- Added selective vibrance, green-magenta tint and matte fade in the Color category.
+- Added a soft vignette and deterministic monochrome film grain in the Light category.
+- The three processing stages are part of the shared preview/export pipeline, are included in editor snapshots, and use row-sized pixel buffers with cancellation checks.
+- Neutral settings return the original bitmap from each stage, avoiding unnecessary full-frame copies.
