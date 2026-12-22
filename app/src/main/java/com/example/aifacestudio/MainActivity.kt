@@ -485,8 +485,16 @@ private fun FaceStudioApp() {
                         segmenter.process(InputImage.fromBitmap(photo, 0))
                             .addOnSuccessListener { result ->
                                 if (continuation.isActive) {
-                                    val values = FloatArray(result.width * result.height)
-                                    result.buffer.asFloatBuffer().get(values)
+                                    val area = result.width.toLong() * result.height.toLong()
+                                    require(result.width > 0 && result.height > 0 && area in 1..Int.MAX_VALUE.toLong()) {
+                                        "Модель сегментации вернула некорректный размер маски"
+                                    }
+                                    val buffer = result.buffer.asFloatBuffer()
+                                    require(buffer.remaining().toLong() >= area) {
+                                        "Модель сегментации вернула неполную маску"
+                                    }
+                                    val values = FloatArray(area.toInt())
+                                    buffer.get(values)
                                     continuation.resume(PortraitMask(values, result.width, result.height))
                                 }
                             }
@@ -525,7 +533,12 @@ private fun FaceStudioApp() {
                         try {
                             val buffer = ByteBufferExtractor.extract(maskImage)
                             buffer.rewind()
-                            val categories = ByteArray(buffer.remaining())
+                            val area = maskImage.width.toLong() * maskImage.height.toLong()
+                            require(maskImage.width > 0 && maskImage.height > 0 &&
+                                area in 1..Int.MAX_VALUE.toLong() && buffer.remaining().toLong() >= area) {
+                                "Модель волос вернула некорректную маску"
+                            }
+                            val categories = ByteArray(area.toInt())
                             buffer.get(categories)
                             HairMask(categories, maskImage.width, maskImage.height)
                         } finally {
