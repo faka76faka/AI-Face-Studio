@@ -1751,7 +1751,7 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
         // Build a soft, inside-only hair coverage map. Nearest category remains
         // the safety gate: interpolation can feather pixels already classified as
         // hair, but can never pull the effect across the silhouette into skin.
-        val hairCoverage = FloatArray(regionArea.toInt())
+        val hairCoverage = ByteArray(regionArea.toInt())
         val maskPositionX = FloatArray(regionWidth) { index ->
             ((readLeft + index + 0.5f) * maskWidth / w - 0.5f).coerceIn(0f, (maskWidth - 1).toFloat())
         }
@@ -1779,7 +1779,7 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
                 val upper = isHair(x0, y0) * (1f - fx) + isHair(x1, y0) * fx
                 val lower = isHair(x0, y1) * (1f - fx) + isHair(x1, y1) * fx
                 val bilinear = (upper * (1f - fy) + lower * fy).coerceIn(0f, 1f)
-                hairCoverage[rowOffset + localX] = bilinear * bilinear * (3f - 2f * bilinear)
+                hairCoverage[rowOffset + localX] = (bilinear * bilinear * (3f - 2f * bilinear) * 255f).toInt().coerceIn(0, 255).toByte()
             }
         }
 
@@ -1792,7 +1792,7 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
             val localY = y - readTop
             for (localX in 1 until regionWidth - 1) {
                 if (localX % 256 == 0) checkCancelled()
-                val centerCoverage = hairCoverage[localY * regionWidth + localX]
+                val centerCoverage = (hairCoverage[localY * regionWidth + localX].toInt() and 0xFF) / 255f
                 if (centerCoverage <= 0.001f) continue
                 val center = current[localX]
                 val red = Color.red(center).toFloat()
@@ -1803,7 +1803,7 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
                 for (oy in -1..1) for (ox in -1..1) {
                     val nx = localX + ox
                     val ny = localY + oy
-                    val neighbourCoverage = hairCoverage[ny * regionWidth + nx]
+                    val neighbourCoverage = (hairCoverage[ny * regionWidth + nx].toInt() and 0xFF) / 255f
                     if (neighbourCoverage <= 0.001f) continue
                     coverageSum += neighbourCoverage
                     val row = when (oy) { -1 -> above; 0 -> current; else -> below }
