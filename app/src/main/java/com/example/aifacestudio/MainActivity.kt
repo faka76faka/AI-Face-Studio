@@ -201,6 +201,15 @@ private data class BrushPreviewWork(
 private enum class HairTool(val title: String, val icon: String) {
     VOLUME("Объём у корней", "↗"), FLYAWAYS("Убрать волоски", "✂"), POLISH("Пригладить", "〰"), SHINE("Блеск", "✦")
 }
+private val lipstickColors = listOf(
+    "Нюд" to android.graphics.Color.rgb(181, 126, 111),
+    "Розовый" to android.graphics.Color.rgb(218, 105, 135),
+    "Классический красный" to android.graphics.Color.rgb(176, 48, 82),
+    "Коралловый" to android.graphics.Color.rgb(222, 104, 83),
+    "Ягодный" to android.graphics.Color.rgb(139, 45, 82),
+    "Сливовый" to android.graphics.Color.rgb(112, 58, 91)
+)
+
 private val hairColors = listOf(
     "Брюнет" to android.graphics.Color.rgb(55, 31, 22),
     "Шоколад" to android.graphics.Color.rgb(105, 57, 35),
@@ -212,7 +221,7 @@ private val hairColors = listOf(
     "Фиолетовый" to android.graphics.Color.rgb(120, 70, 165)
 )
 
-private data class FaceEffectSettings(val smoothing: Float = 0f, val wrinkleReduction: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val teethWhitening: Float = 0f, val faceSlimming: Float = 0f, val jawSlimming: Float = 0f, val chinLength: Float = 0f, val eyeEnlarge: Float = 0f, val cheekVolume: Float = 0f, val foreheadHeight: Float = 0f, val glassesStyle: Int = -1)
+private data class FaceEffectSettings(val smoothing: Float = 0f, val wrinkleReduction: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val lipstickColor: Int = android.graphics.Color.rgb(176, 48, 82), val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val teethWhitening: Float = 0f, val faceSlimming: Float = 0f, val jawSlimming: Float = 0f, val chinLength: Float = 0f, val eyeEnlarge: Float = 0f, val cheekVolume: Float = 0f, val foreheadHeight: Float = 0f, val glassesStyle: Int = -1)
 
 private data class EditorSnapshot(
     val preset: Preset,
@@ -1766,6 +1775,20 @@ private fun FaceStudioApp() {
                             AdjustmentSlider("Помада", activeSettings.lipstick, 0f..1f, enabled = editorControlsEnabled) { value ->
                                 updateFaceSetting { settings -> settings.copy(lipstick = value.coerceIn(0f, 1f)) }
                             }
+                            Text("Оттенок помады", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                lipstickColors.forEach { (name, color) ->
+                                    FilterChip(
+                                        selected = activeSettings.lipstickColor == color,
+                                        onClick = { updateFaceSetting { it.copy(lipstickColor = color) } },
+                                        enabled = editorControlsEnabled,
+                                        label = { Text(name, maxLines = 1) }
+                                    )
+                                }
+                            }
                             AdjustmentSlider("Осветление глаз", activeSettings.eyeBrightening, 0f..1f, enabled = editorControlsEnabled) { value ->
                                 updateFaceSetting { settings -> settings.copy(eyeBrightening = value.coerceIn(0f, 1f)) }
                             }
@@ -2789,7 +2812,7 @@ private fun applyFaceEffects(
                     for (x in minX..maxX) {
                     if (!pointInsidePolygon(x + 0.5f, y + 0.5f, lipPolygon)) continue
                     val offset = y * width + x
-                    result[offset] = blendOverlay(result[offset], android.graphics.Color.rgb(176, 48, 82), lipstickAmount)
+                    result[offset] = blendOverlay(result[offset], effect.lipstickColor, lipstickAmount)
                     }
                 }
             }
