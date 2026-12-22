@@ -63,7 +63,17 @@ jobs:
           done
 
       - name: Run JVM regression tests
-        run: gradle --no-daemon testDebugUnitTest
+        run: |
+          for attempt in 1 2 3; do
+            set +e
+            gradle --no-daemon testDebugUnitTest
+            status=$?
+            set -e
+            if [ "$status" -eq 0 ]; then exit 0; fi
+            if [ "$attempt" -eq 3 ]; then exit "$status"; fi
+            echo "JVM regression tests failed (attempt $attempt); retrying in case a remote Robolectric artifact was temporarily unavailable."
+            sleep $((attempt * 20))
+          done
 
       - name: Verify APK package, models and ARM64 runtime
         shell: bash
