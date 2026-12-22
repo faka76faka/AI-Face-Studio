@@ -5049,6 +5049,10 @@ private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int, checkCance
             if (x % 256 == 0) checkCancelled()
             var hairVotes = 0
             val mx = maskX[x]
+            // The center pixel must itself belong to hair. Neighbour votes
+            // only feather the tint inside the silhouette; they must never
+            // allow nearby skin/background pixels to be coloured.
+            if ((mask.categories[maskRow + mx].toInt() and 0xFF) != 1) continue
             if ((mask.categories[maskRowAbove + maskX[x - 1]].toInt() and 0xFF) == 1) hairVotes++
             if ((mask.categories[maskRowAbove + mx].toInt() and 0xFF) == 1) hairVotes++
             if ((mask.categories[maskRowAbove + maskX[x + 1]].toInt() and 0xFF) == 1) hairVotes++
@@ -5058,14 +5062,19 @@ private fun applyHairColor(source: Bitmap, mask: HairMask, tint: Int, checkCance
             if ((mask.categories[maskRowBelow + maskX[x - 1]].toInt() and 0xFF) == 1) hairVotes++
             if ((mask.categories[maskRowBelow + mx].toInt() and 0xFF) == 1) hairVotes++
             if ((mask.categories[maskRowBelow + maskX[x + 1]].toInt() and 0xFF) == 1) hairVotes++
-            if (hairVotes < 4) continue
             val original = row[x]
             val red = android.graphics.Color.red(original).toFloat()
             val green = android.graphics.Color.green(original).toFloat()
             val blue = android.graphics.Color.blue(original).toFloat()
             val luma = 0.299f * red + 0.587f * green + 0.114f * blue
             val scale = (luma / tintLuma).coerceIn(0.35f, 1.8f)
-            val alpha = (hairVotes / 9f * 0.72f).coerceIn(0f, 0.72f)
+            // Smooth the 3x3 neighbourhood vote instead of using a hard
+            // four-vote cutoff. This feathers colour within the hair edge
+            // while the strict center-pixel gate above protects skin.
+            val edgeProgress = ((hairVotes / 9f - (1f / 9f)) / (7f / 9f)).coerceIn(0f, 1f)
+            val smoothCoverage = edgeProgress * edgeProgress * (3f - 2f * edgeProgress)
+            val alpha = smoothCoverage * 0.72f
+            if (alpha <= 0.001f) continue
             row[x] = android.graphics.Color.rgb(
                 (red * (1f - alpha) + (tintR * scale).coerceIn(0f, 255f) * alpha).toInt().coerceIn(0, 255),
                 (green * (1f - alpha) + (tintG * scale).coerceIn(0f, 255f) * alpha).toInt().coerceIn(0, 255),
