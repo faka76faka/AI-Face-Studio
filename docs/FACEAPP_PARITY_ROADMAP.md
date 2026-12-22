@@ -611,3 +611,10 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Cinematic split toning adds a soft cool-shadow/warm-highlight palette, with a reversible slider direction.
 - Soft glow blends a restrained local highlight bloom only into brighter regions.
 - All three stages run in preview and full-resolution export, are included in the editor's finishing settings snapshot, and check cancellation during row processing.
+
+
+## Selective hue and tonal colour balance
+
+- Added separate hue shifts for warm, green and blue colour families, using soft circular hue masks to avoid abrupt boundaries.
+- Added three-axis colour balance (cyan-red, magenta-green and yellow-blue) with luminance-dependent weighting.
+- Both stages run after selective saturation and before split toning in the shared preview/export pipeline. Their values are part of the single photo finishing settings object, so reset and undo/redo remain consistent.
