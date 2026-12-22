@@ -506,6 +506,9 @@ private fun FaceStudioApp() {
     var ageProcessor by remember { mutableStateOf<FaceAgeProcessor?>(null) }
     var ageModelLoading by remember { mutableStateOf(false) }
     var ageBusy by remember { mutableStateOf(false) }
+    // Track the long-running ONNX render so a photo switch cannot publish
+    // an age-adjusted bitmap from the previous image.
+    var ageRenderJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var sourceAge by remember { mutableFloatStateOf(30f) }
     var targetAge by remember { mutableFloatStateOf(65f) }
     var ageStrength by remember { mutableFloatStateOf(1f) }
@@ -760,6 +763,9 @@ private fun FaceStudioApp() {
         brushRenderJob?.cancel()
         brushRenderJob = null
         brushBusy = false
+        ageRenderJob?.cancel()
+        ageRenderJob = null
+        ageBusy = false
         portraitSegmentationJob?.cancel()
         portraitSegmentationJob = null
         segmentationBusy = false
@@ -1685,17 +1691,20 @@ private fun FaceStudioApp() {
                                 Button(
                                     onClick = {
                                         val processor = ageProcessor
-                                        val photo = manualEdits ?: original
+                                        val sourcePhoto = original
+                                        val photo = manualEdits ?: sourcePhoto
                                         val faces = if (selectedFaceIndex in detectedFaces.indices) listOf(detectedFaces[selectedFaceIndex]) else detectedFaces
                                         val inputSourceAge = sourceAge.toInt()
                                         val inputTargetAge = targetAge.toInt()
                                         val inputStrength = ageStrength
                                         if (processor != null && photo != null && faces.isNotEmpty() && !ageBusy && !busy && !brushBusy && !segmentationBusy && !hairBusy) {
                                             ageBusy = true
-                                            scope.launch {
+                                            ageRenderJob = scope.launch {
+                                                val thisJob = currentCoroutineContext()[kotlinx.coroutines.Job]
+                                                val base: Bitmap = photo!!
+                                                var renderedResult: Bitmap? = null
                                                 try {
-                                                    val base: Bitmap = photo!!
-                                                    val result = withContext(Dispatchers.Default) {
+                                                    withContext(Dispatchers.Default) {
                                                         val renderContext = currentCoroutineContext()
                                                         var edited = base
                                                         try {
@@ -1704,22 +1713,39 @@ private fun FaceStudioApp() {
                                                                 val next = processor.apply(
                                                                     edited, face, inputSourceAge, inputTargetAge, inputStrength
                                                                 ) { renderContext.ensureActive() }
-                                                                if (edited !== base && edited !== next) edited.recycle()
+                                                                if (edited !== base && edited !== next && !edited.isRecycled) edited.recycle()
                                                                 edited = next
                                                             }
-                                                            edited
-                                                        } catch (error: Exception) {
+                                                            renderContext.ensureActive()
+                                                            // Retain ownership before crossing the cancellable dispatcher boundary.
+                                                            renderedResult = edited
+                                                        } catch (error: Throwable) {
                                                             if (edited !== base && !edited.isRecycled) edited.recycle()
                                                             throw error
                                                         }
                                                     }
-                                                    undoStack = pushBitmapHistory(undoStack, base)
-                                                    redoStack = emptyList()
-                                                    manualEdits = result
+                                                    currentCoroutineContext().ensureActive()
+                                                    val stillEditingSameSource = original === sourcePhoto &&
+                                                        ((manualEdits == null && sourcePhoto === photo) || manualEdits === photo)
+                                                    if (stillEditingSameSource) {
+                                                        val result = renderedResult ?: base
+                                                        undoStack = pushBitmapHistory(undoStack, base)
+                                                        redoStack = emptyList()
+                                                        manualEdits = result
+                                                        renderedResult = null
+                                                    }
+                                                } catch (cancelled: CancellationException) {
+                                                    throw cancelled
                                                 } catch (error: Exception) {
-                                                    Toast.makeText(context, "Не удалось изменить возраст: ${error.localizedMessage ?: "ошибка модели"}", Toast.LENGTH_LONG).show()
+                                                    if (original === sourcePhoto) {
+                                                        Toast.makeText(context, "Не удалось изменить возраст: ${error.localizedMessage ?: "ошибка модели"}", Toast.LENGTH_LONG).show()
+                                                    }
                                                 } finally {
-                                                    ageBusy = false
+                                                    renderedResult?.takeIf { it !== base && it !== photo && !it.isRecycled }?.recycle()
+                                                    if (ageRenderJob === thisJob) {
+                                                        ageRenderJob = null
+                                                        ageBusy = false
+                                                    }
                                                 }
                                             }
                                         }
