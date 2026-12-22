@@ -12,6 +12,7 @@ private const val MAX_LIQUIFY_REGION_PIXELS = 2_500_000L
 private const val MAX_LIQUIFY_PATCH_PIXELS = 4_000_000L
 private const val MAX_BRUSH_CENTERS = 4096
 private const val MAX_BRUSH_REGION_PIXELS = 2_500_000L
+private const val MAX_HAIR_FINISH_REGION_PIXELS = 8_000_000L
 /** Keep pointer work bounded and preserve both ends of long gestures before rasterization. */
 private fun clampBrushPoints(points: List<Offset>, width: Int, height: Int): List<Offset> {
     if (points.isEmpty()) return emptyList()
@@ -896,6 +897,7 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
             }
 
             for (index in 0 until outputWidth) {
+                if (index % 256 == 0) checkCancelled()
                 val totalWeight = weightAccum[index]
                 if (totalWeight <= 0f) continue
                 val original = originalRow[index]
@@ -927,7 +929,7 @@ internal fun restoreStroke(
     strength: Float = 1f,
     checkCancelled: () -> Unit = {}
 ): Bitmap {
-    if (points.isEmpty() || source.width != original.width || source.height != original.height) return source
+    if (source.isRecycled || original.isRecycled || points.isEmpty() || source.width != original.width || source.height != original.height) return source
     if (!radius.isFinite() || !strength.isFinite()) return source
     if (points.any { !it.x.isFinite() || !it.y.isFinite() }) return source
     val w = source.width
@@ -1250,6 +1252,7 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
         if (my % 8 == 0) checkCancelled()
         val row = my * maskWidth
         for (mx in 0 until maskWidth) {
+            if (mx % 256 == 0) checkCancelled()
             if ((categories[row + mx].toInt() and 0xFF) == 1) {
                 maskLeft = min(maskLeft, mx)
                 maskRight = max(maskRight, mx)
@@ -1277,7 +1280,9 @@ internal fun applyHairFinish(source: Bitmap, categories: ByteArray, maskWidth: I
     // ByteArray uses an Int length. Check the product in Long before multiplying
     // so unusually large source images cannot wrap the allocation size negative.
     val regionArea = regionWidth.toLong() * regionHeight.toLong()
-    if (regionArea <= 0L || regionArea > Int.MAX_VALUE.toLong()) return source
+    // A compact hair mask can still map to a huge photo rectangle. Bound its
+    // auxiliary pixel grid explicitly for memory-constrained Android devices.
+    if (regionArea <= 0L || regionArea > MAX_HAIR_FINISH_REGION_PIXELS) return source
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Unable to allocate hair finish output bitmap")
     try {
