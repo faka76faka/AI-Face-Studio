@@ -632,3 +632,12 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Added a fifth hair tool for localized strand texture recovery/enhancement.
 - Uses a feathered brush, hair-segmentation mask, luminance-only high-pass and an edge gate that limits noise amplification.
 - Skin and background pixels are excluded; brush radius/strength are independent and preview/final rendering use the same processor.
+
+
+## Radial and linear photo gradients
+
+- Added three independent photo-finishing controls: radial exposure around the image centre, a soft top-to-bottom linear exposure gradient, and a radial colour/saturation accent.
+- The gradients preserve alpha and operate on one scanline at a time, avoiding a second full-frame pixel buffer on memory-constrained devices.
+- Neutral values return the original bitmap. Processing checks cancellation every 16 rows and cleans up an incomplete output bitmap on cancellation or failure.
+- The controls are stored in the shared photo-finishing settings object and therefore participate in preview, full-resolution export, reset, undo and redo.
+- The radial and linear light controls are intentionally subtle; they are composition tools, not replacements for local dodge/burn retouching.
