@@ -1,0 +1,68 @@
+package com.example.aifacestudio
+
+import android.graphics.Bitmap
+import android.graphics.Color
+
+/**
+ * Subtle highlight bloom for portraits and night photography.
+ * A compact 3x3 Gaussian-like blur is blended only into brighter areas.
+ */
+internal fun applyPhotoSoftGlow(
+    source: Bitmap,
+    amount: Float,
+    checkCancelled: () -> Unit = {}
+): Bitmap {
+    val strength = amount.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+    if (strength <= 0.001f || source.isRecycled || source.width < 3 || source.height < 3) return source
+    val width = source.width
+    val height = source.height
+    val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val top = IntArray(width)
+    val middle = IntArray(width)
+    val bottom = IntArray(width)
+    val out = IntArray(width)
+    try {
+        for (y in 0 until height) {
+            if (y % 3 == 0) checkCancelled()
+            source.getPixels(top, 0, width, 0, (y - 1).coerceAtLeast(0), width, 1)
+            source.getPixels(middle, 0, width, 0, y, width, 1)
+            source.getPixels(bottom, 0, width, 0, (y + 1).coerceAtMost(height - 1), width, 1)
+            for (x in 0 until width) {
+                val center = middle[x]
+                val centerLuma = (0.2126f * Color.red(center) + 0.7152f * Color.green(center) + 0.0722f * Color.blue(center)) / 255f
+                val highlightMask = ((centerLuma - 0.42f) / 0.58f).coerceIn(0f, 1f)
+                val mask = highlightMask * highlightMask * (3f - 2f * highlightMask) * strength * 0.34f
+                if (mask <= 0.001f) {
+                    out[x] = center
+                    continue
+                }
+                var r = 0f
+                var g = 0f
+                var b = 0f
+                var total = 0f
+                for (dy in -1..1) {
+                    val row = when (dy) { -1 -> top; 0 -> middle; else -> bottom }
+                    for (dx in -1..1) {
+                        val sample = row[(x + dx).coerceIn(0, width - 1)]
+                        val weight = if (dx == 0 && dy == 0) 4f else if (dx == 0 || dy == 0) 2f else 1f
+                        r += Color.red(sample) * weight
+                        g += Color.green(sample) * weight
+                        b += Color.blue(sample) * weight
+                        total += weight
+                    }
+                }
+                val blend = mask
+                out[x] = Color.argb(Color.alpha(center),
+                    (Color.red(center) * (1f - blend) + (r / total) * blend).toInt().coerceIn(0, 255),
+                    (Color.green(center) * (1f - blend) + (g / total) * blend).toInt().coerceIn(0, 255),
+                    (Color.blue(center) * (1f - blend) + (b / total) * blend).toInt().coerceIn(0, 255))
+            }
+            output.setPixels(out, 0, width, 0, y, width, 1)
+        }
+        checkCancelled()
+        return output
+    } catch (error: Throwable) {
+        if (!output.isRecycled) output.recycle()
+        throw error
+    }
+}
