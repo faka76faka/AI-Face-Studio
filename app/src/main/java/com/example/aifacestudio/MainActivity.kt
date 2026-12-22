@@ -1281,7 +1281,7 @@ private fun FaceStudioApp() {
                             // The canvas must obey the same global operation lock as the editor controls.
                             // Keying pointerInput by each lock also cancels an in-flight gesture safely
                             // if export or model segmentation starts while the finger is still down.
-                            if (editorControlsEnabled && (tab == EditorTab.RETOUCH || (tab == EditorTab.SKIN && faceShapeMask != null) || (tab == EditorTab.SHAPE && portraitMask != null && faceShapeMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS || selectedHairTool == HairTool.POLISH || selectedHairTool == HairTool.SHINE || selectedHairTool == HairTool.TEXTURE)))) {
+                            if (editorControlsEnabled && (tab == EditorTab.RETOUCH || (tab == EditorTab.SKIN && faceShapeMask != null) || (tab == EditorTab.SHAPE && portraitMask != null && faceShapeMask != null) || (tab == EditorTab.HAIR && hairMask != null && (selectedHairTool == HairTool.VOLUME || selectedHairTool == HairTool.FLYAWAYS || selectedHairTool == HairTool.POLISH || selectedHairTool == HairTool.SHINE || selectedHairTool == HairTool.TEXTURE || selectedHairTool == HairTool.DENSITY)))) {
                                 val path = mutableListOf<Offset>()
                                 var strokeBase: Bitmap? = null
                                 var previewBase: Bitmap? = null
@@ -1401,7 +1401,7 @@ private fun FaceStudioApp() {
                                                     request, base, previewPoints,
                                                     if (activeTab == EditorTab.RETOUCH || activeTab == EditorTab.SKIN || (activeTab == EditorTab.HAIR && activeHairTool == HairTool.FLYAWAYS))
                                                         radius.coerceAtMost(24f / displayScale * previewFactor)
-                                                    else if (activeTab == EditorTab.HAIR && (activeHairTool == HairTool.POLISH || activeHairTool == HairTool.SHINE || activeHairTool == HairTool.TEXTURE)) radius
+                                                    else if (activeTab == EditorTab.HAIR && (activeHairTool == HairTool.POLISH || activeHairTool == HairTool.SHINE || activeHairTool == HairTool.TEXTURE || activeHairTool == HairTool.DENSITY)) radius
                                                     else radius * 2.4f,
                                                     activeTab, activeHairTool, activeSkinTool, activeStrength,
                                                     activeHairMask, activeFaceMask,
