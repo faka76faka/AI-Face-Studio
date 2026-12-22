@@ -1366,18 +1366,18 @@ private fun FaceStudioApp() {
                                         val photo = original
                                         val base = previewBase
                                         if (photo != null && base != null) {
-                                            val livePath = if (path.size > 96) {
-                                                // Keep the low-resolution preview closer to the full-resolution
-                                                // final stroke on curved gestures without rendering every pointer event.
-                                                val stride = kotlin.math.ceil(path.size / 96f).toInt()
-                                                path.filterIndexed { index, _ -> index % stride == 0 || index == path.lastIndex }
-                                            } else path
-                                            // Convert pointer samples in one pass instead of allocating the
-                                            // intermediate mapNotNull list and then mapping it a second time.
-                                            val previewPoints = ArrayList<Offset>(livePath.size)
-                                            for (point in livePath) {
-                                                val mapped = mapPreviewPoint(point, previewSize, photo) ?: continue
+                                            // Downsample and map pointer samples in one pass. Avoid creating
+                                            // a temporary filtered path list on every pointer event.
+                                            val stride = if (path.size > 96) kotlin.math.ceil(path.size / 96f).toInt() else 1
+                                            val previewPoints = ArrayList<Offset>((path.size + stride - 1) / stride + 1)
+                                            for (index in path.indices step stride) {
+                                                val mapped = mapPreviewPoint(path[index], previewSize, photo) ?: continue
                                                 previewPoints.add(Offset(mapped.x * previewFactor, mapped.y * previewFactor))
+                                            }
+                                            // Preserve the exact finger endpoint when the stride does not land on it.
+                                            if (path.isNotEmpty() && path.lastIndex % stride != 0) {
+                                                val mapped = mapPreviewPoint(path.last(), previewSize, photo)
+                                                if (mapped != null) previewPoints.add(Offset(mapped.x * previewFactor, mapped.y * previewFactor))
                                             }
                                             if (previewPoints.isNotEmpty()) {
                                                 val displayScale = minOf((previewSize.width - 14f) / photo.width, (previewSize.height - 14f) / photo.height).coerceAtLeast(0.001f)
