@@ -1472,7 +1472,7 @@ private fun FaceStudioApp() {
                         Spacer(Modifier.height(7.dp))
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             VISIBLE_PRESETS.forEach { preset ->
-                                FilterChip(selected = selected == preset, onClick = { selected = preset }, label = { Text(preset.title) })
+                                FilterChip(selected = selected == preset, onClick = { selected = preset }, label = { Text(preset.title) }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy)
                             }
                         }
                     }
@@ -1506,24 +1506,24 @@ private fun FaceStudioApp() {
                             when (selectedHairTool) {
                                 HairTool.VOLUME -> {
                                     Text("Проведи по корням и слегка потяни наружу. Деформация ограничена маской волос.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                                    AdjustmentSlider("Сила объёма", brushStrength, 0.10f..0.75f) { updateHairBrushSettings(strength = it) }
-                                    AdjustmentSlider("Размер области", brushSize, 12f..72f) { updateHairBrushSettings(size = it) }
+                                    AdjustmentSlider("Сила объёма", brushStrength, 0.10f..0.75f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { updateHairBrushSettings(strength = it) }
+                                    AdjustmentSlider("Размер области", brushSize, 12f..72f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { updateHairBrushSettings(size = it) }
                                 }
                                 HairTool.FLYAWAYS -> {
                                     Text("Проводи кистью по отдельным торчащим волоскам. Инструмент заменяет их текстурой рядом; лучше работать короткими штрихами.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                                    AdjustmentSlider("Сила удаления", brushStrength, 0.15f..1f) { updateHairBrushSettings(strength = it) }
-                                    AdjustmentSlider("Размер кисти", brushSize, 5f..28f) { updateHairBrushSettings(size = it) }
+                                    AdjustmentSlider("Сила удаления", brushStrength, 0.15f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { updateHairBrushSettings(strength = it) }
+                                    AdjustmentSlider("Размер кисти", brushSize, 5f..28f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { updateHairBrushSettings(size = it) }
                                 }
                                 HairTool.POLISH -> {
                                     Text("Проводи кистью по участкам волос, которые нужно слегка пригладить. Кожа и фон за пределами маски не затрагиваются.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                                    AdjustmentSlider("Сила приглаживания", brushStrength, 0.10f..0.85f) { updateHairBrushSettings(strength = it) }
-                                    AdjustmentSlider("Размер кисти", brushSize, 8f..56f) { updateHairBrushSettings(size = it) }
+                                    AdjustmentSlider("Сила приглаживания", brushStrength, 0.10f..0.85f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { updateHairBrushSettings(strength = it) }
+                                    AdjustmentSlider("Размер кисти", brushSize, 8f..56f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { updateHairBrushSettings(size = it) }
                                     Text("Общая мягкая обработка всей маски волос", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                                    AdjustmentSlider("Общее сглаживание волос", hairSmoothness, 0f..1f) { hairSmoothness = it }
+                                    AdjustmentSlider("Общее сглаживание волос", hairSmoothness, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { hairSmoothness = it }
                                 }
                                 HairTool.SHINE -> {
                                     Text("Добавляет деликатное осветление естественных бликов на волосах.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                                    AdjustmentSlider("Блеск", hairShine, 0f..1f) { hairShine = it }
+                                    AdjustmentSlider("Блеск", hairShine, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { hairShine = it }
                                 }
                             }
                             Text("Окрашивание вынесено в отдельный раздел, чтобы инструменты формы и цвета не смешивались.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
@@ -1568,19 +1568,19 @@ private fun FaceStudioApp() {
                     EditorTab.RETOUCH -> {
                         Text("РЕТУШЬ И ВОССТАНОВЛЕНИЕ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = retouchMode == RetouchMode.HEAL, onClick = { retouchMode = RetouchMode.HEAL }, label = { Text("Лечение дефектов") })
-                            FilterChip(selected = retouchMode == RetouchMode.ERASE, onClick = { retouchMode = RetouchMode.ERASE }, label = { Text("Стереть правки") })
+                            FilterChip(selected = retouchMode == RetouchMode.HEAL, onClick = { retouchMode = RetouchMode.HEAL }, label = { Text("Лечение дефектов") }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy)
+                            FilterChip(selected = retouchMode == RetouchMode.ERASE, onClick = { retouchMode = RetouchMode.ERASE }, label = { Text("Стереть правки") }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy)
                         }
                         Text(
                             if (retouchMode == RetouchMode.HEAL) "Проводи по прыщикам и небольшим пятнам. Кисть берёт текстуру рядом и мягко перекрывает дефект."
                             else "Возвращает исходные пиксели под кистью, отменяя локальные изменения, включая ретушь, деформацию и эффект возраста. Общие фильтры, макияж и настройки лица сохраняются.",
                             color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall
                         )
-                        AdjustmentSlider("Размер кисти", brushSize, 8f..64f) { updateRetouchBrushSettings(size = it) }
+                        AdjustmentSlider("Размер кисти", brushSize, 8f..64f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { updateRetouchBrushSettings(size = it) }
                         if (retouchMode == RetouchMode.ERASE) {
-                            AdjustmentSlider("Сила восстановления", brushStrength, 0.1f..1f) { updateRetouchBrushSettings(strength = it) }
+                            AdjustmentSlider("Сила восстановления", brushStrength, 0.1f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { updateRetouchBrushSettings(strength = it) }
                         } else {
-                            AdjustmentSlider("Сила ретуши", brushStrength, 0.15f..1f) { updateRetouchBrushSettings(strength = it) }
+                            AdjustmentSlider("Сила ретуши", brushStrength, 0.15f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { updateRetouchBrushSettings(strength = it) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy && undoStack.isNotEmpty()) { Text("↶ Отменить") }
@@ -1589,36 +1589,36 @@ private fun FaceStudioApp() {
                         }
                     }
                     EditorTab.LIGHT -> {
-                        AdjustmentSlider("Яркость", brightness, -0.35f..0.35f) { brightness = it }
+                        AdjustmentSlider("Яркость", brightness, -0.35f..0.35f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { brightness = it }
                     }
                     EditorTab.COLOR -> {
-                        AdjustmentSlider("Насыщенность", saturation, 0f..2f) { saturation = it }
-                        AdjustmentSlider("Теплота", warmth, -0.5f..0.5f) { warmth = it }
+                        AdjustmentSlider("Насыщенность", saturation, 0f..2f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { saturation = it }
+                        AdjustmentSlider("Теплота", warmth, -0.5f..0.5f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { warmth = it }
                     }
                     EditorTab.SKIN -> {
                         FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
                         if (detectedFaces.isEmpty()) {
                             Text("Сначала выбери фотографию, на которой хорошо видно лицо. После распознавания станут доступны настройки кожи.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         } else {
-                            AdjustmentSlider("Сглаживание кожи", activeSettings.smoothing, 0f..1f) { value ->
+                            AdjustmentSlider("Сглаживание кожи", activeSettings.smoothing, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { value ->
                                 updateFaceSetting { settings -> settings.copy(smoothing = value.coerceIn(0f, 1f)) }
                             }
-                            AdjustmentSlider("Смягчить мелкие морщины", activeSettings.wrinkleReduction, 0f..1f) { value ->
+                            AdjustmentSlider("Смягчить мелкие морщины", activeSettings.wrinkleReduction, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { value ->
                                 updateFaceSetting { settings -> settings.copy(wrinkleReduction = value.coerceIn(0f, 1f)) }
                             }
-                            AdjustmentSlider("Осветлить область под глазами", activeSettings.underEyeBrightening, 0f..1f) { value ->
+                            AdjustmentSlider("Осветлить область под глазами", activeSettings.underEyeBrightening, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { value ->
                                 updateFaceSetting { settings -> settings.copy(underEyeBrightening = value.coerceIn(0f, 1f)) }
                             }
                             Text(if (selectedFaceIndex == -1) "Настройка применяется ко всем найденным лицам." else "Настройка применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Divider(color = Color(0xFFE8EAF1))
                             Text("Локальная кисть", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(selected = selectedSkinTool == SkinTool.HEAL, onClick = { selectedSkinTool = SkinTool.HEAL }, label = { Text("Удалить дефекты") })
-                                FilterChip(selected = selectedSkinTool == SkinTool.SMOOTH, onClick = { selectedSkinTool = SkinTool.SMOOTH }, label = { Text("Сгладить текстуру") })
+                                FilterChip(selected = selectedSkinTool == SkinTool.HEAL, onClick = { selectedSkinTool = SkinTool.HEAL }, label = { Text("Удалить дефекты") }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy)
+                                FilterChip(selected = selectedSkinTool == SkinTool.SMOOTH, onClick = { selectedSkinTool = SkinTool.SMOOTH }, label = { Text("Сгладить текстуру") }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy)
                             }
                             Text(if (selectedSkinTool == SkinTool.SMOOTH) "Мягко сглаживай мелкую текстуру кожи движением пальца. Кисть работает только внутри маски лица и старается сохранять контуры." else "Проводи пальцем по небольшим прыщикам и пятнам. Источник текстуры и область обработки ограничены зоной распознанного лица, чтобы не задеть фон.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                            AdjustmentSlider("Размер кисти", brushSize, 8f..64f) { updateSkinBrushSettings(size = it) }
-                            AdjustmentSlider(if (selectedSkinTool == SkinTool.SMOOTH) "Сила сглаживания" else "Сила удаления дефектов", brushStrength, 0.15f..1f) { updateSkinBrushSettings(strength = it) }
+                            AdjustmentSlider("Размер кисти", brushSize, 8f..64f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { updateSkinBrushSettings(size = it) }
+                            AdjustmentSlider(if (selectedSkinTool == SkinTool.SMOOTH) "Сила сглаживания" else "Сила удаления дефектов", brushStrength, 0.15f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { updateSkinBrushSettings(strength = it) }
                         }
                     }
                     EditorTab.MAKEUP -> {
@@ -1626,13 +1626,13 @@ private fun FaceStudioApp() {
                         if (detectedFaces.isEmpty()) {
                             Text("Сначала выбери фотографию, на которой хорошо видно лицо. Макияж появится после распознавания.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         } else {
-                            AdjustmentSlider("Румяна", activeSettings.blush, 0f..1f) { value ->
+                            AdjustmentSlider("Румяна", activeSettings.blush, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { value ->
                                 updateFaceSetting { settings -> settings.copy(blush = value.coerceIn(0f, 1f)) }
                             }
-                            AdjustmentSlider("Помада", activeSettings.lipstick, 0f..1f) { value ->
+                            AdjustmentSlider("Помада", activeSettings.lipstick, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { value ->
                                 updateFaceSetting { settings -> settings.copy(lipstick = value.coerceIn(0f, 1f)) }
                             }
-                            AdjustmentSlider("Осветление глаз", activeSettings.eyeBrightening, 0f..1f) { value ->
+                            AdjustmentSlider("Осветление глаз", activeSettings.eyeBrightening, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { value ->
                                 updateFaceSetting { settings -> settings.copy(eyeBrightening = value.coerceIn(0f, 1f)) }
                             }
                             Text(if (selectedFaceIndex == -1) "Макияж применяется ко всем лицам." else "Макияж применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
@@ -1643,7 +1643,7 @@ private fun FaceStudioApp() {
                         if (detectedFaces.isEmpty()) {
                             Text("Для коррекции улыбки нужно распознанное лицо с видимым ртом.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         } else {
-                            AdjustmentSlider("Выразительность улыбки", activeSettings.smile, 0f..1f) { value ->
+                            AdjustmentSlider("Выразительность улыбки", activeSettings.smile, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { value ->
                                 updateFaceSetting { settings -> settings.copy(smile = value.coerceIn(0f, 1f)) }
                             }
                             Text("Мягко приподнимает уголки рта и немного расширяет область улыбки. Результат зависит от качества распознавания губ.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
@@ -1667,7 +1667,7 @@ private fun FaceStudioApp() {
                                         selected = activeSettings.glassesStyle == index,
                                         onClick = { updateFaceSetting { it.copy(glassesStyle = index) } },
                                         label = { Text(label) }
-                                    )
+                                    , enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy)
                                 }
                             }
                             Text(if (selectedFaceIndex == -1) "Очки применяются ко всем найденным лицам." else "Очки применяются только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
@@ -1679,9 +1679,9 @@ private fun FaceStudioApp() {
                         if (detectedFaces.isEmpty()) {
                             Text("Для изменения возраста нужно распознанное лицо на фото.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         } else {
-                            AdjustmentSlider("Возраст на фото: ${sourceAge.toInt()} лет", sourceAge, 5f..90f) { sourceAge = it }
-                            AdjustmentSlider("Новый возраст: ${targetAge.toInt()} лет", targetAge, 5f..90f) { targetAge = it }
-                            AdjustmentSlider("Сила эффекта", ageStrength, 0.25f..1.5f) { ageStrength = it }
+                            AdjustmentSlider("Возраст на фото: ${sourceAge.toInt()} лет", sourceAge, 5f..90f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { sourceAge = it }
+                            AdjustmentSlider("Новый возраст: ${targetAge.toInt()} лет", targetAge, 5f..90f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { targetAge = it }
+                            AdjustmentSlider("Сила эффекта", ageStrength, 0.25f..1.5f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { ageStrength = it }
                             if (ageModelLoading) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -1766,31 +1766,31 @@ private fun FaceStudioApp() {
                         Text("КОРРЕКЦИЯ ФОРМЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
                         if (detectedFaces.isNotEmpty()) {
-                            AdjustmentSlider("Сузить лицо", activeSettings.faceSlimming, 0f..1f) { value ->
+                            AdjustmentSlider("Сузить лицо", activeSettings.faceSlimming, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { value ->
                                 updateFaceSetting { settings -> settings.copy(faceSlimming = value.coerceIn(0f, 1f)) }
                             }
-                            AdjustmentSlider("Сузить линию челюсти", activeSettings.jawSlimming, 0f..1f) { value ->
+                            AdjustmentSlider("Сузить линию челюсти", activeSettings.jawSlimming, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { value ->
                                 updateFaceSetting { settings -> settings.copy(jawSlimming = value.coerceIn(0f, 1f)) }
                             }
-                            AdjustmentSlider("Удлинить подбородок", activeSettings.chinLength, 0f..1f) { value ->
+                            AdjustmentSlider("Удлинить подбородок", activeSettings.chinLength, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { value ->
                                 updateFaceSetting { settings -> settings.copy(chinLength = value.coerceIn(0f, 1f)) }
                             }
-                            AdjustmentSlider("Увеличить глаза", activeSettings.eyeEnlarge, 0f..1f) { value ->
+                            AdjustmentSlider("Увеличить глаза", activeSettings.eyeEnlarge, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { value ->
                                 updateFaceSetting { settings -> settings.copy(eyeEnlarge = value.coerceIn(0f, 1f)) }
                             }
-                            AdjustmentSlider("Высота лба", activeSettings.foreheadHeight, 0f..1f) { value ->
+                            AdjustmentSlider("Высота лба", activeSettings.foreheadHeight, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { value ->
                                 updateFaceSetting { settings -> settings.copy(foreheadHeight = value.coerceIn(0f, 1f)) }
                             }
-                            AdjustmentSlider("Объём щёк", activeSettings.cheekVolume, 0f..1f) { value ->
+                            AdjustmentSlider("Объём щёк", activeSettings.cheekVolume, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { value ->
                                 updateFaceSetting { settings -> settings.copy(cheekVolume = value.coerceIn(0f, 1f)) }
                             }
-                            AdjustmentSlider("Сузить нос", activeSettings.noseSlimming, 0f..1f) { value ->
+                            AdjustmentSlider("Сузить нос", activeSettings.noseSlimming, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { value ->
                                 updateFaceSetting { settings -> settings.copy(noseSlimming = value.coerceIn(0f, 1f)) }
                             }
-                            AdjustmentSlider("Объём губ", activeSettings.lipPlump, 0f..1f) { value ->
+                            AdjustmentSlider("Объём губ", activeSettings.lipPlump, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { value ->
                                 updateFaceSetting { settings -> settings.copy(lipPlump = value.coerceIn(0f, 1f)) }
                             }
-                            AdjustmentSlider("Поднять скулы", activeSettings.cheekLift, 0f..1f) { value ->
+                            AdjustmentSlider("Поднять скулы", activeSettings.cheekLift, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { value ->
                                 updateFaceSetting { settings -> settings.copy(cheekLift = value.coerceIn(0f, 1f)) }
                             }
                         }
@@ -1806,8 +1806,8 @@ private fun FaceStudioApp() {
                             }
                         } else {
                             Text("Маска лица активна. Деформация ограничена лицом, фон защищён.", color = Color(0xFF39835C), style = MaterialTheme.typography.bodySmall)
-                            AdjustmentSlider("Размер области", brushSize, 18f..110f) { updateFaceShapeBrushSettings(size = it) }
-                            AdjustmentSlider("Сила деформации", brushStrength, 0.1f..1f) { updateFaceShapeBrushSettings(strength = it) }
+                            AdjustmentSlider("Размер области", brushSize, 18f..110f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { updateFaceShapeBrushSettings(size = it) }
+                            AdjustmentSlider("Сила деформации", brushStrength, 0.1f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { updateFaceShapeBrushSettings(strength = it) }
                             TextButton(onClick = { portraitMask = null }, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { Text("Сбросить маску защиты") }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1821,7 +1821,7 @@ private fun FaceStudioApp() {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("AI-ИНСТРУМЕНТЫ", color = Color(0xFFB07A24), fontWeight = FontWeight.Bold)
                                 Text("Детализация портрета", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
-                                AdjustmentSlider("Локальная резкость", portraitDetail, 0f..1f) { portraitDetail = it }
+                                AdjustmentSlider("Локальная резкость", portraitDetail, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { portraitDetail = it }
                                 Text("Это классическое улучшение деталей, не генеративная нейросеть. Оно не меняет черты лица.", color = Color(0xFF8A6427), style = MaterialTheme.typography.bodySmall)
                                 Text("Портретная сегментация работает локально: модель отделяет человека от фона прямо на телефоне.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                                 Button(
@@ -1833,7 +1833,7 @@ private fun FaceStudioApp() {
                                     else Text(if (portraitMask == null) "Распознать человека и фон" else "Перераспознать фон")
                                 }
                                 if (portraitMask != null) {
-                                    AdjustmentSlider("Сила размытия фона", backgroundBlur, 0f..1f) { backgroundBlur = it }
+                                    AdjustmentSlider("Сила размытия фона", backgroundBlur, 0f..1f, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { backgroundBlur = it }
                                     OutlinedButton(onClick = { portraitMask = null }, modifier = Modifier.fillMaxWidth(), enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) { Text("Сбросить сегментацию") }
                                 }
 
@@ -1988,7 +1988,7 @@ private fun FaceStudioApp() {
 }
 
 @Composable
-private fun AdjustmentSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+private fun AdjustmentSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.bodySmall)
