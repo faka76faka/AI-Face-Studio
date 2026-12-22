@@ -709,3 +709,11 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Bitmap creation catches allocation failures and returns the last valid source image rather than crashing the editor.
 - Rotation and frame output remain capped at 16 megapixels; cancellation still releases partially-created bitmaps.
 - Crop, rotation, reflection and frame settings remain non-destructive and part of the shared preview/export settings snapshot.
+
+
+## Portrait tonal curve package
+
+- Added an independent, bounded luminance-LUT processor with shadow lift/deepening, midtone contrast, and highlight compression/recovery.
+- Integrated all three controls into the Light category and the shared preview/export renderer, so preview and saved output use the same processing stage.
+- The processor preserves RGB hue by applying a common luminance ratio to channels, processes one row at a time, checks cancellation between row batches, and returns the source unchanged when settings are neutral or allocation fails.
+- Visual tuning and runtime measurements on target Android devices remain required; compilation alone does not establish photographic quality.
