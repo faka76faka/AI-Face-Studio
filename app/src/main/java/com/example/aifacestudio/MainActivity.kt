@@ -506,6 +506,18 @@ private fun FaceStudioApp() {
             )
         )
     }
+    var faceShapeBrushSettings by remember { mutableStateOf(42f to 0.55f) }
+    LaunchedEffect(tab == EditorTab.SHAPE) {
+        if (tab == EditorTab.SHAPE) {
+            brushSize = faceShapeBrushSettings.first
+            brushStrength = faceShapeBrushSettings.second
+        }
+    }
+    fun updateFaceShapeBrushSettings(size: Float? = null, strength: Float? = null) {
+        if (size != null) brushSize = size
+        if (strength != null) brushStrength = strength
+        faceShapeBrushSettings = (size ?: brushSize) to (strength ?: brushStrength)
+    }
     LaunchedEffect(selectedSkinTool) {
         skinBrushSettings[selectedSkinTool]?.let { settings ->
             brushSize = settings.first
@@ -1567,8 +1579,8 @@ private fun FaceStudioApp() {
                             }
                         } else {
                             Text("Маска лица активна. Деформация ограничена лицом, фон защищён.", color = Color(0xFF39835C), style = MaterialTheme.typography.bodySmall)
-                            AdjustmentSlider("Размер области", brushSize, 18f..110f) { brushSize = it }
-                            AdjustmentSlider("Сила деформации", brushStrength, 0.1f..1f) { brushStrength = it }
+                            AdjustmentSlider("Размер области", brushSize, 18f..110f) { updateFaceShapeBrushSettings(size = it) }
+                            AdjustmentSlider("Сила деформации", brushStrength, 0.1f..1f) { updateFaceShapeBrushSettings(strength = it) }
                             TextButton(onClick = { portraitMask = null }) { Text("Сбросить маску защиты") }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
