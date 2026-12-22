@@ -2546,6 +2546,9 @@ private fun FaceStudioApp() {
                         onClick = {
                             val photo = original
                             if (photo != null && !busy) {
+                                // A failed new export must not leave the previous image
+                                // accidentally available behind the Share action.
+                                lastSavedUri = null
                                 busy = true
                                 val sourcePhoto = manualEdits ?: photo
                                 val exportPreset = selected
