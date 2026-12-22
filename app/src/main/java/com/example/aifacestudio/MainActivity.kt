@@ -435,6 +435,8 @@ private fun FaceStudioApp() {
     var showOriginal by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var detectedFaces by remember { mutableStateOf<List<Face>>(emptyList()) }
+    var faceDetectionBusy by remember { mutableStateOf(false) }
+    var faceDetectionError by remember { mutableStateOf<String?>(null) }
     var faceSettings by remember { mutableStateOf<List<FaceEffectSettings>>(emptyList()) }
     var selectedFaceIndex by remember { mutableIntStateOf(-1) }
     var portraitMask by remember { mutableStateOf<PortraitMask?>(null) }
@@ -808,18 +810,31 @@ private fun FaceStudioApp() {
             .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
             .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
             .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL)
+            .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
             .build())
     }
     DisposableEffect(effectsDetector) { onDispose { effectsDetector.close() } }
     LaunchedEffect(original, effectsDetector) {
         val photo = original
-        if (photo == null) detectedFaces = emptyList() else try {
+        faceDetectionBusy = photo != null
+        faceDetectionError = null
+        if (photo == null) {
+            detectedFaces = emptyList()
+            faceDetectionBusy = false
+        } else try {
             detectedFaces = suspendCancellableCoroutine { continuation ->
                 effectsDetector.process(InputImage.fromBitmap(photo, 0))
                     .addOnSuccessListener { result -> if (continuation.isActive) continuation.resume(result) }
                     .addOnFailureListener { error -> if (continuation.isActive) continuation.resumeWithException(error) }
             }
-        } catch (_: Exception) { detectedFaces = emptyList() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            detectedFaces = emptyList()
+            faceDetectionError = error.localizedMessage ?: "Не удалось распознать лицо"
+        } finally {
+            faceDetectionBusy = false
+        }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -1520,8 +1535,9 @@ private fun FaceStudioApp() {
                         }
                     }
                     EditorTab.FACE -> {
-                        if (original != null) FaceDetectionPanel(original!!)
-                        else Text("Сначала выбери фотографию", color = Color(0xFF687386))
+                        if (original != null) FaceDetectionPanel(
+                            original!!, detectedFaces, faceDetectionBusy, faceDetectionError
+                        ) else Text("Сначала выбери фотографию", color = Color(0xFF687386))
                     }
                     EditorTab.GLASSES -> {
                         FaceSelector(original, detectedFaces, selectedFaceIndex, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
@@ -3080,43 +3096,14 @@ private fun drawFaceMap(
 
 
 @Composable
-private fun FaceDetectionPanel(bitmap: Bitmap) {
-    var faces by remember(bitmap) { mutableStateOf<List<Face>>(emptyList()) }
-    var scanning by remember(bitmap) { mutableStateOf(true) }
-    var error by remember(bitmap) { mutableStateOf<String?>(null) }
-
-    val detector = remember {
-        val options = FaceDetectorOptions.Builder()
-            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
-            .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
-            .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
-            .build()
-        FaceDetection.getClient(options)
-    }
-
-    DisposableEffect(detector) {
-        onDispose { detector.close() }
-    }
-
-    LaunchedEffect(bitmap, detector) {
-        scanning = true
-        error = null
-        try {
-            faces = suspendCancellableCoroutine { continuation ->
-                detector.process(InputImage.fromBitmap(bitmap, 0))
-                    .addOnSuccessListener { result ->
-                        if (continuation.isActive) continuation.resume(result)
-                    }
-                    .addOnFailureListener { exception ->
-                        if (continuation.isActive) continuation.resumeWithException(exception)
-                    }
-            }
-        } catch (exception: Exception) {
-            error = exception.localizedMessage ?: "Не удалось распознать лицо"
-        } finally {
-            scanning = false
-        }
-    }
+private fun FaceDetectionPanel(
+    bitmap: Bitmap,
+    faces: List<Face>,
+    scanning: Boolean,
+    error: String?
+) {
+    // Reuse the editor's detected faces instead of running a second ML Kit
+    // inference pass whenever the diagnostic panel is opened.
 
     // The face map is a disposable preview, not an export. Render it off the
     // UI thread and cap its long edge so a 16 MP photo never creates another
