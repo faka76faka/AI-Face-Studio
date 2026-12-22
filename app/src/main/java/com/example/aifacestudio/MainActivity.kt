@@ -1309,8 +1309,13 @@ private fun FaceStudioApp() {
                                                 var renderedResult: Bitmap? = null
                                                 try {
                                                     setupToJoin?.join()
-                                                    previewBitmapToRelease = previewBase
-                                                    previewOriginalToRelease = previewOriginal
+                                                    // A cancelled stroke may resume after a new photo/gesture has
+                                                    // installed different preview resources. Capture only resources
+                                                    // that still belong to this exact stroke.
+                                                    if (strokeBase === base) {
+                                                        previewBitmapToRelease = previewBase
+                                                        previewOriginalToRelease = previewOriginal
+                                                    }
                                                     previewToJoin?.join()
                                                     withContext(Dispatchers.Default) {
                                                         val renderContext = currentCoroutineContext()
@@ -1354,10 +1359,13 @@ private fun FaceStudioApp() {
                                                     renderedResult?.takeIf { it !== base && it !== photo && !it.isRecycled }?.recycle()
                                                     if (previewBitmapToRelease != null && previewBitmapToRelease !== base && !previewBitmapToRelease.isRecycled) previewBitmapToRelease.recycle()
                                                     if (previewOriginalToRelease != null && previewOriginalToRelease !== photo && previewOriginalToRelease !== previewBitmapToRelease && !previewOriginalToRelease.isRecycled) previewOriginalToRelease.recycle()
-                                                    previewBase = null
-                                                    previewOriginal = null
-                                                    strokeBase = null
-                                                    // An older cancelled job must not clear the new photo's live preview.
+                                                    // Shared stroke references are cleared only by their owner.
+                                                    // An obsolete job must never erase a newer gesture's resources.
+                                                    if (strokeBase === base) {
+                                                        if (previewBase === previewBitmapToRelease) previewBase = null
+                                                        if (previewOriginal === previewOriginalToRelease) previewOriginal = null
+                                                        strokeBase = null
+                                                    }
                                                     if (brushRenderJob === thisJob) {
                                                         livePreview = null
                                                         brushRenderJob = null
@@ -1374,15 +1382,19 @@ private fun FaceStudioApp() {
                                             scope.launch {
                                                 previewToJoin?.join()
                                                 setupToJoin?.join()
-                                                val previewBitmapToRelease = previewBase
-                                                val previewOriginalToRelease = previewOriginal
                                                 val sourceBitmap = strokeBase
                                                 val untouchedBitmap = original
-                                                if (previewBitmapToRelease != null && previewBitmapToRelease !== sourceBitmap && !previewBitmapToRelease.isRecycled) previewBitmapToRelease.recycle()
-                                                if (previewOriginalToRelease != null && previewOriginalToRelease !== untouchedBitmap && previewOriginalToRelease !== previewBitmapToRelease && !previewOriginalToRelease.isRecycled) previewOriginalToRelease.recycle()
-                                                previewBase = null
-                                                previewOriginal = null
-                                                strokeBase = null
+                                                if (sourceBitmap != null) {
+                                                    val previewBitmapToRelease = previewBase.takeIf { strokeBase === sourceBitmap }
+                                                    val previewOriginalToRelease = previewOriginal.takeIf { strokeBase === sourceBitmap }
+                                                    if (previewBitmapToRelease != null && previewBitmapToRelease !== sourceBitmap && !previewBitmapToRelease.isRecycled) previewBitmapToRelease.recycle()
+                                                    if (previewOriginalToRelease != null && previewOriginalToRelease !== untouchedBitmap && previewOriginalToRelease !== previewBitmapToRelease && !previewOriginalToRelease.isRecycled) previewOriginalToRelease.recycle()
+                                                    if (strokeBase === sourceBitmap) {
+                                                        if (previewBase === previewBitmapToRelease) previewBase = null
+                                                        if (previewOriginal === previewOriginalToRelease) previewOriginal = null
+                                                        strokeBase = null
+                                                    }
+                                                }
                                             }
                                         }
                                     },
@@ -1399,14 +1411,18 @@ private fun FaceStudioApp() {
                                         scope.launch {
                                             cancelledPreviewJob?.join()
                                             cancelledSetupJob?.join()
-                                            val previewBitmapToRelease = previewBase
-                                            val previewOriginalToRelease = previewOriginal
-                                            if (previewBitmapToRelease != null && previewBitmapToRelease !== sourceBitmap && !previewBitmapToRelease.isRecycled) previewBitmapToRelease.recycle()
-                                            if (previewOriginalToRelease != null && previewOriginalToRelease !== untouchedBitmap && previewOriginalToRelease !== previewBitmapToRelease && !previewOriginalToRelease.isRecycled) previewOriginalToRelease.recycle()
-                                            livePreview = null
-                                            previewBase = null
-                                            previewOriginal = null
-                                            strokeBase = null
+                                            if (sourceBitmap != null && strokeBase === sourceBitmap) {
+                                                val previewBitmapToRelease = previewBase
+                                                val previewOriginalToRelease = previewOriginal
+                                                if (previewBitmapToRelease != null && previewBitmapToRelease !== sourceBitmap && !previewBitmapToRelease.isRecycled) previewBitmapToRelease.recycle()
+                                                if (previewOriginalToRelease != null && previewOriginalToRelease !== untouchedBitmap && previewOriginalToRelease !== previewBitmapToRelease && !previewOriginalToRelease.isRecycled) previewOriginalToRelease.recycle()
+                                                if (strokeBase === sourceBitmap) {
+                                                    livePreview = null
+                                                    previewBase = null
+                                                    previewOriginal = null
+                                                    strokeBase = null
+                                                }
+                                            }
                                         }
                                     }
                                 )
