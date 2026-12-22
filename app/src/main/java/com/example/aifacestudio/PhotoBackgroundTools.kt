@@ -34,6 +34,29 @@ internal fun applyPortraitBackgroundFinish(
     if (width <= 0 || height <= 0 || maskWidth <= 0 || maskHeight <= 0 ||
         area <= 0L || area > confidence.size.toLong()) return source
 
+    // Precompute person-mask interpolation coordinates once per image axis.
+    // This avoids repeating scaling, clamping and integer conversion for every
+    // photo pixel in the full-resolution background finishing pass.
+    val maskX0 = IntArray(width)
+    val maskX1 = IntArray(width)
+    val maskFx = FloatArray(width)
+    for (x in 0 until width) {
+        val position = ((x + 0.5f) * maskWidth / width - 0.5f).coerceIn(0f, (maskWidth - 1).toFloat())
+        val lower = position.toInt()
+        maskX0[x] = lower
+        maskX1[x] = (lower + 1).coerceAtMost(maskWidth - 1)
+        maskFx[x] = position - lower
+    }
+    val maskY0 = IntArray(height)
+    val maskY1 = IntArray(height)
+    val maskFy = FloatArray(height)
+    for (y in 0 until height) {
+        val position = ((y + 0.5f) * maskHeight / height - 0.5f).coerceIn(0f, (maskHeight - 1).toFloat())
+        val lower = position.toInt()
+        maskY0[y] = lower
+        maskY1[y] = (lower + 1).coerceAtMost(maskHeight - 1)
+        maskFy[y] = position - lower
+    }
     val output = try {
         source.copy(Bitmap.Config.ARGB_8888, true) ?: return source
     } catch (_: OutOfMemoryError) {
@@ -49,25 +72,23 @@ internal fun applyPortraitBackgroundFinish(
         for (y in 0 until height) {
             if ((y and 7) == 0) checkCancelled()
             source.getPixels(row, 0, width, 0, y, width, 1)
-            val maskY = ((y + 0.5f) * maskHeight / height - 0.5f).coerceIn(0f, (maskHeight - 1).toFloat())
-            val maskY0 = maskY.toInt()
-            val maskY1 = (maskY0 + 1).coerceAtMost(maskHeight - 1)
-            val fy = maskY - maskY0
+            val row0 = maskY0[y] * maskWidth
+            val row1 = maskY1[y] * maskWidth
+            val fy = maskFy[y]
+            val inverseFy = 1f - fy
             for (x in 0 until width) {
                 if ((x and 255) == 0) checkCancelled()
-                val maskX = ((x + 0.5f) * maskWidth / width - 0.5f).coerceIn(0f, (maskWidth - 1).toFloat())
-                val maskX0 = maskX.toInt()
-                val maskX1 = (maskX0 + 1).coerceAtMost(maskWidth - 1)
-                val fx = maskX - maskX0
-                val i00 = confidence[maskY0 * maskWidth + maskX0]
-                val i10 = confidence[maskY0 * maskWidth + maskX1]
-                val i01 = confidence[maskY1 * maskWidth + maskX0]
-                val i11 = confidence[maskY1 * maskWidth + maskX1]
+                val fx = maskFx[x]
+                val inverseFx = 1f - fx
+                val i00 = confidence[row0 + maskX0[x]]
+                val i10 = confidence[row0 + maskX1[x]]
+                val i01 = confidence[row1 + maskX0[x]]
+                val i11 = confidence[row1 + maskX1[x]]
                 // Invalid model values are treated as foreground for safety.
                 val raw = if (i00.isFinite() && i10.isFinite() && i01.isFinite() && i11.isFinite()) {
-                    val top = i00 * (1f - fx) + i10 * fx
-                    val bottom = i01 * (1f - fx) + i11 * fx
-                    top * (1f - fy) + bottom * fy
+                    val top = i00 * inverseFx + i10 * fx
+                    val bottom = i01 * inverseFx + i11 * fx
+                    top * inverseFy + bottom * fy
                 } else 1f
                 val foregroundLinear = ((raw.coerceIn(0f, 1f) - 0.26f) / 0.48f).coerceIn(0f, 1f)
                 // Feather background-only colour and exposure adjustments at
