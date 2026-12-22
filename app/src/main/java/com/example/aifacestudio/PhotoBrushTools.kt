@@ -1147,8 +1147,13 @@ internal fun healStroke(source: Bitmap, points: List<Offset>, radius: Float, che
         centerRights[index] = min(outputRight, centerX + r.toInt())
     }
 
-    val out = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Не удалось выделить память для ретуши")
+    val out = try {
+        source.copy(Bitmap.Config.ARGB_8888, true)
+            ?: return source
+    } catch (_: OutOfMemoryError) {
+        // A failed clone must not crash the editor or damage the source image.
+        return source
+    }
 
     try {
         for (py in firstY..lastY) {
