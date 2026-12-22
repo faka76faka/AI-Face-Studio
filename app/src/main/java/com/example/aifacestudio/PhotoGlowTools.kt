@@ -16,7 +16,7 @@ internal fun applyPhotoSoftGlow(
     if (strength <= 0.001f || source.isRecycled || source.width < 3 || source.height < 3) return source
     val width = source.width
     val height = source.height
-    val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val output = try { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) } catch (_: OutOfMemoryError) { return source }
     val top = IntArray(width)
     val middle = IntArray(width)
     val bottom = IntArray(width)
@@ -44,7 +44,15 @@ internal fun applyPhotoSoftGlow(
                     val row = when (dy) { -1 -> top; 0 -> middle; else -> bottom }
                     for (dx in -1..1) {
                         val sample = row[(x + dx).coerceIn(0, width - 1)]
-                        val weight = if (dx == 0 && dy == 0) 4f else if (dx == 0 || dy == 0) 2f else 1f
+                        val spatial = if (dx == 0 && dy == 0) 4f else if (dx == 0 || dy == 0) 2f else 1f
+                        val sampleLuma = (0.2126f * Color.red(sample) +
+                            0.7152f * Color.green(sample) + 0.0722f * Color.blue(sample)) / 255f
+                        // Keep bloom inside similar tonal regions. This reduces
+                        // light bleeding across dark hair, eye contours and the
+                        // edge between a bright background and the subject.
+                        val tonalDistance = kotlin.math.abs(sampleLuma - centerLuma)
+                        val range = 1f / (1f + tonalDistance * (7f + strength * 9f))
+                        val weight = spatial * range
                         r += Color.red(sample) * weight
                         g += Color.green(sample) * weight
                         b += Color.blue(sample) * weight
