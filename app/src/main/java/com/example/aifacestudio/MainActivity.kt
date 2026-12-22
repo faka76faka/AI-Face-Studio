@@ -3186,9 +3186,9 @@ private fun applyPreset(
 }
 
 /**
- * Render an editor preview at a bounded resolution when no face geometry effect
- * needs the original ML Kit landmark coordinates. Export always uses the full
- * resolution renderer below.
+ * Render the editor preview at a bounded resolution. Face landmarks and contours
+ * are transformed into the same preview coordinate space; export retains the
+ * original ML Kit geometry and full-resolution renderer.
  */
 private fun renderPreviewBitmap(
     source: Bitmap,
@@ -3207,14 +3207,6 @@ private fun renderPreviewBitmap(
     detail: Float,
     checkCancelled: () -> Unit = {}
 ): Bitmap {
-    val hasActiveFaceEffects = faceSettings.any {
-        it.smoothing > 0f || it.wrinkleReduction > 0f || it.blush > 0f || it.lipstick > 0f ||
-            it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f ||
-            it.lipPlump > 0f || it.cheekLift > 0f ||
-            it.underEyeBrightening > 0f || it.faceSlimming > 0f ||
-            it.jawSlimming > 0f || it.chinLength > 0f || it.eyeEnlarge > 0f ||
-            it.cheekVolume > 0f || it.foreheadHeight > 0f || it.glassesStyle >= 0
-    }
     val maxPreviewDimension = 1280
     val scale = minOf(1f, maxPreviewDimension / maxOf(source.width, source.height).toFloat())
     if (scale >= 1f) {
@@ -3237,7 +3229,10 @@ private fun renderPreviewBitmap(
             previewSource, preset, brightness, saturation, warmth, emptyList(), faceSettings,
             portraitMask, backgroundBlur, hairMask, hairColor, hairSmoothness, hairShine,
             detail, checkCancelled,
-            faceGeometryOverride = faces.map { FaceGeometry.from(it, scale) }
+            faceGeometryOverride = faces.map { face ->
+                checkCancelled()
+                FaceGeometry.from(face, scale)
+            }
         )
         if (result !== previewSource && !previewSource.isRecycled) previewSource.recycle()
         return result
