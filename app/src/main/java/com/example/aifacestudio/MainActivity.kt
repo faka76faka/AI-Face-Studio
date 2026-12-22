@@ -562,7 +562,8 @@ private fun mapPreviewPoint(point: Offset, size: IntSize, bitmap: Bitmap): Offse
 // Primary categories follow the FaceApp-style editing flow. Technical tools stay at the end.
 private enum class ExportFormat(val label: String, val extension: String, val mimeType: String, val compressFormat: Bitmap.CompressFormat) {
     JPEG("JPEG", "jpg", "image/jpeg", Bitmap.CompressFormat.JPEG),
-    PNG("PNG", "png", "image/png", Bitmap.CompressFormat.PNG)
+    PNG("PNG", "png", "image/png", Bitmap.CompressFormat.PNG),
+    WEBP("WebP", "webp", "image/webp", Bitmap.CompressFormat.WEBP)
 }
 
 private enum class EditorTab(val title: String, val icon: String) {
@@ -2667,11 +2668,24 @@ private fun FaceStudioApp() {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             ExportFormat.entries.forEach { format -> FilterChip(selected = exportFormat == format, onClick = { exportFormat = format }, label = { Text(format.label) }, enabled = editorControlsEnabled) }
                         }
-                        if (exportFormat == ExportFormat.JPEG) AdjustmentSlider("Качество JPEG", exportQuality, 60f..100f, enabled = editorControlsEnabled) { exportQuality = it }
-                        else Text("PNG сохраняет изображение без потерь; настройка качества не применяется.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        if (exportFormat != ExportFormat.PNG) {
+                            AdjustmentSlider(
+                                if (exportFormat == ExportFormat.WEBP) "Качество WebP" else "Качество JPEG",
+                                exportQuality, 60f..100f, enabled = editorControlsEnabled
+                            ) { exportQuality = it }
+                        } else {
+                            Text("PNG сохраняет изображение без потерь; настройка качества не применяется.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        }
                         Text("РАЗМЕР СОХРАНЕНИЯ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            listOf("Оригинал" to 0, "12 Мп" to 4000, "8 Мп" to 3264, "4 Мп" to 2304, "2 Мп" to 1600).forEach { (label, dimension) -> FilterChip(selected = exportMaxDimension == dimension, onClick = { exportMaxDimension = dimension }, label = { Text(label) }, enabled = editorControlsEnabled) }
+                            PHOTO_EXPORT_SIZE_PRESETS.forEach { preset ->
+                                FilterChip(
+                                    selected = exportMaxDimension == preset.maxDimension,
+                                    onClick = { exportMaxDimension = preset.maxDimension },
+                                    label = { Text(preset.label) },
+                                    enabled = editorControlsEnabled
+                                )
+                            }
                         }
                         Text("Уменьшается только сохраняемая копия. Рабочее фото и история правок не меняются.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                     }
@@ -2732,7 +2746,7 @@ private fun FaceStudioApp() {
                                 val exportHairShine = hairShine
                                 val exportDetail = portraitDetail
                                 val selectedExportFormat = exportFormat
-                                val selectedExportQuality = exportQuality.toInt().coerceIn(60, 100)
+                                val selectedExportQuality = normalizePhotoExportQuality(exportQuality.toInt())
                                 val selectedExportMaxDimension = exportMaxDimension
                                 scope.launch {
                                     // renderExportBitmap may finish just as its withContext caller is
@@ -4856,8 +4870,10 @@ private fun saveBitmap(context: android.content.Context, bitmap: Bitmap, format:
         }
         outputUri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: return null
-        val scale = if (maxDimension > 0 && maxOf(bitmap.width, bitmap.height) > maxDimension) maxDimension.toFloat() / maxOf(bitmap.width, bitmap.height).toFloat() else 1f
-        val outputBitmap = if (scale < 0.999f) Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true) else bitmap
+        val targetSize = calculatePhotoExportSize(bitmap.width, bitmap.height, maxDimension)
+        val outputBitmap = if (targetSize.first != bitmap.width || targetSize.second != bitmap.height) {
+            Bitmap.createScaledBitmap(bitmap, targetSize.first, targetSize.second, true)
+        } else bitmap
         val written = try {
             context.contentResolver.openOutputStream(outputUri!!, "w")?.use { stream -> outputBitmap.compress(format.compressFormat, quality.coerceIn(1, 100), stream) } ?: false
         } finally {
