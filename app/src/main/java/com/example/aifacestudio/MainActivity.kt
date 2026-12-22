@@ -1613,7 +1613,11 @@ private fun FaceStudioApp() {
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 HairTool.entries.forEach { tool ->
                                     Card(
-                                        modifier = Modifier.width(94.dp).height(76.dp).clickable(enabled = editorControlsEnabled) { selectedHairTool = tool },
+                                        modifier = Modifier.width(94.dp).height(76.dp).clickable(enabled = editorControlsEnabled) { selectedHairTool = tool }
+                                            .semantics {
+                                                contentDescription = "Инструмент для волос: ${tool.title}"
+                                                this.selected = selectedHairTool == tool
+                                            },
                                         shape = RoundedCornerShape(14.dp),
                                         border = if (selectedHairTool == tool) androidx.compose.foundation.BorderStroke(2.dp, Color(0xFF6B63D9)) else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5E8F0)),
                                         colors = CardDefaults.cardColors(containerColor = if (selectedHairTool == tool) Color(0xFFECEBFF) else Color.White)
@@ -1673,7 +1677,15 @@ private fun FaceStudioApp() {
                             Text("Выбери оттенок. Маска ограничивает окрашивание распознанными волосами.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                 hairColors.forEach { (name, color) ->
-                                    Column(Modifier.width(72.dp).clickable(enabled = editorControlsEnabled) { selectedHairColor = color }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Column(
+                                        Modifier.width(72.dp)
+                                            .clickable(enabled = editorControlsEnabled) { selectedHairColor = color }
+                                            .semantics {
+                                                contentDescription = "Оттенок волос: $name"
+                                                this.selected = selectedHairColor == color
+                                            },
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
                                         Box(Modifier.size(48.dp).background(Color(color), CircleShape), contentAlignment = Alignment.Center) {
                                             if (selectedHairColor == color) Text("✓", color = Color(0xFF202536), fontWeight = FontWeight.Bold)
                                         }
