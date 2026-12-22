@@ -24,7 +24,26 @@ internal fun applyPhotoTransform(source: Bitmap, rotationDegrees: Float, straigh
     var rotated: Bitmap = source
     var ownsRotated = false
     try {
-        if (needsRotation || flipHorizontal || flipVertical) {
+        if (!needsRotation && (flipHorizontal || flipVertical)) {
+            val width = source.width
+            val height = source.height
+            val input = IntArray(width * height)
+            val outputPixels = IntArray(width * height)
+            source.getPixels(input, 0, width, 0, 0, width, height)
+            for (y in 0 until height) {
+                if (y % 16 == 0) checkCancelled()
+                val sourceY = if (flipVertical) height - 1 - y else y
+                for (x in 0 until width) {
+                    val sourceX = if (flipHorizontal) width - 1 - x else x
+                    outputPixels[y * width + x] = input[sourceY * width + sourceX]
+                }
+            }
+            val output = try { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }
+            catch (_: OutOfMemoryError) { return source }
+            output.setPixels(outputPixels, 0, width, 0, 0, width, height)
+            rotated = output
+            ownsRotated = true
+        } else if (needsRotation) {
             val radians = Math.toRadians(angle.toDouble())
             val c = abs(cos(radians)).toFloat()
             val sn = abs(sin(radians)).toFloat()
