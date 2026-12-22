@@ -5080,11 +5080,14 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
         val originalRow = IntArray(width)
         val outputRow = IntArray(width)
         // Coordinates are constant along each axis, so calculate them once for the whole image.
-        val maskX = IntArray(width) { x ->
-            (x.toLong() * mask.width / width).toInt().coerceIn(0, mask.width - 1)
+        // Use pixel-centre coordinates for a bilinear portrait-mask sample.
+        // Nearest-neighbour mask expansion creates stair-step blur halos around
+        // hair and shoulders, especially when a low-resolution mask is enlarged.
+        val maskSampleX = FloatArray(width) { x ->
+            ((x + 0.5f) * mask.width / width - 0.5f).coerceIn(0f, (mask.width - 1).toFloat())
         }
-        val maskY = IntArray(height) { y ->
-            (y.toLong() * mask.height / height).toInt().coerceIn(0, mask.height - 1)
+        val maskSampleY = FloatArray(height) { y ->
+            ((y + 0.5f) * mask.height / height - 0.5f).coerceIn(0f, (mask.height - 1).toFloat())
         }
         val sampleX = FloatArray(width) { x ->
             ((x + 0.5f) * smallWidth / width - 0.5f).coerceIn(0f, (smallWidth - 1).toFloat())
@@ -5097,14 +5100,32 @@ private fun applyPortraitBlur(source: Bitmap, mask: PortraitMask, amount: Float,
             if (y % 4 == 0) checkCancelled()
             source.getPixels(originalRow, 0, width, 0, y, width, 1)
             originalRow.copyInto(outputRow)
-            val maskRow = maskY[y] * mask.width
+            val py = maskSampleY[y]
+            val my0 = kotlin.math.floor(py).toInt()
+            val my1 = (my0 + 1).coerceAtMost(mask.height - 1)
+            val fy = py - my0
             val sy = sampleY[y]
             for (x in 0 until width) {
                 if (x % 256 == 0) checkCancelled()
-                val rawConfidence = mask.confidence[maskRow + maskX[x]]
-                // Invalid model values must not turn the foreground into a blur target.
-                val confidence = if (rawConfidence.isFinite()) rawConfidence.coerceIn(0f, 1f) else 1f
-                val foreground = ((confidence - 0.32f) / 0.36f).coerceIn(0f, 1f)
+                val px = maskSampleX[x]
+                val mx0 = kotlin.math.floor(px).toInt()
+                val mx1 = (mx0 + 1).coerceAtMost(mask.width - 1)
+                val fx = px - mx0
+                val c00 = mask.confidence[my0 * mask.width + mx0]
+                val c10 = mask.confidence[my0 * mask.width + mx1]
+                val c01 = mask.confidence[my1 * mask.width + mx0]
+                val c11 = mask.confidence[my1 * mask.width + mx1]
+                // A malformed sample is treated as foreground for safety. This
+                // prevents a broken model value from exposing the subject to blur.
+                val confidence = if (c00.isFinite() && c10.isFinite() && c01.isFinite() && c11.isFinite()) {
+                    val upper = c00.coerceIn(0f, 1f) * (1f - fx) + c10.coerceIn(0f, 1f) * fx
+                    val lower = c01.coerceIn(0f, 1f) * (1f - fx) + c11.coerceIn(0f, 1f) * fx
+                    (upper * (1f - fy) + lower * fy).coerceIn(0f, 1f)
+                } else 1f
+                // Smoothstep the foreground boundary to avoid a visible hard
+                // transition while keeping the person protected from background blur.
+                val rawForeground = ((confidence - 0.28f) / 0.42f).coerceIn(0f, 1f)
+                val foreground = rawForeground * rawForeground * (3f - 2f * rawForeground)
                 val blurMix = (1f - foreground) * strength
                 if (blurMix <= 0.001f) continue
                 val sx = sampleX[x]
