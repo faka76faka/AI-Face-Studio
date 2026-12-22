@@ -733,3 +733,11 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Sampling is aligned to photo pixel centres, clamps confidence to [0, 1], and treats non-finite model values as zero. This reduces hard low-resolution mask steps at cheek/jaw boundaries while keeping the effect constrained by the original confidence mask.
 - The three brush processors retain bounded local regions and cancellation checks. This is a boundary-quality refinement, not a change to face detection or a claim of perfect semantic segmentation.
 - Visual validation is still required around hairlines, ears, lips, jaw edges, and overlapping faces.
+
+
+## Hair polish and texture mask refinement
+
+- Hair polish and hair texture brushes now share a pixel-centre-aligned bilinear hair-category sampler with a strict nearest-category inside gate.
+- The interpolated coverage feathers only pixels already classified as hair; it cannot extend the edit to pixels whose nearest segmentation category is skin/background.
+- Neighbour contributions are weighted by hair coverage, and the centre blend is tapered by the same coverage. This reduces abrupt binary-mask edges while keeping the luminance-only polish and high-pass texture behaviour.
+- Processing remains restricted to the brush's bounded region with cancellation checks. Visual tuning is still needed for thin flyaways, curls, dark hair against dark backgrounds, and backlit strands.
