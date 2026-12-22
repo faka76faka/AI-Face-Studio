@@ -19,7 +19,16 @@ class HairBrushPipelineRegressionTest {
             val pixels = IntArray(width * height) { index ->
                 val x = index % width
                 val y = index / width
-                Color.argb(255, 55 + x * 3, 35 + y * 4, 45 + (x + y) * 2)
+                // Alternating fine strand detail gives edge-aware polish/texture brushes
+                // real high-frequency hair structure to work with, instead of a perfectly
+                // smooth gradient that those intentionally conservative filters should leave alone.
+                val strand = if ((x + y) % 2 == 0) 26 else -19
+                Color.argb(
+                    255,
+                    (55 + x * 3 + strand).coerceIn(0, 255),
+                    (35 + y * 4 + strand / 2).coerceIn(0, 255),
+                    (45 + (x + y) * 2 + strand).coerceIn(0, 255)
+                )
             }
             setPixels(pixels, 0, width, 0, 0, width, height)
         }
