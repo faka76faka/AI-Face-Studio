@@ -26,16 +26,16 @@ internal fun applyPhotoSoftGlow(
     val width = source.width
     val height = source.height
     val output = try { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) } catch (_: OutOfMemoryError) { return source }
-    val top = IntArray(width)
-    val middle = IntArray(width)
-    val bottom = IntArray(width)
+    var top = IntArray(width)
+    var middle = IntArray(width)
+    var bottom = IntArray(width)
+    source.getPixels(top, 0, width, 0, 0, width, 1)
+    source.getPixels(middle, 0, width, 0, 0, width, 1)
+    source.getPixels(bottom, 0, width, 0, 1, width, 1)
     val out = IntArray(width)
     try {
         for (y in 0 until height) {
             if (y % 3 == 0) checkCancelled()
-            source.getPixels(top, 0, width, 0, (y - 1).coerceAtLeast(0), width, 1)
-            source.getPixels(middle, 0, width, 0, y, width, 1)
-            source.getPixels(bottom, 0, width, 0, (y + 1).coerceAtMost(height - 1), width, 1)
             for (x in 0 until width) {
                 val center = middle[x]
                 val centerLuma = (0.2126f * Color.red(center) + 0.7152f * Color.green(center) + 0.0722f * Color.blue(center)) / 255f
@@ -76,6 +76,13 @@ internal fun applyPhotoSoftGlow(
                     (Color.blue(center) * (1f - blend) + (b / total) * blend).toInt().coerceIn(0, 255))
             }
             output.setPixels(out, 0, width, 0, y, width, 1)
+            if (y + 1 < height) {
+                val recycledRow = top
+                top = middle
+                middle = bottom
+                bottom = recycledRow
+                source.getPixels(bottom, 0, width, 0, (y + 2).coerceAtMost(height - 1), width, 1)
+            }
         }
         checkCancelled()
         return output

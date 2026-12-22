@@ -28,16 +28,16 @@ internal fun applyPhotoClarity(
     } catch (_: OutOfMemoryError) {
         return source
     }
-    val top = IntArray(width)
-    val middle = IntArray(width)
-    val bottom = IntArray(width)
+    var top = IntArray(width)
+    var middle = IntArray(width)
+    var bottom = IntArray(width)
+    source.getPixels(top, 0, width, 0, 0, width, 1)
+    source.getPixels(middle, 0, width, 0, 0, width, 1)
+    source.getPixels(bottom, 0, width, 0, 1, width, 1)
     val out = IntArray(width)
     try {
         for (y in 0 until height) {
             if (y % 3 == 0) checkCancelled()
-            source.getPixels(top, 0, width, 0, (y - 1).coerceAtLeast(0), width, 1)
-            source.getPixels(middle, 0, width, 0, y, width, 1)
-            source.getPixels(bottom, 0, width, 0, (y + 1).coerceAtMost(height - 1), width, 1)
             for (x in 0 until width) {
                 if ((x and 511) == 0) checkCancelled()
                 val center = middle[x]
@@ -88,6 +88,13 @@ internal fun applyPhotoClarity(
                     (b * scale).toInt().coerceIn(0, 255))
             }
             output.setPixels(out, 0, width, 0, y, width, 1)
+            if (y + 1 < height) {
+                val recycledRow = top
+                top = middle
+                middle = bottom
+                bottom = recycledRow
+                source.getPixels(bottom, 0, width, 0, (y + 2).coerceAtMost(height - 1), width, 1)
+            }
         }
         checkCancelled()
         return output

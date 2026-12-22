@@ -32,18 +32,16 @@ internal fun applyPhotoNoiseReduction(
     } catch (_: OutOfMemoryError) {
         return source
     }
-    val topRow = IntArray(width)
-    val middleRow = IntArray(width)
-    val bottomRow = IntArray(width)
+    var topRow = IntArray(width)
+    var middleRow = IntArray(width)
+    var bottomRow = IntArray(width)
+    source.getPixels(topRow, 0, width, 0, 0, width, 1)
+    source.getPixels(middleRow, 0, width, 0, 0, width, 1)
+    source.getPixels(bottomRow, 0, width, 0, 1, width, 1)
     val outputRow = IntArray(width)
     try {
         for (y in 0 until height) {
             if (y % 3 == 0) checkCancelled()
-            val topY = (y - 1).coerceAtLeast(0)
-            val bottomY = (y + 1).coerceAtMost(height - 1)
-            source.getPixels(topRow, 0, width, 0, topY, width, 1)
-            source.getPixels(middleRow, 0, width, 0, y, width, 1)
-            source.getPixels(bottomRow, 0, width, 0, bottomY, width, 1)
             for (x in 0 until width) {
                 if ((x and 511) == 0) checkCancelled()
                 val center = middleRow[x]
@@ -103,6 +101,13 @@ internal fun applyPhotoNoiseReduction(
                 )
             }
             output.setPixels(outputRow, 0, width, 0, y, width, 1)
+            if (y + 1 < height) {
+                val recycledRow = topRow
+                topRow = middleRow
+                middleRow = bottomRow
+                bottomRow = recycledRow
+                source.getPixels(bottomRow, 0, width, 0, (y + 2).coerceAtMost(height - 1), width, 1)
+            }
         }
         checkCancelled()
         return output
