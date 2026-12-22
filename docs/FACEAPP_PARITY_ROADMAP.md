@@ -667,3 +667,12 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Added four independent tonal colour controls: warmth and green-magenta tint for shadows, plus warmth and tint for highlights.
 - Shadow/highlight masks use smooth transitions, so colour grading does not introduce a hard boundary between tonal ranges.
 - Both tools are part of PhotoFinishingSettings and the shared preview/export pipeline. Neutral values return the source bitmap unchanged; processing uses a single scanline buffer and checks cancellation every four rows.
+
+
+## Local hair density brush
+
+- Added a dedicated density brush for visually sparse hair areas and roots, separate from volume deformation, polishing, shine and texture.
+- The brush only modifies pixels inside the existing hair segmentation mask and uses a soft feathered coverage field.
+- Bright strand reflections are protected, so the tool deepens darker hair regions more strongly instead of flattening the entire hairstyle.
+- Brush radius and strength are independent, with bounded local allocations, cancellation checks and preview/final-render integration.
+- Long paths are compacted while preserving the final pointer position; undo/redo uses the existing bitmap history.
