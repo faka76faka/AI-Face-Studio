@@ -820,6 +820,7 @@ private fun FaceStudioApp() {
     }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
     var showCropGrid by remember { mutableStateOf(true) }
+    var cropGuide by remember { mutableStateOf(PhotoCropGuide.THIRDS) }
     val latestPhotoFinish by rememberUpdatedState(photoFinish)
     LaunchedEffect(tab == EditorTab.HAIR || tab == EditorTab.HAIR_COLOR, context) {
         if ((tab == EditorTab.HAIR || tab == EditorTab.HAIR_COLOR) &&
@@ -1746,15 +1747,21 @@ private fun FaceStudioApp() {
                                     val top = (size.height - photoHeight) * 0.5f
                                     val right = left + photoWidth
                                     val bottom = top + photoHeight
-                                    val guide = Color.White.copy(alpha = 0.78f)
-                                    val shadow = Color.Black.copy(alpha = 0.34f)
-                                    for (index in 1..2) {
-                                        val x = left + photoWidth * index / 3f
-                                        val y = top + photoHeight * index / 3f
+                                    val guide = Color.White.copy(alpha = 0.82f)
+                                    val shadow = Color.Black.copy(alpha = 0.38f)
+                                    cropGuide.fractions.forEach { fraction ->
+                                        val x = left + photoWidth * fraction
+                                        val y = top + photoHeight * fraction
                                         drawLine(shadow, Offset(x + 1f, top), Offset(x + 1f, bottom), strokeWidth = 2.5f)
                                         drawLine(shadow, Offset(left, y + 1f), Offset(right, y + 1f), strokeWidth = 2.5f)
                                         drawLine(guide, Offset(x, top), Offset(x, bottom), strokeWidth = 1f)
                                         drawLine(guide, Offset(left, y), Offset(right, y), strokeWidth = 1f)
+                                    }
+                                    if (cropGuide.diagonal) {
+                                        drawLine(shadow, Offset(left + 1f, top + 1f), Offset(right + 1f, bottom + 1f), strokeWidth = 2.5f)
+                                        drawLine(shadow, Offset(right + 1f, top + 1f), Offset(left + 1f, bottom + 1f), strokeWidth = 2.5f)
+                                        drawLine(guide, Offset(left, top), Offset(right, bottom), strokeWidth = 1f)
+                                        drawLine(guide, Offset(right, top), Offset(left, bottom), strokeWidth = 1f)
                                     }
                                 }
                             }
@@ -2294,6 +2301,16 @@ private fun FaceStudioApp() {
                                 label = { Text("Центрировать") },
                                 enabled = editorControlsEnabled
                             )
+                        }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            PhotoCropGuide.entries.forEach { guide ->
+                                FilterChip(
+                                    selected = cropGuide == guide,
+                                    onClick = { cropGuide = guide },
+                                    label = { Text(guide.title) },
+                                    enabled = editorControlsEnabled
+                                )
+                            }
                         }
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             PHOTO_CROP_ZOOM_PRESETS.forEach { zoomPreset ->

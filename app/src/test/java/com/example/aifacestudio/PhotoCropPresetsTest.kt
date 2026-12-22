@@ -15,6 +15,15 @@ class PhotoCropPresetsTest {
     }
 
     @Test
+    fun cropGuideModesExposeExpectedCompositionLines() {
+        assertEquals(listOf(1f / 3f, 2f / 3f), PhotoCropGuide.THIRDS.fractions)
+        assertEquals(listOf(0.382f, 0.618f), PhotoCropGuide.GOLDEN.fractions)
+        assertEquals(listOf(0.5f), PhotoCropGuide.CENTER.fractions)
+        assertTrue(PhotoCropGuide.DIAGONAL.diagonal)
+        assertTrue(PhotoCropGuide.entries.all { it.title.isNotBlank() })
+    }
+
+    @Test
     fun centerCommandClearsOffsetsWithoutChangingValidZoom() {
         val result = centerPhotoCrop(1.75f)
         assertEquals(1.75f, result.zoom, 0.0001f)
