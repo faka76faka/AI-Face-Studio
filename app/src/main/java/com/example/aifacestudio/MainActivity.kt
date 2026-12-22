@@ -2714,11 +2714,24 @@ private fun FaceSelector(
             }
         }
         Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = selectedIndex == -1, onClick = { onSelect(-1) }, label = { Text("Все лица") })
-            faces.forEachIndexed { index, face ->
-                // Face chips are small UI previews. Crop and scale them off the
-                // main thread so switching between detected faces stays responsive.
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            item(key = "all-faces") {
+                FilterChip(
+                    selected = selectedIndex == -1,
+                    onClick = { onSelect(-1) },
+                    modifier = Modifier.semantics {
+                        contentDescription = if (selectedIndex == -1) "Все лица, выбрано" else "Все лица"
+                    },
+                    label = { Text("Все лица") }
+                )
+            }
+            // Only visible face chips create thumbnails. Portraits with many
+            // detected faces no longer start one crop job per face at once.
+            items(count = faces.size, key = { it }) { index ->
+                val face = faces[index]
                 val thumbnailState = produceState<Bitmap?>(initialValue = null, bitmap, face) {
                     var generatedThumbnail: Bitmap? = null
                     try {
@@ -2732,7 +2745,6 @@ private fun FaceSelector(
                                     val bottom = bounds.bottom.coerceIn(top + 1, source.height)
                                     val cropWidth = right - left
                                     val cropHeight = bottom - top
-                                    // Never allocate a full-resolution face crop for a 30 dp chip.
                                     val scale = minOf(96f / cropWidth, 96f / cropHeight, 1f)
                                     val targetWidth = (cropWidth * scale).toInt().coerceAtLeast(1)
                                     val targetHeight = (cropHeight * scale).toInt().coerceAtLeast(1)
@@ -2752,7 +2764,7 @@ private fun FaceSelector(
                     }
                 }
                 val thumbnail = thumbnailState.value
-                DisposableEffect(thumbnail) {
+                DisposableEffect(thumbnail, bitmap) {
                     onDispose {
                         thumbnail?.takeIf { it !== bitmap && !it.isRecycled }?.recycle()
                     }
