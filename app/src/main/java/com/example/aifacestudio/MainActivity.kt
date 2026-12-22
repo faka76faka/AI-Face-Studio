@@ -5195,13 +5195,19 @@ private fun renderExportBitmap(
 private fun saveBitmap(context: android.content.Context, bitmap: Bitmap, format: ExportFormat = ExportFormat.JPEG, quality: Int = 95, maxDimension: Int = 0): android.net.Uri? {
     var outputUri: android.net.Uri? = null
     val modernMediaStore = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
+    val nowMillis = System.currentTimeMillis()
     return try {
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "AIFaceStudio_${System.currentTimeMillis()}.${format.extension}")
+            put(MediaStore.Images.Media.DISPLAY_NAME, "AIFaceStudio_$nowMillis.${format.extension}")
             put(MediaStore.Images.Media.MIME_TYPE, format.mimeType)
-            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/AI Face Studio")
-            // Keep the image invisible to gallery apps until the JPEG is complete.
-            if (modernMediaStore) put(MediaStore.Images.Media.IS_PENDING, 1)
+            put(MediaStore.Images.Media.DATE_ADDED, nowMillis / 1000L)
+            put(MediaStore.Images.Media.DATE_MODIFIED, nowMillis / 1000L)
+            put(MediaStore.Images.Media.DATE_TAKEN, nowMillis)
+            // Relative paths and pending publication are supported on Android 10+.
+            if (modernMediaStore) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/AI Face Studio")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
         }
         outputUri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: return null
@@ -5210,18 +5216,22 @@ private fun saveBitmap(context: android.content.Context, bitmap: Bitmap, format:
             Bitmap.createScaledBitmap(bitmap, targetSize.first, targetSize.second, true)
         } else bitmap
         val written = try {
-            context.contentResolver.openOutputStream(outputUri!!, "w")?.use { stream -> outputBitmap.compress(format.compressFormat, quality.coerceIn(1, 100), stream) } ?: false
+            context.contentResolver.openOutputStream(outputUri, "w")?.use { stream ->
+                val compressed = outputBitmap.compress(format.compressFormat, quality.coerceIn(1, 100), stream)
+                stream.flush()
+                compressed
+            } ?: false
         } finally {
             if (outputBitmap !== bitmap && !outputBitmap.isRecycled) outputBitmap.recycle()
         }
         if (!written) {
-            context.contentResolver.delete(outputUri!!, null, null)
+            context.contentResolver.delete(outputUri, null, null)
             return null
         }
         if (modernMediaStore) {
             val publish = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-            if (context.contentResolver.update(outputUri!!, publish, null, null) <= 0) {
-                context.contentResolver.delete(outputUri!!, null, null)
+            if (context.contentResolver.update(outputUri, publish, null, null) <= 0) {
+                context.contentResolver.delete(outputUri, null, null)
                 return null
             }
         }
