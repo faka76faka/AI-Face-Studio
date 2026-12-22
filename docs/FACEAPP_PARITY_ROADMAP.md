@@ -741,3 +741,10 @@ Based on the supplied reference video and current official FaceApp feature descr
 - The interpolated coverage feathers only pixels already classified as hair; it cannot extend the edit to pixels whose nearest segmentation category is skin/background.
 - Neighbour contributions are weighted by hair coverage, and the centre blend is tapered by the same coverage. This reduces abrupt binary-mask edges while keeping the luminance-only polish and high-pass texture behaviour.
 - Processing remains restricted to the brush's bounded region with cancellation checks. Visual tuning is still needed for thin flyaways, curls, dark hair against dark backgrounds, and backlit strands.
+
+
+## Hair shine brush boundary refinement
+
+- The local hair-shine brush now uses the same inside-only feathered segmentation sampler as hair polish and texture recovery.
+- Shine strength is tapered by hair-mask coverage at each photo pixel, reducing abrupt transitions along the silhouette while keeping skin/background pixels excluded by the nearest-category gate.
+- The brush region remains bounded and checks cancellation while building its mask. Natural highlight protection and hue-preserving proportional RGB lift are unchanged.

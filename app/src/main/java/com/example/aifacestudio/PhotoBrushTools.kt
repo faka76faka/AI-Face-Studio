@@ -1634,22 +1634,27 @@ internal fun hairShineStroke(
     }
     val sourcePixels = IntArray(size)
     source.getPixels(sourcePixels, 0, rw, left, top, rw, rh)
-    val maskX = IntArray(rw) { x -> ((left + x).toLong() * maskWidth / w).toInt().coerceIn(0, maskWidth - 1) }
-    val maskY = IntArray(rh) { y -> ((top + y).toLong() * maskHeight / h).toInt().coerceIn(0, maskHeight - 1) }
+    val hairCoverage = FloatArray(size)
+    for (y in 0 until rh) {
+        if (y % 8 == 0) checkCancelled()
+        for (x in 0 until rw) {
+            if (x % 512 == 0) checkCancelled()
+            hairCoverage[y * rw + x] =
+                sampleHairMaskCoverage(categories, maskWidth, maskHeight, w, h, left + x, top + y)
+        }
+    }
     val output = source.copy(Bitmap.Config.ARGB_8888, true)
         ?: throw IllegalStateException("Не удалось выделить память для кисти блеска")
     try {
         val row = IntArray(rw)
         for (y in 0 until rh) {
             if (y % 4 == 0) checkCancelled()
-            val maskRow = maskY[y] * maskWidth
             for (x in 0 until rw) {
                 if (x % 256 == 0) checkCancelled()
                 val index = y * rw + x
                 val color = sourcePixels[index]
-                val isHair = (categories[maskRow + maskX[x]].toInt() and 0xFF) == 1
-                val alpha = coverage[index]
-                if (!isHair || alpha <= 0f) {
+                val alpha = coverage[index] * hairCoverage[index]
+                if (alpha <= 0.001f) {
                     row[x] = color
                     continue
                 }
