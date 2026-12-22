@@ -212,7 +212,7 @@ private val hairColors = listOf(
     "Фиолетовый" to android.graphics.Color.rgb(120, 70, 165)
 )
 
-private data class FaceEffectSettings(val smoothing: Float = 0f, val wrinkleReduction: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val faceSlimming: Float = 0f, val jawSlimming: Float = 0f, val chinLength: Float = 0f, val eyeEnlarge: Float = 0f, val cheekVolume: Float = 0f, val foreheadHeight: Float = 0f, val glassesStyle: Int = -1)
+private data class FaceEffectSettings(val smoothing: Float = 0f, val wrinkleReduction: Float = 0f, val blush: Float = 0f, val lipstick: Float = 0f, val eyeBrightening: Float = 0f, val smile: Float = 0f, val noseSlimming: Float = 0f, val lipPlump: Float = 0f, val cheekLift: Float = 0f, val underEyeBrightening: Float = 0f, val teethWhitening: Float = 0f, val faceSlimming: Float = 0f, val jawSlimming: Float = 0f, val chinLength: Float = 0f, val eyeEnlarge: Float = 0f, val cheekVolume: Float = 0f, val foreheadHeight: Float = 0f, val glassesStyle: Int = -1)
 
 private data class EditorSnapshot(
     val preset: Preset,
@@ -1769,6 +1769,10 @@ private fun FaceStudioApp() {
                             AdjustmentSlider("Осветление глаз", activeSettings.eyeBrightening, 0f..1f, enabled = editorControlsEnabled) { value ->
                                 updateFaceSetting { settings -> settings.copy(eyeBrightening = value.coerceIn(0f, 1f)) }
                             }
+                            AdjustmentSlider("Отбеливание зубов", activeSettings.teethWhitening, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                updateFaceSetting { settings -> settings.copy(teethWhitening = value.coerceIn(0f, 1f)) }
+                            }
+                            Text("Осветляются только светлые нейтральные участки внутри контура рта. Если зубы не видны или контур не распознан, эффект не применяется.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             Text(if (selectedFaceIndex == -1) "Макияж применяется ко всем лицам." else "Макияж применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -2089,8 +2093,9 @@ private fun FaceStudioApp() {
                                             renderExportBitmap(
                                                 sourcePhoto, exportPreset, exportBrightness, exportSaturation, exportWarmth,
                                                 exportFaces, exportFaceSettings, exportMask, exportBlur, exportHairMask,
-                                                exportHairColor, exportHairSmoothness, exportHairShine, exportDetail
-                                            ) { renderContext.ensureActive() }.also { exportResult = it }
+                                                exportHairColor, exportHairSmoothness, exportHairShine, exportDetail,
+                                                checkCancelled = { renderContext.ensureActive() }
+                                            ).also { exportResult = it }
                                         }
                                         currentCoroutineContext().ensureActive()
                                         val saved = try {
@@ -2396,6 +2401,58 @@ private fun applyUnderEyeBrightening(
     }
 }
 
+/**
+ * Gently brightens only neutral, already-bright pixels inside the detected inner-lip
+ * polygon. Dark mouth areas, lips and skin are left untouched to avoid a painted smile.
+ */
+private fun applyTeethWhitening(
+    pixels: IntArray,
+    width: Int,
+    height: Int,
+    face: FaceGeometry,
+    amount: Float,
+    checkCancelled: () -> Unit = {}
+) {
+    val strength = amount.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+    if (strength <= 0.001f) return
+    val upperInner = face.getContour(FaceContour.UPPER_LIP_BOTTOM).orEmpty()
+    val lowerInner = face.getContour(FaceContour.LOWER_LIP_TOP).orEmpty()
+    if (upperInner.size < 3 || lowerInner.size < 3) return
+    val mouthPolygon = upperInner + lowerInner.asReversed()
+    val minX = mouthPolygon.minOf { it.x }.toInt().coerceIn(0, width - 1)
+    val maxX = mouthPolygon.maxOf { it.x }.toInt().coerceIn(0, width - 1)
+    val minY = mouthPolygon.minOf { it.y }.toInt().coerceIn(0, height - 1)
+    val maxY = mouthPolygon.maxOf { it.y }.toInt().coerceIn(0, height - 1)
+    if (maxX <= minX || maxY <= minY) return
+
+    for (y in minY..maxY) {
+        if ((y - minY) % 4 == 0) checkCancelled()
+        for (x in minX..maxX) {
+            if ((x - minX) % 64 == 0) checkCancelled()
+            if (!pointInsidePolygon(x.toFloat() + 0.5f, y.toFloat() + 0.5f, mouthPolygon)) continue
+            val offset = y * width + x
+            val color = pixels[offset]
+            val red = android.graphics.Color.red(color).toFloat()
+            val green = android.graphics.Color.green(color).toFloat()
+            val blue = android.graphics.Color.blue(color).toFloat()
+            val luminance = 0.299f * red + 0.587f * green + 0.114f * blue
+            val chroma = maxOf(red, green, blue) - minOf(red, green, blue)
+            // Teeth tend to be both brighter and less saturated than gums, lips and the
+            // dark oral cavity. Fade the operation out rather than hard-thresholding.
+            val brightnessGate = ((luminance - 88f) / 105f).coerceIn(0f, 1f)
+            val neutralGate = (1f - chroma / 105f).coerceIn(0f, 1f)
+            val alpha = strength * 0.52f * brightnessGate * neutralGate
+            if (alpha <= 0.004f) continue
+            val targetLuminance = luminance + (255f - luminance) * 0.24f
+            pixels[offset] = android.graphics.Color.rgb(
+                (red + (targetLuminance - red) * alpha).toInt().coerceIn(0, 255),
+                (green + (targetLuminance - green) * alpha).toInt().coerceIn(0, 255),
+                (blue + (targetLuminance - blue) * alpha).toInt().coerceIn(0, 255)
+            )
+        }
+    }
+}
+
 private fun applyCheekBlush(
     pixels: IntArray,
     width: Int,
@@ -2479,6 +2536,8 @@ private data class FaceGeometry(
             FaceContour.LEFT_EYE,
             FaceContour.RIGHT_EYE,
             FaceContour.UPPER_LIP_TOP,
+            FaceContour.UPPER_LIP_BOTTOM,
+            FaceContour.LOWER_LIP_TOP,
             FaceContour.LOWER_LIP_BOTTOM,
             FaceContour.NOSE_BRIDGE,
             FaceContour.NOSE_BOTTOM
@@ -2539,6 +2598,7 @@ private fun applyFaceEffects(
             lipPlump = safeAmount(effect.lipPlump),
             cheekLift = safeAmount(effect.cheekLift),
             underEyeBrightening = safeAmount(effect.underEyeBrightening),
+            teethWhitening = safeAmount(effect.teethWhitening),
             faceSlimming = safeAmount(effect.faceSlimming),
             jawSlimming = safeAmount(effect.jawSlimming),
             chinLength = safeAmount(effect.chinLength),
@@ -2547,7 +2607,7 @@ private fun applyFaceEffects(
             foreheadHeight = safeAmount(effect.foreheadHeight)
         )
     }
-    if (safeSettings.none { it.smoothing > 0f || it.wrinkleReduction > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.faceSlimming > 0f || it.jawSlimming > 0f || it.chinLength > 0f || it.eyeEnlarge > 0f || it.cheekVolume > 0f || it.foreheadHeight > 0f || it.glassesStyle >= 0 }) return source
+    if (safeSettings.none { it.smoothing > 0f || it.wrinkleReduction > 0f || it.blush > 0f || it.lipstick > 0f || it.eyeBrightening > 0f || it.smile > 0f || it.noseSlimming > 0f || it.lipPlump > 0f || it.cheekLift > 0f || it.underEyeBrightening > 0f || it.teethWhitening > 0f || it.faceSlimming > 0f || it.jawSlimming > 0f || it.chinLength > 0f || it.eyeEnlarge > 0f || it.cheekVolume > 0f || it.foreheadHeight > 0f || it.glassesStyle >= 0 }) return source
     val needsImmutableSourcePixels = safeSettings.any { it.smoothing > 0f || it.wrinkleReduction > 0f || it.eyeBrightening > 0f }
     val pixels = IntArray(pixelCount.toInt())
     source.getPixels(pixels, 0, width, 0, 0, width, height)
@@ -2845,10 +2905,13 @@ private fun applyFaceEffects(
             applyCheekLift(result, width, height, face, FaceContour.LEFT_CHEEK, bounds, effect.cheekLift, checkCancelled)
             applyCheekLift(result, width, height, face, FaceContour.RIGHT_CHEEK, bounds, effect.cheekLift, checkCancelled)
         }
+        if (effect.teethWhitening > 0f) {
+            applyTeethWhitening(result, width, height, face, effect.teethWhitening, checkCancelled)
+        }
     }
 
     if (safeSettings.any { it.smile > 0f }) {
-        faces.forEachIndexed { index, face ->
+        faceGeometries.forEachIndexed { index, face ->
             checkCancelled()
             val amount = (safeSettings.getOrNull(index)?.smile ?: 0f).coerceIn(0f, 1f)
             if (amount <= 0f) return@forEachIndexed
