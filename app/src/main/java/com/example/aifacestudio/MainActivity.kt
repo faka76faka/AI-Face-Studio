@@ -183,7 +183,7 @@ class MainActivity : ComponentActivity() {
 private data class PortraitMask(val confidence: FloatArray, val width: Int, val height: Int)
 private data class HairMask(val categories: ByteArray, val width: Int, val height: Int)
 private enum class RetouchMode { HEAL, ERASE }
-private enum class SkinTool { HEAL, SMOOTH, EVEN, DODGE, BURN, SHARPEN }
+private enum class SkinTool { HEAL, SMOOTH, EVEN, REDNESS, DODGE, BURN, SHARPEN }
 private class SupersededPreviewException : RuntimeException()
 
 private data class BrushPreviewWork(
@@ -764,6 +764,7 @@ private fun FaceStudioApp() {
                 SkinTool.HEAL to (18f to 0.75f),
                 SkinTool.SMOOTH to (30f to 0.45f),
                 SkinTool.EVEN to (34f to 0.38f),
+                SkinTool.REDNESS to (28f to 0.42f),
                 SkinTool.DODGE to (24f to 0.35f),
                 SkinTool.BURN to (24f to 0.35f),
                 SkinTool.SHARPEN to (24f to 0.35f)
@@ -1459,6 +1460,8 @@ private fun FaceStudioApp() {
                                                                              skinTextureStroke(work.bitmap, work.faceMask, 256, 256, work.points, work.radius, work.strength, checkCancelled = checkPreviewActive)
                                                                          work.tab == EditorTab.SKIN && work.skinTool == SkinTool.EVEN && work.faceMask != null ->
                                                                              evenSkinToneStroke(work.bitmap, work.faceMask, 256, 256, work.points, work.radius, work.strength, checkCancelled = checkPreviewActive)
+                                                                         work.tab == EditorTab.SKIN && work.skinTool == SkinTool.REDNESS && work.faceMask != null ->
+                                                                             reduceSkinRednessStroke(work.bitmap, work.faceMask, 256, 256, work.points, work.radius, work.strength, checkCancelled = checkPreviewActive)
                                                                          work.tab == EditorTab.SKIN && work.skinTool == SkinTool.DODGE && work.faceMask != null ->
                                                                              skinDodgeBurnStroke(work.bitmap, work.faceMask, 256, 256, work.points, work.radius, work.strength, brighten = true, checkCancelled = checkPreviewActive)
                                                                          work.tab == EditorTab.SKIN && work.skinTool == SkinTool.BURN && work.faceMask != null ->
@@ -1559,6 +1562,8 @@ private fun FaceStudioApp() {
                                                                  skinTextureStroke(base, activeFaceShapeMask, 256, 256, points, radius, activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                              activeTab == EditorTab.SKIN && activeSkinTool == SkinTool.EVEN && activeFaceShapeMask != null ->
                                                                  evenSkinToneStroke(base, activeFaceShapeMask, 256, 256, points, radius, activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
+                                                             activeTab == EditorTab.SKIN && activeSkinTool == SkinTool.REDNESS && activeFaceShapeMask != null ->
+                                                                 reduceSkinRednessStroke(base, activeFaceShapeMask, 256, 256, points, radius, activeBrushStrength, checkCancelled = { renderContext.ensureActive() })
                                                              activeTab == EditorTab.SKIN && activeSkinTool == SkinTool.DODGE && activeFaceShapeMask != null ->
                                                                  skinDodgeBurnStroke(base, activeFaceShapeMask, 256, 256, points, radius, activeBrushStrength, brighten = true, checkCancelled = { renderContext.ensureActive() })
                                                              activeTab == EditorTab.SKIN && activeSkinTool == SkinTool.BURN && activeFaceShapeMask != null ->
@@ -2095,6 +2100,7 @@ private fun FaceStudioApp() {
                                 FilterChip(selected = selectedSkinTool == SkinTool.HEAL, onClick = { selectedSkinTool = SkinTool.HEAL }, label = { Text("Удалить дефекты") }, enabled = editorControlsEnabled)
                                 FilterChip(selected = selectedSkinTool == SkinTool.SMOOTH, onClick = { selectedSkinTool = SkinTool.SMOOTH }, label = { Text("Сгладить текстуру") }, enabled = editorControlsEnabled)
                                 FilterChip(selected = selectedSkinTool == SkinTool.EVEN, onClick = { selectedSkinTool = SkinTool.EVEN }, label = { Text("Выровнять тон") }, enabled = editorControlsEnabled)
+                                FilterChip(selected = selectedSkinTool == SkinTool.REDNESS, onClick = { selectedSkinTool = SkinTool.REDNESS }, label = { Text("Убрать красноту") }, enabled = editorControlsEnabled)
                                 FilterChip(selected = selectedSkinTool == SkinTool.DODGE, onClick = { selectedSkinTool = SkinTool.DODGE }, label = { Text("Осветлить") }, enabled = editorControlsEnabled)
                                 FilterChip(selected = selectedSkinTool == SkinTool.BURN, onClick = { selectedSkinTool = SkinTool.BURN }, label = { Text("Затемнить") }, enabled = editorControlsEnabled)
                                 FilterChip(selected = selectedSkinTool == SkinTool.SHARPEN, onClick = { selectedSkinTool = SkinTool.SHARPEN }, label = { Text("Вернуть текстуру") }, enabled = editorControlsEnabled)
@@ -2102,6 +2108,7 @@ private fun FaceStudioApp() {
                             Text(when (selectedSkinTool) {
                                 SkinTool.SMOOTH -> "Мягко сглаживай мелкую текстуру кожи. Кисть ограничена маской лица и сохраняет естественный цвет."
                                 SkinTool.EVEN -> "Локально выравнивай пятнистый тон кожи. Билатеральное смешивание сохраняет контуры и не затрагивает области вне маски лица."
+                                SkinTool.REDNESS -> "Убирай избыточную красноту точечно, сохраняя яркость и естественный оттенок. Коррекция работает только внутри маски лица."
                                 SkinTool.DODGE -> "Локально осветляй выбранные участки кожи. Яркость плавно затухает к краям кисти, фон не затрагивается."
                                 SkinTool.BURN -> "Локально затемняй участки кожи для мягкой ручной проработки света и теней. Обработка ограничена маской лица."
                                 SkinTool.SHARPEN -> "Верни мелкие детали и микроконтраст на выбранных участках после сильного сглаживания. Кисть не выходит за маску лица."
@@ -2111,6 +2118,7 @@ private fun FaceStudioApp() {
                             AdjustmentSlider(when (selectedSkinTool) {
                                 SkinTool.SMOOTH -> "Сила сглаживания"
                                 SkinTool.EVEN -> "Сила выравнивания тона"
+                                SkinTool.REDNESS -> "Сила коррекции красноты"
                                 SkinTool.DODGE -> "Сила осветления"
                                 SkinTool.BURN -> "Сила затемнения"
                                 SkinTool.SHARPEN -> "Сила восстановления текстуры"

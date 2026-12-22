@@ -242,6 +242,117 @@ internal fun smoothSkinStroke(
     }
 }
 
+/** Selective redness reduction brush, limited to detected facial skin. */
+internal fun reduceSkinRednessStroke(
+    source: Bitmap,
+    faceMask: FloatArray,
+    maskWidth: Int,
+    maskHeight: Int,
+    points: List<Offset>,
+    radius: Float,
+    strength: Float,
+    checkCancelled: () -> Unit = {}
+): Bitmap {
+    if (source.isRecycled || source.width < 1 || source.height < 1 ||
+        faceMask.isEmpty() || maskWidth <= 0 || maskHeight <= 0 ||
+        faceMask.size.toLong() < maskWidth.toLong() * maskHeight.toLong() ||
+        points.isEmpty() || !radius.isFinite() || !strength.isFinite() ||
+        points.any { !it.x.isFinite() || !it.y.isFinite() }) return source
+    val amount = strength.coerceIn(0f, 1f)
+    if (amount <= 0f) return source
+    val w = source.width; val h = source.height
+    val r = radius.coerceIn(2f, min(w, h).toFloat())
+    val safe = clampBrushPoints(points, w, h)
+    val centers = ArrayList<Offset>()
+    centers.add(safe.first())
+    for (i in 1 until safe.size) {
+        if (i % 64 == 0) checkCancelled()
+        val a = safe[i - 1]; val b = safe[i]
+        val distance = kotlin.math.hypot(b.x - a.x, b.y - a.y)
+        val steps = kotlin.math.ceil(distance / (r * 0.30f).coerceAtLeast(1f)).toInt().coerceAtLeast(1)
+        if (steps > MAX_BRUSH_CENTERS - centers.size) {
+            throw IllegalArgumentException("Слишком длинный мазок коррекции покраснения. Разделите его на несколько движений.")
+        }
+        for (step in 1..steps) {
+            val t = step.toFloat() / steps
+            centers.add(Offset(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))
+        }
+    }
+    val pad = kotlin.math.ceil(r.toDouble()).toInt() + 1
+    val left = max(0, (centers.minOf { it.x } - pad).toInt())
+    val right = min(w - 1, (centers.maxOf { it.x } + pad).toInt())
+    val top = max(0, (centers.minOf { it.y } - pad).toInt())
+    val bottom = min(h - 1, (centers.maxOf { it.y } + pad).toInt())
+    val rw = right - left + 1; val rh = bottom - top + 1
+    val area = rw.toLong() * rh.toLong()
+    if (area <= 0L || area > MAX_BRUSH_REGION_PIXELS) {
+        throw IllegalArgumentException("Область коррекции слишком большая. Уменьшите кисть.")
+    }
+    val size = area.toInt()
+    val coverage = ByteArray(size)
+    val radiusSquared = r * r
+    val feather = (r * 0.36f).coerceAtLeast(1f)
+    for (center in centers) {
+        checkCancelled()
+        val x0 = max(left, (center.x - r).toInt()); val x1 = min(right, (center.x + r).toInt())
+        val y0 = max(top, (center.y - r).toInt()); val y1 = min(bottom, (center.y + r).toInt())
+        for (y in y0..y1) {
+            if ((y - y0) % 8 == 0) checkCancelled()
+            for (x in x0..x1) {
+                val dx = x - center.x; val dy = y - center.y
+                val d2 = dx * dx + dy * dy
+                if (d2 >= radiusSquared) continue
+                val t = ((r - sqrt(d2)) / feather).coerceIn(0f, 1f)
+                val a = t * t * (3f - 2f * t) * amount
+                val index = (y - top) * rw + x - left
+                val previous = (coverage[index].toInt() and 0xFF) / 255f
+                coverage[index] = ((1f - (1f - previous) * (1f - a)) * 255f).toInt().coerceIn(0,255).toByte()
+            }
+        }
+    }
+    val pixels = IntArray(size)
+    source.getPixels(pixels, 0, rw, left, top, rw, rh)
+    val face = expandFaceMaskCoverage(faceMask, maskWidth, maskHeight, w, h, left, top, rw, rh, checkCancelled)
+    val output = try { source.copy(Bitmap.Config.ARGB_8888, true) ?: return source }
+    catch (_: OutOfMemoryError) { return source }
+    try {
+        val row = IntArray(rw)
+        for (y in 0 until rh) {
+            if (y % 4 == 0) checkCancelled()
+            for (x in 0 until rw) {
+                val index = y * rw + x
+                val original = pixels[index]
+                val brushAmount = (coverage[index].toInt() and 0xFF) / 255f
+                val faceAmount = (face[index].toInt() and 0xFF) / 255f
+                if (brushAmount <= 0f || faceAmount <= 0f) {
+                    row[x] = original
+                    continue
+                }
+                val red = Color.red(original).toFloat()
+                val green = Color.green(original).toFloat()
+                val blue = Color.blue(original).toFloat()
+                val redExcess = (red - (green + blue) * 0.5f - 7f).coerceAtLeast(0f)
+                val correction = min(redExcess * 0.28f, 30f) * brushAmount * faceAmount * 0.72f
+                if (correction < 0.15f) {
+                    row[x] = original
+                } else {
+                    // Reduce only excess red chroma, then compensate a little in G/B
+                    // so perceived brightness does not collapse into a grey patch.
+                    row[x] = Color.argb(Color.alpha(original),
+                        (red - correction).toInt().coerceIn(0,255),
+                        (green + correction * 0.28f).toInt().coerceIn(0,255),
+                        (blue + correction * 0.20f).toInt().coerceIn(0,255))
+                }
+            }
+            output.setPixels(row, 0, rw, left, top + y, rw, 1)
+        }
+        return output
+    } catch (error: Throwable) {
+        if (!output.isRecycled) output.recycle()
+        throw error
+    }
+}
+
 /** Local skin tone evening: bilateral color correction constrained to the face mask. */
 internal fun evenSkinToneStroke(
     source: Bitmap,
