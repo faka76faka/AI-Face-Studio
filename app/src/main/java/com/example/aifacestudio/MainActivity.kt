@@ -618,6 +618,8 @@ private fun FaceStudioApp() {
             ageModelLoading = true
             try {
                 ageProcessor = withContext(Dispatchers.IO) { FaceAgeProcessor(context) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 Toast.makeText(context, "Не удалось подготовить модель возраста: ${error.localizedMessage ?: "ошибка"}", Toast.LENGTH_LONG).show()
             } finally {
