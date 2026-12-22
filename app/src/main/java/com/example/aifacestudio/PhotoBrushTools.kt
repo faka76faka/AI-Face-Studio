@@ -180,8 +180,6 @@ internal fun healAt(source: Bitmap, x: Float, y: Float, radius: Float): Bitmap {
     val offset = (r * 1.8f).toInt().coerceAtLeast(4)
     val sx = if (cx + offset + r < w) cx + offset else (cx - offset).coerceAtLeast(0)
     val sy = cy.coerceIn(0, h - 1)
-    val out = source.copy(Bitmap.Config.ARGB_8888, true)
-        ?: throw IllegalStateException("Unable to allocate healing brush output bitmap")
     val left = max(0, cx - r.toInt())
     val right = min(w - 1, cx + r.toInt())
     val top = max(0, cy - r.toInt())
@@ -199,43 +197,53 @@ internal fun healAt(source: Bitmap, x: Float, y: Float, radius: Float): Bitmap {
     val patchBottom = max(bottom, sampleBottom)
     val patchWidth = patchRight - patchLeft + 1
     val patchHeight = patchBottom - patchTop + 1
-    val sourcePatch = IntArray(patchWidth * patchHeight)
+    val patchArea = patchWidth.toLong() * patchHeight.toLong()
+    if (patchArea <= 0L || patchArea > MAX_BRUSH_REGION_PIXELS) return source
+    // Allocate all scratch arrays before the output bitmap. An allocation failure
+    // must not strand a full-resolution copy that can never be returned.
+    val sourcePatch = IntArray(patchArea.toInt())
     source.getPixels(sourcePatch, 0, patchWidth, patchLeft, patchTop, patchWidth, patchHeight)
-
     val rowWidth = right - left + 1
     val outputRow = IntArray(rowWidth)
-    val radiusSquared = r * r
-    val featherWidth = r * 0.28f
-    for (py in top..bottom) {
-        val patchRowStart = (py - patchTop) * patchWidth
-        for (px in left..right) {
-            val dx = px - cx
-            val dy = py - cy
-            val distanceSquared = dx * dx + dy * dy
-            val outputIndex = px - left
-            outputRow[outputIndex] = sourcePatch[patchRowStart + px - patchLeft]
-            if (distanceSquared >= radiusSquared) continue
-            // Most pixels in the rectangular brush bounds are outside the circle.
-            // Reject them with squared distance before paying for sqrt().
-            val d = sqrt(distanceSquared.toFloat())
-            val feather = ((r - d) / featherWidth).coerceIn(0f, 1f)
-            val blend = feather * feather * (3f - 2f * feather)
-            val tx = (sx + dx).coerceIn(0, w - 1)
-            val ty = (sy + dy).coerceIn(0, h - 1)
-            val target = sourcePatch[patchRowStart + px - patchLeft]
-            val sample = sourcePatch[(ty - patchTop) * patchWidth + tx - patchLeft]
-            val tr = Color.red(target); val tg = Color.green(target); val tb = Color.blue(target)
-            val sr = Color.red(sample); val sg = Color.green(sample); val sb = Color.blue(sample)
-            outputRow[px - left] = Color.argb(
-                255,
-                (tr + (sr - tr) * blend).toInt().coerceIn(0, 255),
-                (tg + (sg - tg) * blend).toInt().coerceIn(0, 255),
-                (tb + (sb - tb) * blend).toInt().coerceIn(0, 255)
-            )
+    val out = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IllegalStateException("Unable to allocate healing brush output bitmap")
+    try {
+        val radiusSquared = r * r
+        val featherWidth = r * 0.28f
+        for (py in top..bottom) {
+            val patchRowStart = (py - patchTop) * patchWidth
+            for (px in left..right) {
+                val dx = px - cx
+                val dy = py - cy
+                val distanceSquared = dx * dx + dy * dy
+                val outputIndex = px - left
+                outputRow[outputIndex] = sourcePatch[patchRowStart + px - patchLeft]
+                if (distanceSquared >= radiusSquared) continue
+                // Most pixels in the rectangular brush bounds are outside the circle.
+                // Reject them with squared distance before paying for sqrt().
+                val d = sqrt(distanceSquared.toFloat())
+                val feather = ((r - d) / featherWidth).coerceIn(0f, 1f)
+                val blend = feather * feather * (3f - 2f * feather)
+                val tx = (sx + dx).coerceIn(0, w - 1)
+                val ty = (sy + dy).coerceIn(0, h - 1)
+                val target = sourcePatch[patchRowStart + px - patchLeft]
+                val sample = sourcePatch[(ty - patchTop) * patchWidth + tx - patchLeft]
+                val tr = Color.red(target); val tg = Color.green(target); val tb = Color.blue(target)
+                val sr = Color.red(sample); val sg = Color.green(sample); val sb = Color.blue(sample)
+                outputRow[px - left] = Color.argb(
+                    255,
+                    (tr + (sr - tr) * blend).toInt().coerceIn(0, 255),
+                    (tg + (sg - tg) * blend).toInt().coerceIn(0, 255),
+                    (tb + (sb - tb) * blend).toInt().coerceIn(0, 255)
+                )
+            }
+            out.setPixels(outputRow, 0, rowWidth, left, py, rowWidth, 1)
         }
-        out.setPixels(outputRow, 0, rowWidth, left, py, rowWidth, 1)
+        return out
+    } catch (error: Throwable) {
+        if (!out.isRecycled) out.recycle()
+        throw error
     }
-    return out
 }
 
 /** Local liquify warp. Drag inward to gently pull a contour toward the finger. */
