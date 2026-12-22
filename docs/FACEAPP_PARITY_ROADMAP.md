@@ -542,3 +542,11 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Added a feathered shine brush that works only on pixels classified as hair by the segmentation mask.
 - The brush preserves the existing strand hue, applies a restrained luminance lift, interpolates fast pointer movement, and checks cancellation during rasterization.
 - Added brush strength and radius controls alongside the existing global hair shine slider.
+
+
+## Nose and lip geometry batch
+
+- Added a nose-tip lift adjustment driven by ML Kit's detected lower-nose contour; it safely skips when the contour is incomplete.
+- Added independent lip-width shaping using the detected upper/lower outer lip contours. The existing lip-volume adjustment remains separate.
+- Both adjustments are stored per face, sanitized before rendering, and use the existing bounded local warp with cancellation checks.
+- These geometry effects require real-photo review for naturalness and contour stability.
