@@ -445,9 +445,9 @@ private enum class EditorTab(val title: String, val icon: String) {
 }
 
 @Composable
-private fun EditorToolTile(item: EditorTab, selected: Boolean, onClick: () -> Unit) {
+private fun EditorToolTile(item: EditorTab, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.width(72.dp).height(78.dp).clickable(onClick = onClick)
+        modifier = Modifier.width(72.dp).height(78.dp).clickable(enabled = enabled, onClick = onClick)
             .semantics {
                 contentDescription = if (selected) "Категория ${item.title}, выбрана" else "Категория ${item.title}"
             },
@@ -1527,7 +1527,11 @@ private fun FaceStudioApp() {
                     horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     EditorTab.entries.forEach { item ->
-                        EditorToolTile(item = item, selected = tab == item) { tab = item }
+                        EditorToolTile(
+                            item = item,
+                            selected = tab == item,
+                            enabled = !busy && !brushBusy && !segmentationBusy && !hairBusy && !ageBusy
+                        ) { tab = item }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
