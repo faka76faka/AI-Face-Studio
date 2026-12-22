@@ -71,7 +71,7 @@ Visible examples include Impression presets Original, Hollywood 2, Kiss, Movie; 
 - The retouch/healing brush reads and writes only the stroke bounding region instead of scanning every row across the full photo. Clone samples come from the immutable source image, and overlapping brush dabs are accumulated before blending, reducing order-dependent smearing and repeated blending along continuous strokes. The full-resolution output bitmap is still copied for safe undo/history.
 
 - Hair polish now uses edge-aware, hair-mask-only neighbourhood sampling: background/skin pixels are excluded from smoothing, and shine is feathered near the segmentation boundary to reduce colour bleed around flyaways.
-- Android app version is 0.9.22 (versionCode 33); retouch now has both healing and a feathered restore/erase mode that restores original pixels under the brush; live brush preview uses a single worker with a latest-only pending request, so pointer events are coalesced instead of spawning concurrent CPU bitmap jobs or dropping the newest finger position. On release, the final full-resolution stroke waits for the preview worker to finish before processing, avoiding competing bitmap operations. Added a glasses category with four face-landmark-aligned frame styles (classic, sunglasses, thin, oval), per-face selection, and removal. Oval frames now follow the eye-line angle and temple arms extend toward the correct image-side of each eye. These are geometric overlays, not a generative try-on model. The integrated build includes editor transactions, contour-based makeup and face-shape adjustments, memory optimizations, and selected-face shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
+- Android app version is 0.9.24 (versionCode 36); retouch now has both healing and a feathered restore/erase mode that restores original pixels under the brush; live brush preview uses a single worker with a latest-only pending request, so pointer events are coalesced instead of spawning concurrent CPU bitmap jobs or dropping the newest finger position. On release, the final full-resolution stroke waits for the preview worker to finish before processing, avoiding competing bitmap operations. Added a glasses category with four face-landmark-aligned frame styles (classic, sunglasses, thin, oval), per-face selection, and removal. Oval frames now follow the eye-line angle and temple arms extend toward the correct image-side of each eye. These are geometric overlays, not a generative try-on model. The integrated build includes editor transactions, contour-based makeup and face-shape adjustments, memory optimizations, and selected-face shape brush. Keep history compact to limit full-resolution bitmap retention on 8 GB devices.
 
 ## Product scope decision — hairstyle generation and excluded features
 
@@ -484,3 +484,15 @@ Based on the supplied reference video and current official FaceApp feature descr
 - Photo zoom/pan and brush coordinates remain aligned.
 - Every visible effect must perform a real operation, have a clear processing state, and support undo/reset as appropriate.
 - Keep the gender transformation feature excluded per the user's prior decision.
+
+
+## Integrated release-hardening batch — December 2026
+
+- Gallery decode checks cancellation between metadata, bounds, sampling, decode, and EXIF transform stages. A decoded candidate remains explicitly owned until the new photo is published; cancelled or failed imports recycle unpublished bitmaps.
+- Face detection publishes results and clears its busy indicator only when the detected bitmap is still the active source. ML Kit tasks cannot be interrupted after submission, so stale callbacks are ignored rather than allowed to mutate the new editor session.
+- Lazy FRAN session initialization retains ownership across the IO dispatcher handoff and closes an ONNX processor if composition cancellation occurs before publication.
+- Age rendering is tracked as a photo-scoped job. Switching photos cancels the previous render, rejects stale output, and releases unpublished intermediate bitmaps.
+- Brush finalization is tracked as a photo-scoped job. Old strokes cannot overwrite a newly selected photo, clear its preview, or release the new job's busy state. Bitmap ownership is retained across dispatcher cancellation boundaries.
+- Export retains explicit ownership of the generated full-resolution bitmap across the dispatcher handoff and recycles it if saving is cancelled before completion.
+- CI now verifies the APK package ID, version code/name, inclusion of the hair and FRAN models, presence of ARM64 native libraries, and absence of non-ARM64 native libraries before uploading the artifact.
+- These are source-level lifecycle protections and package-integrity checks. They do not replace physical-device profiling, photo-quality review, or interaction testing.
