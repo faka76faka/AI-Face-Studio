@@ -174,6 +174,34 @@ class HairBrushPipelineRegressionTest {
         source.recycle()
     }
 
+
+    @Test
+    fun flyawayCleanupRespectsDetectedFaceProtectionMask() {
+        val source = patternedPhoto()
+        val hair = ByteArray(32 * 32) { 1 }
+        val face = FloatArray(32 * 32) { index ->
+            val x = index % 32
+            val y = index / 32
+            if (x in 12..20 && y in 12..20) 1f else 0f
+        }
+        val before = source.getPixel(16, 16)
+        val result = healStroke(
+            source,
+            listOf(Offset(10f, 16f), Offset(22f, 16f)),
+            radius = 7f,
+            hairCategories = hair,
+            hairMaskWidth = 32,
+            hairMaskHeight = 32,
+            faceProtectionMask = face,
+            faceMaskWidth = 32,
+            faceMaskHeight = 32,
+            strength = 0.9f
+        )
+        assertEquals("Flyaway cleanup must not alter protected face pixels", before, result.getPixel(16, 16))
+        if (result !== source) result.recycle()
+        source.recycle()
+    }
+
     @Test
     fun cancelledHairBrushDoesNotReturnPartialOutput() {
         val source = patternedPhoto()
