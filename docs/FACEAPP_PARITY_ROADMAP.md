@@ -504,3 +504,12 @@ Based on the supplied reference video and current official FaceApp feature descr
 - A new gesture is rejected while any of those operations is active.
 - If a heavyweight operation begins during an active drag, Compose restarts the pointer-input handler; the existing cancellation path invalidates queued preview work and releases temporary preview bitmaps after their workers finish.
 - This closes a UI-level path where a canvas gesture could previously start even though the corresponding action buttons were disabled. It is a concurrency/interaction guard, not a claim of measured rendering performance.
+
+## Face preview scaling and natural teeth whitening (December 2026)
+
+- Face-effect previews now render against a bounded 1280 px longest-edge bitmap. ML Kit face bounds, eye/mouth landmarks and supported contours are transformed into the same preview coordinate space; the final saved image continues to use the original full-resolution geometry.
+- Smile deformation and glasses overlays use the same scaled geometry adapter as the other face effects, avoiding mixed source/preview coordinates.
+- Added a restrained teeth-whitening control to Makeup. It uses the detected inner upper/lower lip contours and only lifts already-bright, relatively neutral pixels inside that polygon. Dark mouth areas, lips and surrounding skin are intentionally left alone.
+- If inner-mouth contours are missing or the teeth are not visible, the whitening operation safely does nothing rather than painting a generic white strip.
+- CI compilation and APK packaging are required before this change is build-verified. The appearance of whitening, contour stability, and preview responsiveness still require visual testing on Xiaomi Pad 8 and Redmi Note 14.
+
