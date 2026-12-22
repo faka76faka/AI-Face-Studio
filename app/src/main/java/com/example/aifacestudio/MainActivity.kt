@@ -1383,19 +1383,19 @@ private fun FaceStudioApp() {
                                             // Reading strokeBase after join could accidentally adopt a newer stroke.
                                             val sourceBitmap = strokeBase
                                             val untouchedBitmap = original
+                                            // Retain this gesture's preview references before another gesture
+                                            // can replace the shared fields while cleanup is waiting for jobs.
+                                            val previewBitmapToRelease = previewBase
+                                            val previewOriginalToRelease = previewOriginal
                                             scope.launch {
                                                 previewToJoin?.join()
                                                 setupToJoin?.join()
-                                                if (sourceBitmap != null) {
-                                                    val previewBitmapToRelease = previewBase.takeIf { strokeBase === sourceBitmap }
-                                                    val previewOriginalToRelease = previewOriginal.takeIf { strokeBase === sourceBitmap }
-                                                    if (previewBitmapToRelease != null && previewBitmapToRelease !== sourceBitmap && !previewBitmapToRelease.isRecycled) previewBitmapToRelease.recycle()
-                                                    if (previewOriginalToRelease != null && previewOriginalToRelease !== untouchedBitmap && previewOriginalToRelease !== previewBitmapToRelease && !previewOriginalToRelease.isRecycled) previewOriginalToRelease.recycle()
-                                                    if (strokeBase === sourceBitmap) {
-                                                        if (previewBase === previewBitmapToRelease) previewBase = null
-                                                        if (previewOriginal === previewOriginalToRelease) previewOriginal = null
-                                                        strokeBase = null
-                                                    }
+                                                if (previewBitmapToRelease != null && previewBitmapToRelease !== sourceBitmap && !previewBitmapToRelease.isRecycled) previewBitmapToRelease.recycle()
+                                                if (previewOriginalToRelease != null && previewOriginalToRelease !== untouchedBitmap && previewOriginalToRelease !== previewBitmapToRelease && !previewOriginalToRelease.isRecycled) previewOriginalToRelease.recycle()
+                                                if (sourceBitmap != null && strokeBase === sourceBitmap) {
+                                                    if (previewBase === previewBitmapToRelease) previewBase = null
+                                                    if (previewOriginal === previewOriginalToRelease) previewOriginal = null
+                                                    strokeBase = null
                                                 }
                                             }
                                         }
@@ -1410,20 +1410,20 @@ private fun FaceStudioApp() {
                                         previewSequence.incrementAndGet()
                                         val sourceBitmap = strokeBase
                                         val untouchedBitmap = original
+                                        // Capture before suspension: a following gesture may replace
+                                        // the shared preview fields, but these bitmaps still belong here.
+                                        val previewBitmapToRelease = previewBase
+                                        val previewOriginalToRelease = previewOriginal
                                         scope.launch {
                                             cancelledPreviewJob?.join()
                                             cancelledSetupJob?.join()
+                                            if (previewBitmapToRelease != null && previewBitmapToRelease !== sourceBitmap && !previewBitmapToRelease.isRecycled) previewBitmapToRelease.recycle()
+                                            if (previewOriginalToRelease != null && previewOriginalToRelease !== untouchedBitmap && previewOriginalToRelease !== previewBitmapToRelease && !previewOriginalToRelease.isRecycled) previewOriginalToRelease.recycle()
                                             if (sourceBitmap != null && strokeBase === sourceBitmap) {
-                                                val previewBitmapToRelease = previewBase
-                                                val previewOriginalToRelease = previewOriginal
-                                                if (previewBitmapToRelease != null && previewBitmapToRelease !== sourceBitmap && !previewBitmapToRelease.isRecycled) previewBitmapToRelease.recycle()
-                                                if (previewOriginalToRelease != null && previewOriginalToRelease !== untouchedBitmap && previewOriginalToRelease !== previewBitmapToRelease && !previewOriginalToRelease.isRecycled) previewOriginalToRelease.recycle()
-                                                if (strokeBase === sourceBitmap) {
-                                                    livePreview = null
-                                                    previewBase = null
-                                                    previewOriginal = null
-                                                    strokeBase = null
-                                                }
+                                                if (previewBase === previewBitmapToRelease) previewBase = null
+                                                if (previewOriginal === previewOriginalToRelease) previewOriginal = null
+                                                livePreview = null
+                                                strokeBase = null
                                             }
                                         }
                                     }
