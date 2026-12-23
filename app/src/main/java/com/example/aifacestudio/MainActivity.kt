@@ -542,12 +542,10 @@ private fun BeautyPresetCard(
             generatedPreview?.takeIf { it !== photo && !it.isRecycled }?.recycle()
         }
     }
+    // Compose's BitmapPainter may retain the native bitmap beyond a state change
+    // until the previous frame is disposed. Do not recycle UI-published previews
+    // from composition disposal; let the last ImageBitmap reference be collected.
     val preview = previewState.value
-    DisposableEffect(preview) {
-        onDispose {
-            preview?.let { if (!it.isRecycled) it.recycle() }
-        }
-    }
     Card(
         modifier = Modifier.width(104.dp).clickable(enabled = enabled, onClick = onClick)
             .semantics { contentDescription = if (selected) "Эффект ${preset.title}, выбран" else "Эффект ${preset.title}" },
@@ -1835,14 +1833,9 @@ private fun FaceStudioApp() {
                                 }
                             }
                         }
+                        // A Bitmap handed to Compose belongs to the displayed frame.
+                        // Explicit recycle here races BitmapPainter during recomposition.
                         val previewBitmap = rendered ?: photo
-                        DisposableEffect(previewBitmap, photo, renderSource) {
-                            onDispose {
-                                if (previewBitmap !== photo && previewBitmap !== renderSource && !previewBitmap.isRecycled) {
-                                    previewBitmap.recycle()
-                                }
-                            }
-                        }
                         if (previewBitmap != null) Image(
                             bitmap = previewBitmap.asImageBitmap(),
                             contentDescription = "Предпросмотр фотографии",
@@ -4962,12 +4955,9 @@ private fun FaceSelector(
                         generatedThumbnail?.takeIf { it !== bitmap && !it.isRecycled }?.recycle()
                     }
                 }
+                // The thumbnail is exposed to Compose's BitmapPainter. Let GC
+                // reclaim it after the painter and its ImageBitmap are unreachable.
                 val thumbnail = thumbnailState.value
-                DisposableEffect(thumbnail, bitmap) {
-                    onDispose {
-                        thumbnail?.takeIf { it !== bitmap && !it.isRecycled }?.recycle()
-                    }
-                }
                 FilterChip(
                     selected = selectedIndex == index,
                     onClick = { onSelect(index) },
@@ -5530,12 +5520,9 @@ private fun FaceDetectionPanel(
             generated?.takeIf { it !== bitmap && !it.isRecycled }?.recycle()
         }
     }
+    // This bitmap is rendered by Compose. Do not recycle it from DisposableEffect:
+    // the previous frame's painter can still be drawing during disposal.
     val mappedBitmap = mappedBitmapState.value
-    DisposableEffect(mappedBitmap) {
-        onDispose {
-            mappedBitmap?.takeIf { it !== bitmap && !it.isRecycled }?.recycle()
-        }
-    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
