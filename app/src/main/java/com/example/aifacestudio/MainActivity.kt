@@ -602,16 +602,16 @@ private enum class ExportFormat(val label: String, val extension: String, val mi
 }
 
 private enum class EditorTab(val title: String, val icon: String) {
-    LOOKS("Впечатление", "✧"),
+    LOOKS("Образы", "✧"),
     HAIR("Волосы", "⌁"),
-    SHAPE("Размеры", "◉"),
+    SHAPE("Лицо", "◉"),
     MAKEUP("Макияж", "✿"),
     SKIN("Кожа", "◌"),
     SMILES("Улыбка", "☺"),
     HAIR_COLOR("Цвет волос", "◒"),
     AGE("Возраст", "◷"),
     GLASSES("Очки", "◇"),
-    RETOUCH("Ретушь", "✎"),
+    RETOUCH("Кисть", "✎"),
     LIGHT("Свет", "☼"),
     COLOR("Цвет", "◐"),
     FILTERS("Фильтры", "▧"),
@@ -624,23 +624,23 @@ private enum class EditorTab(val title: String, val icon: String) {
 @Composable
 private fun EditorToolTile(item: EditorTab, selected: Boolean, enabled: Boolean = true, tileWidth: Dp = 72.dp, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.width(tileWidth).height(78.dp).clickable(enabled = enabled, onClick = onClick)
+        modifier = Modifier.width(tileWidth).height(58.dp).clickable(enabled = enabled, onClick = onClick)
             .semantics {
                 contentDescription = if (!enabled) "Категория ${item.title}, временно недоступна" else if (selected) "Категория ${item.title}, выбрана" else "Категория ${item.title}"
                 this.selected = selected
             },
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         border = if (selected) androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFF756BE8)) else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8EAF1)),
         colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFFF0EFFF) else Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 2.dp else 0.dp)
     ) {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 7.dp),
+            Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Box(
-                Modifier.size(34.dp).background(
+                Modifier.size(27.dp).background(
                     if (selected) Color(0xFFE2DFFF) else Color(0xFFF3F4F8),
                     CircleShape
                 ),
@@ -648,15 +648,15 @@ private fun EditorToolTile(item: EditorTab, selected: Boolean, enabled: Boolean 
             ) {
                 Text(
                     item.icon,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     color = if (selected) Color(0xFF5148C8) else Color(0xFF596276),
                     fontWeight = FontWeight.SemiBold
                 )
             }
-            Spacer(Modifier.height(5.dp))
+            Spacer(Modifier.height(2.dp))
             Text(
                 item.title,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                 color = if (selected) Color(0xFF5148C8) else Color(0xFF596276),
                 maxLines = 1,
                 textAlign = TextAlign.Center
@@ -673,7 +673,16 @@ private fun FaceStudioApp() {
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var selected by remember { mutableStateOf(Preset.ORIGINAL) }
     var tab by remember { mutableStateOf(EditorTab.LOOKS) }
-    val visibleTabs = remember { EditorTab.entries.filter { it != EditorTab.FILTERS } }
+    // Keep the main navigation focused on portrait editing. Technical photo controls
+    // and disabled tools are kept out of the primary FaceApp-style category strip.
+    val visibleTabs = remember {
+        listOf(
+            EditorTab.LOOKS, EditorTab.SKIN, EditorTab.HAIR, EditorTab.SHAPE,
+            EditorTab.MAKEUP, EditorTab.SMILES, EditorTab.HAIR_COLOR,
+            EditorTab.AGE, EditorTab.RETOUCH, EditorTab.AI,
+            EditorTab.TRANSFORM, EditorTab.FRAME
+        )
+    }
     val categoryListState = rememberLazyListState()
     LaunchedEffect(tab) { categoryListState.animateScrollToItem(visibleTabs.indexOf(tab).coerceAtLeast(0)) }
     var previewZoom by remember { mutableFloatStateOf(1f) }
@@ -1357,7 +1366,8 @@ private fun FaceStudioApp() {
         ) { padding ->
             BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
                 val expandedLayout = maxWidth >= 600.dp
-                val panelMaxHeight = maxHeight * 0.48f
+                // Give the portrait priority; the bottom editor remains compact and scrollable.
+                val panelMaxHeight = maxHeight * 0.40f
                 Column(
                     Modifier.fillMaxSize()
                         .padding(horizontal = if (expandedLayout) 18.dp else 8.dp, vertical = 4.dp),
@@ -1908,8 +1918,13 @@ private fun FaceStudioApp() {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("ИНСТРУМЕНТЫ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                            Text("Обработка на устройстве", color = Color(0xFF39835C), style = MaterialTheme.typography.labelSmall)
+                            Text(tab.title.uppercase(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (tab == EditorTab.LOOKS) "Выбери образ" else "Проведи пальцем по фото или выбери эффект",
+                                color = Color(0xFF687386),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1
+                            )
                         }
                         Spacer(Modifier.height(5.dp))
                         LazyRow(
@@ -1920,13 +1935,13 @@ private fun FaceStudioApp() {
                         ) {
                             items(visibleTabs, key = { it.name }) { item ->
                                 EditorToolTile(item = item, selected = tab == item, enabled = editorControlsEnabled,
-                                    tileWidth = if (expandedLayout) 84.dp else 68.dp) { tab = item }
+                                    tileWidth = if (expandedLayout) 72.dp else 62.dp) { tab = item }
                             }
                         }
                         Divider(color = Color(0xFFE5E7EF), modifier = Modifier.padding(top = 6.dp))
                         Column(
                             Modifier.fillMaxWidth()
-                                .heightIn(max = (panelMaxHeight - 66.dp).coerceAtLeast(100.dp))
+                                .heightIn(max = (panelMaxHeight - 48.dp).coerceAtLeast(100.dp))
                                 .verticalScroll(rememberScrollState())
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
