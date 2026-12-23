@@ -447,13 +447,13 @@ private data class BeautyPreset(
 
 private val beautyPresets = listOf(
     BeautyPreset("Без изменений", Preset.ORIGINAL, 0f, 1f, 0f, 0f, 0f, 0f, 0f),
-    BeautyPreset("Естественный", Preset.ORIGINAL, 0.015f, 1.02f, 0.015f, 0.28f, 0.05f, 0.03f, 0.10f),
-    BeautyPreset("Гладкая кожа", Preset.ORIGINAL, 0.01f, 1.01f, 0f, 0.78f, 0.02f, 0.02f, 0.08f),
-    BeautyPreset("Свежесть", Preset.ORIGINAL, 0.035f, 1.05f, 0.015f, 0.36f, 0.20f, 0.08f, 0.24f),
-    BeautyPreset("Мягкий макияж", Preset.ORIGINAL, 0.01f, 1.03f, 0.01f, 0.22f, 0.24f, 0.26f, 0.20f),
-    BeautyPreset("Выразительный взгляд", Preset.ORIGINAL, 0.005f, 1.02f, 0f, 0.16f, 0.04f, 0.04f, 0.48f),
-    BeautyPreset("Ровный тон", Preset.ORIGINAL, 0.015f, 1.02f, 0f, 0.58f, 0.10f, 0.05f, 0.12f),
-    BeautyPreset("Нежный румянец", Preset.ORIGINAL, 0.01f, 1.03f, 0.01f, 0.20f, 0.34f, 0.08f, 0.12f)
+    BeautyPreset("Естественный", Preset.ORIGINAL, 0f, 1f, 0f, 0.28f, 0.05f, 0.03f, 0.10f),
+    BeautyPreset("Гладкая кожа", Preset.ORIGINAL, 0f, 1f, 0f, 0.78f, 0.02f, 0.02f, 0.08f),
+    BeautyPreset("Свежесть", Preset.ORIGINAL, 0f, 1f, 0f, 0.36f, 0.20f, 0.08f, 0.24f),
+    BeautyPreset("Мягкий макияж", Preset.ORIGINAL, 0f, 1f, 0f, 0.22f, 0.24f, 0.26f, 0.20f),
+    BeautyPreset("Выразительный взгляд", Preset.ORIGINAL, 0f, 1f, 0f, 0.16f, 0.04f, 0.04f, 0.48f),
+    BeautyPreset("Ровный тон", Preset.ORIGINAL, 0f, 1f, 0f, 0.58f, 0.10f, 0.05f, 0.12f),
+    BeautyPreset("Нежный румянец", Preset.ORIGINAL, 0f, 1f, 0f, 0.20f, 0.34f, 0.08f, 0.12f)
 )
 
 @Composable
@@ -545,8 +545,11 @@ private fun BeautyPresetCard(
     }
 }
 
-private fun mapPreviewPoint(point: Offset, size: IntSize, bitmap: Bitmap): Offset? {
-    if (size.width <= 14 || size.height <= 14) return null
+private fun mapPreviewPoint(
+    point: Offset, size: IntSize, bitmap: Bitmap,
+    zoom: Float = 1f, panX: Float = 0f, panY: Float = 0f
+): Offset? {
+    if (size.width <= 14 || size.height <= 14 || !zoom.isFinite() || zoom <= 0f) return null
     val availableWidth = size.width - 14f
     val availableHeight = size.height - 14f
     val scale = minOf(availableWidth / bitmap.width, availableHeight / bitmap.height)
@@ -555,8 +558,11 @@ private fun mapPreviewPoint(point: Offset, size: IntSize, bitmap: Bitmap): Offse
     val imageHeight = bitmap.height * scale
     val left = (size.width - imageWidth) / 2f
     val top = (size.height - imageHeight) / 2f
-    val x = (point.x - left) / scale
-    val y = (point.y - top) / scale
+    // Reverse the image layer transform so brush strokes stay aligned after pinch zoom.
+    val localX = (point.x - size.width * 0.5f - panX) / zoom + size.width * 0.5f
+    val localY = (point.y - size.height * 0.5f - panY) / zoom + size.height * 0.5f
+    val x = (localX - left) / scale
+    val y = (localY - top) / scale
     return if (x in 0f..(bitmap.width - 1).toFloat() && y in 0f..(bitmap.height - 1).toFloat()) Offset(x, y) else null
 }
 
@@ -1321,16 +1327,14 @@ private fun FaceStudioApp() {
         ) { padding ->
             BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
                 val expandedLayout = maxWidth >= 600.dp
-                val previewHeight = (maxHeight * if (expandedLayout) 0.68f else 0.62f)
-                    .coerceIn(if (expandedLayout) 420.dp else 360.dp, if (expandedLayout) 680.dp else 560.dp)
+                val panelMaxHeight = maxHeight * 0.48f
                 Column(
                     Modifier.fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = if (expandedLayout) 24.dp else 12.dp),
+                        .padding(horizontal = if (expandedLayout) 18.dp else 8.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                 Box(
-                    Modifier.fillMaxWidth().height(previewHeight).padding(top = 4.dp, bottom = 10.dp)
+                    Modifier.fillMaxWidth().weight(1f).padding(top = 2.dp, bottom = 6.dp)
                         .background(Color(0xFFE9ECF4), RoundedCornerShape(22.dp))
                         .onSizeChanged { previewSize = it }
                         .pointerInput(tab, editorControlsEnabled, previewSize) {
@@ -1352,7 +1356,8 @@ private fun FaceStudioApp() {
                                             cropOffsetX = update.offsetX,
                                             cropOffsetY = update.offsetY
                                         )
-                                    } else if (tab != EditorTab.RETOUCH && tab != EditorTab.SKIN && tab != EditorTab.SHAPE && tab != EditorTab.HAIR) {
+                                    } else if (kotlin.math.abs(zoomChange - 1f) > 0.001f) {
+                                        // Pinch zoom is available in every editor tool, including brush modes.
                                         previewZoom = (previewZoom * zoomChange).coerceIn(1f, 5f)
                                         previewPanX = (previewPanX + pan.x).coerceIn(-previewSize.width.toFloat() * 2f, previewSize.width.toFloat() * 2f)
                                         previewPanY = (previewPanY + pan.y).coerceIn(-previewSize.height.toFloat() * 2f, previewSize.height.toFloat() * 2f)
@@ -1458,12 +1463,12 @@ private fun FaceStudioApp() {
                                             val stride = if (path.size > 96) kotlin.math.ceil(path.size / 96f).toInt() else 1
                                             val previewPoints = ArrayList<Offset>((path.size + stride - 1) / stride + 1)
                                             for (index in path.indices step stride) {
-                                                val mapped = mapPreviewPoint(path[index], previewSize, photo) ?: continue
+                                                val mapped = mapPreviewPoint(path[index], previewSize, photo, previewZoom, previewPanX, previewPanY) ?: continue
                                                 previewPoints.add(Offset(mapped.x * previewFactor, mapped.y * previewFactor))
                                             }
                                             // Preserve the exact finger endpoint when the stride does not land on it.
                                             if (path.isNotEmpty() && path.lastIndex % stride != 0) {
-                                                val mapped = mapPreviewPoint(path.last(), previewSize, photo)
+                                                val mapped = mapPreviewPoint(path.last(), previewSize, photo, previewZoom, previewPanX, previewPanY)
                                                 if (mapped != null) previewPoints.add(Offset(mapped.x * previewFactor, mapped.y * previewFactor))
                                             }
                                             if (previewPoints.isNotEmpty()) {
@@ -1577,7 +1582,7 @@ private fun FaceStudioApp() {
                                         val points = if (photo != null) {
                                             val mappedPoints = ArrayList<Offset>(path.size)
                                             for (point in path) {
-                                                mapPreviewPoint(point, previewSize, photo)?.let(mappedPoints::add)
+                                                mapPreviewPoint(point, previewSize, photo, previewZoom, previewPanX, previewPanY)?.let(mappedPoints::add)
                                             }
                                             mappedPoints
                                         } else emptyList()
@@ -1792,6 +1797,10 @@ private fun FaceStudioApp() {
                                     pendingBitmap?.let {
                                         if (it !== photo && it !== renderSource && !it.isRecycled) it.recycle()
                                     }
+                                } catch (_: OutOfMemoryError) {
+                                    // Keep the editor alive if an effect preview cannot be allocated.
+                                    rendered = renderSource
+                                    Toast.makeText(context, "Недостаточно памяти для предпросмотра. Фото оставлено без эффекта.", Toast.LENGTH_LONG).show()
                                 }
                             }
                         }
@@ -1859,1155 +1868,1147 @@ private fun FaceStudioApp() {
                             color = Color(0xFFFFC46B)
                         )
                     }
-                    Surface(
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(start = 7.dp, end = 7.dp, bottom = 7.dp),
-                        color = Color(0xEFFFFFFF),
-                        shape = RoundedCornerShape(18.dp),
-                        shadowElevation = 8.dp,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5E7EF))
-                    ) {
-                        Column(Modifier.padding(vertical = 7.dp)) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    "ИНСТРУМЕНТЫ",
-                                    color = Color(0xFF687386),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    "Обработка на устройстве",
-                                    color = Color(0xFF39835C),
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            LazyRow(
-                                state = categoryListState,
-                                modifier = Modifier.fillMaxWidth(),
-                                contentPadding = PaddingValues(horizontal = 7.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                items(visibleTabs, key = { it.name }) { item ->
-                                    EditorToolTile(
-                                        item = item,
-                                        selected = tab == item,
-                                        enabled = editorControlsEnabled,
-                                        tileWidth = if (expandedLayout) 84.dp else 68.dp
-                                    ) { tab = item }
-                                }
-                            }
-                        }
-                    }
                 }
 
-                when (tab) {
-                    EditorTab.LOOKS -> {
-                        Text("ГОТОВЫЕ ОБРАЗЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(7.dp))
-                        // Compose only visible look cards. Each card builds a filtered
-                        // thumbnail asynchronously, so eagerly composing all twelve
-                        // caused needless image scaling and CPU spikes on tab entry.
+                Surface(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = panelMaxHeight),
+                    color = Color(0xFFF7F8FC),
+                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                    shadowElevation = 10.dp,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5E7EF))
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("ИНСТРУМЕНТЫ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Text("Обработка на устройстве", color = Color(0xFF39835C), style = MaterialTheme.typography.labelSmall)
+                        }
+                        Spacer(Modifier.height(5.dp))
                         LazyRow(
+                            state = categoryListState,
                             modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(beautyPresets, key = { it.title }) { look ->
-                                BeautyPresetCard(
-                                    photo = original,
-                                    preset = look,
-                                    selected = selected == look.base && brightness == look.brightness && saturation == look.saturation && warmth == look.warmth,
-                                    faces = detectedFaces,
-                                    enabled = editorControlsEnabled
-                                ) {
-                                    selected = look.base
-                                    brightness = look.brightness
-                                    saturation = look.saturation
-                                    warmth = look.warmth
-                                    faceSettings = List(detectedFaces.size) {
-                                        FaceEffectSettings(
-                                            smoothing = look.smoothing,
-                                            blush = look.blush,
-                                            lipstick = look.lipstick,
-                                            eyeBrightening = look.eyes
-                                        )
+                            items(visibleTabs, key = { it.name }) { item ->
+                                EditorToolTile(item = item, selected = tab == item, enabled = editorControlsEnabled,
+                                    tileWidth = if (expandedLayout) 84.dp else 68.dp) { tab = item }
+                            }
+                        }
+                        Divider(color = Color(0xFFE5E7EF), modifier = Modifier.padding(top = 6.dp))
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .heightIn(max = (panelMaxHeight - 66.dp).coerceAtLeast(100.dp))
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                    when (tab) {
+                        EditorTab.LOOKS -> {
+                            Text("ГОТОВЫЕ ОБРАЗЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(7.dp))
+                            // Compose only visible look cards. Each card builds a filtered
+                            // thumbnail asynchronously, so eagerly composing all twelve
+                            // caused needless image scaling and CPU spikes on tab entry.
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(beautyPresets, key = { it.title }) { look ->
+                                    BeautyPresetCard(
+                                        photo = original,
+                                        preset = look,
+                                        selected = selected == look.base && brightness == look.brightness && saturation == look.saturation && warmth == look.warmth,
+                                        faces = detectedFaces,
+                                        enabled = editorControlsEnabled
+                                    ) {
+                                        selected = look.base
+                                        // Portrait looks must never recolor the background or the full photo.
+                                        faceSettings = List(detectedFaces.size) {
+                                            FaceEffectSettings(
+                                                smoothing = look.smoothing,
+                                                blush = look.blush,
+                                                lipstick = look.lipstick,
+                                                eyeBrightening = look.eyes
+                                            )
+                                        }
+                                        selectedFaceIndex = -1
                                     }
-                                    selectedFaceIndex = -1
                                 }
                             }
                         }
-                    }
-                    EditorTab.FILTERS -> {
-                        Text("ЦВЕТОВЫЕ ФИЛЬТРЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(7.dp))
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            VISIBLE_PRESETS.forEach { preset ->
-                                FilterChip(selected = selected == preset, onClick = { selected = preset }, label = { Text(preset.title) }, enabled = editorControlsEnabled)
+                        EditorTab.FILTERS -> {
+                            Text("ЦВЕТОВЫЕ ФИЛЬТРЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(7.dp))
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                VISIBLE_PRESETS.forEach { preset ->
+                                    FilterChip(selected = selected == preset, onClick = { selected = preset }, label = { Text(preset.title) }, enabled = editorControlsEnabled)
+                                }
                             }
                         }
-                    }
-                    EditorTab.HAIR -> {
-                        Text("ИНСТРУМЕНТЫ ДЛЯ ВОЛОС", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        if (hairMask == null) {
-                            Text("Сначала распознаём волосы, затем выбираем цвет. Фото остаётся сверху.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                            Button(
-                                onClick = { startHairSegmentation() },
-                                enabled = original != null && editorControlsEnabled && hairSegmenter != null
-                            ) {
-                                if (hairBusy || hairModelLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                else Text("Распознать волосы")
-                            }
-                        } else {
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                HairTool.entries.forEach { tool ->
-                                    Card(
-                                        modifier = Modifier.width(94.dp).height(76.dp).clickable(enabled = editorControlsEnabled) { selectedHairTool = tool }
-                                            .semantics {
-                                                contentDescription = "Инструмент для волос: ${tool.title}"
-                                                this.selected = selectedHairTool == tool
-                                            },
-                                        shape = RoundedCornerShape(14.dp),
-                                        border = if (selectedHairTool == tool) androidx.compose.foundation.BorderStroke(2.dp, Color(0xFF6B63D9)) else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5E8F0)),
-                                        colors = CardDefaults.cardColors(containerColor = if (selectedHairTool == tool) Color(0xFFECEBFF) else Color.White)
-                                    ) {
-                                        Column(Modifier.fillMaxSize().padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                            Text(tool.icon, style = MaterialTheme.typography.titleLarge, color = Color(0xFF5148C8))
-                                            Text(tool.title, style = MaterialTheme.typography.labelSmall, color = Color(0xFF596276), textAlign = TextAlign.Center, maxLines = 2)
+                        EditorTab.HAIR -> {
+                            Text("ИНСТРУМЕНТЫ ДЛЯ ВОЛОС", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            if (hairMask == null) {
+                                Text("Сначала распознаём волосы, затем выбираем цвет. Фото остаётся сверху.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                Button(
+                                    onClick = { startHairSegmentation() },
+                                    enabled = original != null && editorControlsEnabled && hairSegmenter != null
+                                ) {
+                                    if (hairBusy || hairModelLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    else Text("Распознать волосы")
+                                }
+                            } else {
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    HairTool.entries.forEach { tool ->
+                                        Card(
+                                            modifier = Modifier.width(94.dp).height(76.dp).clickable(enabled = editorControlsEnabled) { selectedHairTool = tool }
+                                                .semantics {
+                                                    contentDescription = "Инструмент для волос: ${tool.title}"
+                                                    this.selected = selectedHairTool == tool
+                                                },
+                                            shape = RoundedCornerShape(14.dp),
+                                            border = if (selectedHairTool == tool) androidx.compose.foundation.BorderStroke(2.dp, Color(0xFF6B63D9)) else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5E8F0)),
+                                            colors = CardDefaults.cardColors(containerColor = if (selectedHairTool == tool) Color(0xFFECEBFF) else Color.White)
+                                        ) {
+                                            Column(Modifier.fillMaxSize().padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                                Text(tool.icon, style = MaterialTheme.typography.titleLarge, color = Color(0xFF5148C8))
+                                                Text(tool.title, style = MaterialTheme.typography.labelSmall, color = Color(0xFF596276), textAlign = TextAlign.Center, maxLines = 2)
+                                            }
                                         }
                                     }
                                 }
-                            }
-                            when (selectedHairTool) {
-                                HairTool.VOLUME -> {
-                                    Text("Проведи по корням в направлении, куда нужно добавить объём. Изменения ограничены распознанной областью волос.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                                    AdjustmentSlider("Сила увеличения", brushStrength, 0.10f..0.75f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
-                                    AdjustmentSlider("Размер области", brushSize, 12f..72f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
-                                }
-                                HairTool.VOLUME_REDUCE -> {
-                                    Text("Начинай штрих с внешнего края пышного участка и веди внутрь причёски. Инструмент уменьшает объём в пределах маски волос.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                                    AdjustmentSlider("Сила уменьшения", brushStrength, 0.10f..0.75f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
-                                    AdjustmentSlider("Размер области", brushSize, 12f..72f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
-                                }
-                                HairTool.FLYAWAYS -> {
-                                    Text("Проводи кистью по отдельным торчащим волоскам. Инструмент заменяет их текстурой рядом; лучше работать короткими штрихами.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                                    AdjustmentSlider("Сила удаления", brushStrength, 0.15f..1f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
-                                    AdjustmentSlider("Размер кисти", brushSize, 5f..28f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
-                                }
-                                HairTool.POLISH -> {
-                                    Text("Проводи кистью по участкам волос, которые нужно слегка пригладить. Кожа и фон за пределами маски не затрагиваются.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                                    AdjustmentSlider("Сила приглаживания", brushStrength, 0.10f..0.85f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
-                                    AdjustmentSlider("Размер кисти", brushSize, 8f..56f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
-                                    Text("Общая мягкая обработка всей маски волос. Настройка применяется ко всей распознанной причёске", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                                    AdjustmentSlider("Общее сглаживание волос", hairSmoothness, 0f..1f, enabled = editorControlsEnabled) { hairSmoothness = it }
-                                }
-                                HairTool.SHINE -> {
-                                    Text("Общий блеск всей маски волос и локальная кисть для отдельных прядей. Кисть не выходит за распознанные волосы.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                                    AdjustmentSlider("Общий блеск", hairShine, 0f..1f, enabled = editorControlsEnabled) { hairShine = it }
-                                    AdjustmentSlider("Сила кисти блеска", brushStrength, 0.10f..0.75f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
-                                    AdjustmentSlider("Размер кисти блеска", brushSize, 8f..56f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
-                                }
-                                HairTool.TEXTURE -> {
-                                    Text("Локально подчёркивает естественные пряди и микроконтраст волос. Кожа и фон защищены сегментацией.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                                    AdjustmentSlider("Сила текстуры", brushStrength, 0.10f..0.80f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
-                                    AdjustmentSlider("Размер кисти текстуры", brushSize, 6f..48f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
-                                }
-                                HairTool.DENSITY -> {
-                                    Text("Мягко уплотняет визуально редкие участки и корни, сохраняя яркие блики отдельных прядей. Работает только внутри маски волос.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                                    AdjustmentSlider("Сила плотности", brushStrength, 0.05f..0.45f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
-                                    AdjustmentSlider("Размер кисти плотности", brushSize, 8f..52f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    val defaults = when (selectedHairTool) {
-                                        HairTool.VOLUME -> 28f to 0.55f
-                                        HairTool.VOLUME_REDUCE -> 28f to 0.45f
-                                        HairTool.FLYAWAYS -> 12f to 0.70f
-                                        HairTool.POLISH -> 24f to 0.55f
-                                        HairTool.SHINE -> 28f to 0.55f
-                                        HairTool.TEXTURE -> 20f to 0.55f
-                                        HairTool.DENSITY -> 22f to 0.30f
+                                when (selectedHairTool) {
+                                    HairTool.VOLUME -> {
+                                        Text("Проведи по корням в направлении, куда нужно добавить объём. Изменения ограничены распознанной областью волос.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                        AdjustmentSlider("Сила увеличения", brushStrength, 0.10f..0.75f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
+                                        AdjustmentSlider("Размер области", brushSize, 12f..72f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
                                     }
-                                    brushSize = defaults.first
-                                    brushStrength = defaults.second
-                                    hairBrushSettings = hairBrushSettings + (selectedHairTool to defaults)
-                                },
-                                enabled = editorControlsEnabled,
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Сбросить настройки этой кисти") }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    HairTool.VOLUME_REDUCE -> {
+                                        Text("Начинай штрих с внешнего края пышного участка и веди внутрь причёски. Инструмент уменьшает объём в пределах маски волос.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                        AdjustmentSlider("Сила уменьшения", brushStrength, 0.10f..0.75f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
+                                        AdjustmentSlider("Размер области", brushSize, 12f..72f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
+                                    }
+                                    HairTool.FLYAWAYS -> {
+                                        Text("Проводи кистью по отдельным торчащим волоскам. Инструмент заменяет их текстурой рядом; лучше работать короткими штрихами.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                        AdjustmentSlider("Сила удаления", brushStrength, 0.15f..1f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
+                                        AdjustmentSlider("Размер кисти", brushSize, 5f..28f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
+                                    }
+                                    HairTool.POLISH -> {
+                                        Text("Проводи кистью по участкам волос, которые нужно слегка пригладить. Кожа и фон за пределами маски не затрагиваются.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                        AdjustmentSlider("Сила приглаживания", brushStrength, 0.10f..0.85f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
+                                        AdjustmentSlider("Размер кисти", brushSize, 8f..56f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
+                                        Text("Общая мягкая обработка всей маски волос. Настройка применяется ко всей распознанной причёске", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                        AdjustmentSlider("Общее сглаживание волос", hairSmoothness, 0f..1f, enabled = editorControlsEnabled) { hairSmoothness = it }
+                                    }
+                                    HairTool.SHINE -> {
+                                        Text("Общий блеск всей маски волос и локальная кисть для отдельных прядей. Кисть не выходит за распознанные волосы.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                        AdjustmentSlider("Общий блеск", hairShine, 0f..1f, enabled = editorControlsEnabled) { hairShine = it }
+                                        AdjustmentSlider("Сила кисти блеска", brushStrength, 0.10f..0.75f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
+                                        AdjustmentSlider("Размер кисти блеска", brushSize, 8f..56f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
+                                    }
+                                    HairTool.TEXTURE -> {
+                                        Text("Локально подчёркивает естественные пряди и микроконтраст волос. Кожа и фон защищены сегментацией.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                        AdjustmentSlider("Сила текстуры", brushStrength, 0.10f..0.80f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
+                                        AdjustmentSlider("Размер кисти текстуры", brushSize, 6f..48f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
+                                    }
+                                    HairTool.DENSITY -> {
+                                        Text("Мягко уплотняет визуально редкие участки и корни, сохраняя яркие блики отдельных прядей. Работает только внутри маски волос.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                        AdjustmentSlider("Сила плотности", brushStrength, 0.05f..0.45f, enabled = editorControlsEnabled) { updateHairBrushSettings(strength = it) }
+                                        AdjustmentSlider("Размер кисти плотности", brushSize, 8f..52f, enabled = editorControlsEnabled) { updateHairBrushSettings(size = it) }
+                                    }
+                                }
                                 OutlinedButton(
-                                    onClick = { hairSmoothness = 0f; hairShine = 0f },
+                                    onClick = {
+                                        val defaults = when (selectedHairTool) {
+                                            HairTool.VOLUME -> 28f to 0.55f
+                                            HairTool.VOLUME_REDUCE -> 28f to 0.45f
+                                            HairTool.FLYAWAYS -> 12f to 0.70f
+                                            HairTool.POLISH -> 24f to 0.55f
+                                            HairTool.SHINE -> 28f to 0.55f
+                                            HairTool.TEXTURE -> 20f to 0.55f
+                                            HairTool.DENSITY -> 22f to 0.30f
+                                        }
+                                        brushSize = defaults.first
+                                        brushStrength = defaults.second
+                                        hairBrushSettings = hairBrushSettings + (selectedHairTool to defaults)
+                                    },
                                     enabled = editorControlsEnabled,
-                                    modifier = Modifier.weight(1f)
-                                ) { Text("Сбросить общие эффекты") }
-                                OutlinedButton(
-                                    onClick = { hairMask = null; selectedHairColor = null; hairSmoothness = 0f; hairShine = 0f },
-                                    enabled = editorControlsEnabled,
-                                    modifier = Modifier.weight(1f)
-                                ) { Text("Перераспознать волосы") }
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Сбросить настройки этой кисти") }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { hairSmoothness = 0f; hairShine = 0f },
+                                        enabled = editorControlsEnabled,
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Сбросить общие эффекты") }
+                                    OutlinedButton(
+                                        onClick = { hairMask = null; selectedHairColor = null; hairSmoothness = 0f; hairShine = 0f },
+                                        enabled = editorControlsEnabled,
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Перераспознать волосы") }
+                                }
+                                Text("Окрашивание вынесено в отдельный раздел, чтобы инструменты формы и цвета не смешивались.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                OutlinedButton(onClick = { tab = EditorTab.HAIR_COLOR }, enabled = editorControlsEnabled) { Text("Перейти к цвету волос") }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = editorControlsEnabled && undoStack.isNotEmpty()) { Text("↶ Отменить") }
+                                    OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = editorControlsEnabled && redoStack.isNotEmpty()) { Text("↷ Повторить") }
+                                    TextButton(onClick = { hairSmoothness = 0f; hairShine = 0f; manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }, enabled = editorControlsEnabled) { Text("Сбросить все локальные правки") }
+                                }
+                                Text("Объём, приглаживание и ретушь отдельных волосков работают по распознанной области или кисти. Окрашивание находится в отдельном разделе. Новая форма причёски не подменяется фальшивым эффектом.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             }
-                            Text("Окрашивание вынесено в отдельный раздел, чтобы инструменты формы и цвета не смешивались.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                            OutlinedButton(onClick = { tab = EditorTab.HAIR_COLOR }, enabled = editorControlsEnabled) { Text("Перейти к цвету волос") }
+                        }
+                        EditorTab.HAIR_COLOR -> {
+                            Text("ЦВЕТ ВОЛОС", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            if (hairMask == null) {
+                                Text("Сначала отделим волосы от фона, чтобы окрашивание не затронуло лицо и одежду.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                Button(
+                                    onClick = { startHairSegmentation() },
+                                    enabled = original != null && editorControlsEnabled
+                                ) {
+                                    if (hairBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    else Text("Распознать волосы")
+                                }
+                            } else {
+                                Text("Выбери оттенок. Маска ограничивает окрашивание распознанными волосами.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    hairColors.forEach { (name, color) ->
+                                        Column(
+                                            Modifier.width(72.dp)
+                                                .clickable(enabled = editorControlsEnabled) { selectedHairColor = color }
+                                                .semantics {
+                                                    contentDescription = "Оттенок волос: $name"
+                                                    this.selected = selectedHairColor == color
+                                                },
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Box(Modifier.size(48.dp).background(Color(color), CircleShape), contentAlignment = Alignment.Center) {
+                                                if (selectedHairColor == color) Text("✓", color = Color(0xFF202536), fontWeight = FontWeight.Bold)
+                                            }
+                                            Text(name, color = Color(0xFF596276), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                        }
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { selectedHairColor = null }, enabled = editorControlsEnabled) { Text("Оригинальный цвет") }
+                                    TextButton(onClick = { hairMask = null; selectedHairColor = null }, enabled = editorControlsEnabled) { Text("Сбросить маску") }
+                                }
+                            }
+                        }
+                        EditorTab.RETOUCH -> {
+                            Text("РЕТУШЬ И ВОССТАНОВЛЕНИЕ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(selected = retouchMode == RetouchMode.HEAL, onClick = { retouchMode = RetouchMode.HEAL }, label = { Text("Лечение дефектов") }, enabled = editorControlsEnabled)
+                                FilterChip(selected = retouchMode == RetouchMode.ERASE, onClick = { retouchMode = RetouchMode.ERASE }, label = { Text("Стереть правки") }, enabled = editorControlsEnabled)
+                            }
+                            Text(
+                                if (retouchMode == RetouchMode.HEAL) "Проводи по прыщикам и небольшим пятнам. Кисть берёт текстуру рядом и мягко перекрывает дефект."
+                                else "Возвращает исходные пиксели под кистью, отменяя локальные изменения, включая ретушь, деформацию и эффект возраста. Общие фильтры, макияж и настройки лица сохраняются.",
+                                color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall
+                            )
+                            AdjustmentSlider("Размер кисти", brushSize, 8f..64f, enabled = editorControlsEnabled) { updateRetouchBrushSettings(size = it) }
+                            if (retouchMode == RetouchMode.ERASE) {
+                                AdjustmentSlider("Сила восстановления", brushStrength, 0.1f..1f, enabled = editorControlsEnabled) { updateRetouchBrushSettings(strength = it) }
+                            } else {
+                                AdjustmentSlider("Сила ретуши", brushStrength, 0.15f..1f, enabled = editorControlsEnabled) { updateRetouchBrushSettings(strength = it) }
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = editorControlsEnabled && undoStack.isNotEmpty()) { Text("↶ Отменить") }
                                 OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = editorControlsEnabled && redoStack.isNotEmpty()) { Text("↷ Повторить") }
-                                TextButton(onClick = { hairSmoothness = 0f; hairShine = 0f; manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }, enabled = editorControlsEnabled) { Text("Сбросить все локальные правки") }
+                                TextButton(onClick = { manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }, enabled = editorControlsEnabled) { Text("Сбросить все локальные правки") }
                             }
-                            Text("Объём, приглаживание и ретушь отдельных волосков работают по распознанной области или кисти. Окрашивание находится в отдельном разделе. Новая форма причёски не подменяется фальшивым эффектом.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                         }
-                    }
-                    EditorTab.HAIR_COLOR -> {
-                        Text("ЦВЕТ ВОЛОС", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        if (hairMask == null) {
-                            Text("Сначала отделим волосы от фона, чтобы окрашивание не затронуло лицо и одежду.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                            Button(
-                                onClick = { startHairSegmentation() },
-                                enabled = original != null && editorControlsEnabled
-                            ) {
-                                if (hairBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                else Text("Распознать волосы")
-                            }
-                        } else {
-                            Text("Выбери оттенок. Маска ограничивает окрашивание распознанными волосами.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                hairColors.forEach { (name, color) ->
-                                    Column(
-                                        Modifier.width(72.dp)
-                                            .clickable(enabled = editorControlsEnabled) { selectedHairColor = color }
-                                            .semantics {
-                                                contentDescription = "Оттенок волос: $name"
-                                                this.selected = selectedHairColor == color
-                                            },
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Box(Modifier.size(48.dp).background(Color(color), CircleShape), contentAlignment = Alignment.Center) {
-                                            if (selectedHairColor == color) Text("✓", color = Color(0xFF202536), fontWeight = FontWeight.Bold)
+                        EditorTab.LIGHT -> {
+                            AdjustmentSlider("Яркость", brightness, -0.35f..0.35f, enabled = editorControlsEnabled) { brightness = it }
+                            AdjustmentSlider("Контраст", photoFinish.contrast, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(contrast = it) }
+                            AdjustmentSlider("Света", photoFinish.highlights, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(highlights = it) }
+                            AdjustmentSlider("Тени", photoFinish.shadows, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(shadows = it) }
+                            AdjustmentSlider("Белые", photoFinish.whites, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(whites = it) }
+                            AdjustmentSlider("Чёрные", photoFinish.blacks, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(blacks = it) }
+                            Divider(color = Color(0xFFE8EAF1))
+                            Text("ТОНОВАЯ КРИВАЯ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            AdjustmentSlider("Поднять / углубить тени", photoFinish.shadowLift, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(shadowLift = it) }
+                            AdjustmentSlider("Контраст средних тонов", photoFinish.midtoneContrast, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(midtoneContrast = it) }
+                            AdjustmentSlider("Сжать / раскрыть света", photoFinish.highlightRollOff, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(highlightRollOff = it) }
+                            Divider(color = Color(0xFFE8EAF1))
+                            Text("ФИНИШ ФОТОГРАФИИ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            AdjustmentSlider("Виньетка", photoFinish.vignette, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vignette = it) }
+                            AdjustmentSlider("Центр виньетки по горизонтали", photoFinish.vignetteCenterX, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vignetteCenterX = it) }
+                            AdjustmentSlider("Центр виньетки по вертикали", photoFinish.vignetteCenterY, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vignetteCenterY = it) }
+                            AdjustmentSlider("Форма виньетки", photoFinish.vignetteRoundness, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vignetteRoundness = it) }
+                            AdjustmentSlider("Растушёвка виньетки", photoFinish.vignetteFeather, 0.15f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vignetteFeather = it) }
+                            AdjustmentSlider("Плёночное зерно", photoFinish.grain, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(grain = it) }
+                            AdjustmentSlider("Размер зерна", photoFinish.grainSize, 1f..4f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(grainSize = it) }
+                            AdjustmentSlider("Цветное зерно", photoFinish.grainChroma, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(grainChroma = it) }
+                            AdjustmentSlider("Уменьшить яркостный шум", photoFinish.noiseReduction, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(noiseReduction = it) }
+                            AdjustmentSlider("Уменьшить цветной шум", photoFinish.chromaNoiseReduction, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(chromaNoiseReduction = it) }
+                            Divider(color = Color(0xFFE8EAF1))
+                            Text("ДЕТАЛИ И РЕЗКОСТЬ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            AdjustmentSlider("Чёткость", photoFinish.clarity, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(clarity = it) }
+                            AdjustmentSlider("Резкость", photoFinish.sharpness, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(sharpness = it) }
+                            AdjustmentSlider("Убрать дымку", photoFinish.dehaze, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(dehaze = it) }
+                            AdjustmentSlider("Мягкое свечение", photoFinish.softGlow, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(softGlow = it) }
+                            Divider(color = Color(0xFFE8EAF1))
+                            Text("СВЕТОВЫЕ ГРАДИЕНТЫ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            AdjustmentSlider("Радиальный свет", photoFinish.radialLight, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(radialLight = it) }
+                            AdjustmentSlider("Линейный градиент", photoFinish.linearLight, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(linearLight = it) }
+                            AdjustmentSlider("Цветовой акцент в центре", photoFinish.centerColor, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(centerColor = it) }
+                            AdjustmentSlider("Автоуровни", photoFinish.autoLevels, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(autoLevels = it) }
+                        }
+                        EditorTab.COLOR -> {
+                            AdjustmentSlider("Насыщенность", saturation, 0f..2f, enabled = editorControlsEnabled) { saturation = it }
+                            AdjustmentSlider("Теплота", warmth, -0.5f..0.5f, enabled = editorControlsEnabled) { warmth = it }
+                            AdjustmentSlider("Автобаланс белого", photoFinish.autoWhiteBalance, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(autoWhiteBalance = it) }
+                            AdjustmentSlider("Сочность цвета", photoFinish.vibrance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vibrance = it) }
+                            AdjustmentSlider("Зелёный ↔ пурпурный", photoFinish.tint, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(tint = it) }
+                            AdjustmentSlider("Матовость", photoFinish.fade, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(fade = it) }
+                            Divider(color = Color(0xFFE8EAF1))
+                            Text("ВЫБОРОЧНЫЙ ЦВЕТ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            AdjustmentSlider("Тёплые оттенки и кожа", photoFinish.warmColorSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(warmColorSaturation = it) }
+                            AdjustmentSlider("Зелёные оттенки", photoFinish.greenSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(greenSaturation = it) }
+                            AdjustmentSlider("Синие оттенки", photoFinish.blueSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(blueSaturation = it) }
+                            AdjustmentSlider("Красные оттенки", photoFinish.redSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(redSaturation = it) }
+                            AdjustmentSlider("Бирюзовые оттенки", photoFinish.cyanSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cyanSaturation = it) }
+                            AdjustmentSlider("Фиолетовые оттенки", photoFinish.purpleSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(purpleSaturation = it) }
+                            Divider(color = Color(0xFFE8EAF1))
+                            Text("СДВИГ ОТТЕНКОВ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            AdjustmentSlider("Тёплые оттенки", photoFinish.warmHueShift, -35f..35f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(warmHueShift = it) }
+                            AdjustmentSlider("Зелёные оттенки", photoFinish.greenHueShift, -45f..45f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(greenHueShift = it) }
+                            AdjustmentSlider("Синие оттенки", photoFinish.blueHueShift, -45f..45f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(blueHueShift = it) }
+                            AdjustmentSlider("Красные оттенки", photoFinish.redHueShift, -35f..35f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(redHueShift = it) }
+                            AdjustmentSlider("Бирюзовые оттенки", photoFinish.cyanHueShift, -45f..45f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cyanHueShift = it) }
+                            AdjustmentSlider("Фиолетовые оттенки", photoFinish.purpleHueShift, -45f..45f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(purpleHueShift = it) }
+                            Divider(color = Color(0xFFE8EAF1))
+                            Text("ЦВЕТОВОЙ БАЛАНС", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            AdjustmentSlider("Бирюзовый ↔ красный", photoFinish.cyanRedBalance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cyanRedBalance = it) }
+                            AdjustmentSlider("Пурпурный ↔ зелёный", photoFinish.magentaGreenBalance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(magentaGreenBalance = it) }
+                            AdjustmentSlider("Жёлтый ↔ синий", photoFinish.yellowBlueBalance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(yellowBlueBalance = it) }
+                            Divider(color = Color(0xFFE8EAF1))
+                            Text("КИНОТОНИРОВАНИЕ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            AdjustmentSlider("Холодные тени ↔ тёплые света", photoFinish.splitTone, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(splitTone = it) }
+                            Divider(color = Color(0xFFE8EAF1))
+                            Text("ОТДЕЛЬНАЯ ТОНАЛЬНАЯ КОРРЕКЦИЯ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            AdjustmentSlider("Теплота теней", photoFinish.shadowWarmth, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(shadowWarmth = it) }
+                            AdjustmentSlider("Зелёный ↔ пурпурный в тенях", photoFinish.shadowTint, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(shadowTint = it) }
+                            AdjustmentSlider("Теплота светов", photoFinish.highlightWarmth, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(highlightWarmth = it) }
+                            AdjustmentSlider("Зелёный ↔ пурпурный в светах", photoFinish.highlightTint, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(highlightTint = it) }
+                            Divider(color = Color(0xFFE8EAF1))
+                            Text("СВЕТЛОТА ОТДЕЛЬНЫХ ЦВЕТОВ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            AdjustmentSlider("Светлота кожи и тёплых оттенков", photoFinish.warmLuminance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(warmLuminance = it) }
+                            AdjustmentSlider("Светлота зелёных оттенков", photoFinish.greenLuminance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(greenLuminance = it) }
+                            AdjustmentSlider("Светлота синих оттенков", photoFinish.blueLuminance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(blueLuminance = it) }
+                        }
+                        EditorTab.SKIN -> {
+                            FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = editorControlsEnabled, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
+                            if (detectedFaces.isEmpty()) {
+                                Text("Сначала выбери фотографию, на которой хорошо видно лицо. После распознавания станут доступны настройки кожи.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                AdjustmentSlider("Сглаживание кожи", activeSettings.smoothing, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(smoothing = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Смягчить мелкие морщины", activeSettings.wrinkleReduction, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(wrinkleReduction = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Осветлить область под глазами", activeSettings.underEyeBrightening, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(underEyeBrightening = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Уменьшить покраснения", activeSettings.rednessReduction, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(rednessReduction = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Убрать жирный блеск", activeSettings.shineControl, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(shineControl = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Осветлить белки глаз", activeSettings.eyeWhitesBrightening, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(eyeWhitesBrightening = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Чёткость глаз", activeSettings.eyeClarity, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(eyeClarity = value.coerceIn(0f, 1f)) }
+                                }
+                                Text(if (selectedFaceIndex == -1) "Настройка применяется ко всем найденным лицам." else "Настройка применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                Divider(color = Color(0xFFE8EAF1))
+                                Text("Локальная кисть", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = selectedSkinTool == SkinTool.HEAL, onClick = { selectedSkinTool = SkinTool.HEAL }, label = { Text("Удалить дефекты") }, enabled = editorControlsEnabled)
+                                    FilterChip(selected = selectedSkinTool == SkinTool.SMOOTH, onClick = { selectedSkinTool = SkinTool.SMOOTH }, label = { Text("Сгладить текстуру") }, enabled = editorControlsEnabled)
+                                    FilterChip(selected = selectedSkinTool == SkinTool.EVEN, onClick = { selectedSkinTool = SkinTool.EVEN }, label = { Text("Выровнять тон") }, enabled = editorControlsEnabled)
+                                    FilterChip(selected = selectedSkinTool == SkinTool.REDNESS, onClick = { selectedSkinTool = SkinTool.REDNESS }, label = { Text("Убрать красноту") }, enabled = editorControlsEnabled)
+                                    FilterChip(selected = selectedSkinTool == SkinTool.DODGE, onClick = { selectedSkinTool = SkinTool.DODGE }, label = { Text("Осветлить") }, enabled = editorControlsEnabled)
+                                    FilterChip(selected = selectedSkinTool == SkinTool.BURN, onClick = { selectedSkinTool = SkinTool.BURN }, label = { Text("Затемнить") }, enabled = editorControlsEnabled)
+                                    FilterChip(selected = selectedSkinTool == SkinTool.SHARPEN, onClick = { selectedSkinTool = SkinTool.SHARPEN }, label = { Text("Вернуть текстуру") }, enabled = editorControlsEnabled)
+                                }
+                                Text(when (selectedSkinTool) {
+                                    SkinTool.SMOOTH -> "Мягко сглаживай мелкую текстуру кожи. Кисть ограничена маской лица и сохраняет естественный цвет."
+                                    SkinTool.EVEN -> "Локально выравнивай пятнистый тон кожи. Билатеральное смешивание сохраняет контуры и не затрагивает области вне маски лица."
+                                    SkinTool.REDNESS -> "Убирай избыточную красноту точечно, сохраняя яркость и естественный оттенок. Коррекция работает только внутри маски лица."
+                                    SkinTool.DODGE -> "Локально осветляй выбранные участки кожи. Яркость плавно затухает к краям кисти, фон не затрагивается."
+                                    SkinTool.BURN -> "Локально затемняй участки кожи для мягкой ручной проработки света и теней. Обработка ограничена маской лица."
+                                    SkinTool.SHARPEN -> "Верни мелкие детали и микроконтраст на выбранных участках после сильного сглаживания. Кисть не выходит за маску лица."
+                                    else -> "Проводи по небольшим прыщикам и пятнам. Область обработки ограничена зоной распознанного лица."
+                                }, color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                AdjustmentSlider("Размер кисти", brushSize, 8f..64f, enabled = editorControlsEnabled) { updateSkinBrushSettings(size = it) }
+                                AdjustmentSlider(when (selectedSkinTool) {
+                                    SkinTool.SMOOTH -> "Сила сглаживания"
+                                    SkinTool.EVEN -> "Сила выравнивания тона"
+                                    SkinTool.REDNESS -> "Сила коррекции красноты"
+                                    SkinTool.DODGE -> "Сила осветления"
+                                    SkinTool.BURN -> "Сила затемнения"
+                                    SkinTool.SHARPEN -> "Сила восстановления текстуры"
+                                    else -> "Сила удаления дефектов"
+                                }, brushStrength, 0.15f..1f, enabled = editorControlsEnabled) { updateSkinBrushSettings(strength = it) }
+                                OutlinedButton(
+                                    onClick = {
+                                        val defaults = when (selectedSkinTool) {
+                                            SkinTool.HEAL -> 18f to 0.75f
+                                            SkinTool.SMOOTH -> 30f to 0.45f
+                                            SkinTool.EVEN -> 34f to 0.38f
+                                            SkinTool.REDNESS -> 28f to 0.42f
+                                            SkinTool.DODGE -> 24f to 0.35f
+                                            SkinTool.BURN -> 24f to 0.35f
+                                            SkinTool.SHARPEN -> 24f to 0.35f
                                         }
-                                        Text(name, color = Color(0xFF596276), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                        brushSize = defaults.first
+                                        brushStrength = defaults.second
+                                        skinBrushSettings = skinBrushSettings + (selectedSkinTool to defaults)
+                                    },
+                                    enabled = editorControlsEnabled,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Сбросить настройки кисти кожи") }
+                            }
+                        }
+                        EditorTab.MAKEUP -> {
+                            FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = editorControlsEnabled, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
+                            if (detectedFaces.isEmpty()) {
+                                Text("Сначала выбери фотографию, на которой хорошо видно лицо. Макияж появится после распознавания.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                AdjustmentSlider("Естественный загар", activeSettings.tan, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(tan = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Консилер под глазами", activeSettings.concealer, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(concealer = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Тональная основа", activeSettings.foundation, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(foundation = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Контуринг скул", activeSettings.contour, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(contour = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Хайлайтер", activeSettings.highlight, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(highlight = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Румяна", activeSettings.blush, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(blush = value.coerceIn(0f, 1f)) }
+                                }
+                                Text("Оттенок румян", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
+                                Row(
+                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    blushColors.forEach { (name, color) ->
+                                        FilterChip(
+                                            selected = activeSettings.blushColor == color,
+                                            onClick = { updateFaceSetting { it.copy(blushColor = color) } },
+                                            enabled = editorControlsEnabled,
+                                            label = { Text(name, maxLines = 1) }
+                                        )
                                     }
                                 }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { selectedHairColor = null }, enabled = editorControlsEnabled) { Text("Оригинальный цвет") }
-                                TextButton(onClick = { hairMask = null; selectedHairColor = null }, enabled = editorControlsEnabled) { Text("Сбросить маску") }
+                                AdjustmentSlider("Помада", activeSettings.lipstick, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(lipstick = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Насыщенность губ", activeSettings.lipSaturation, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(lipSaturation = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Блеск губ", activeSettings.lipGloss, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(lipGloss = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Контур губ", activeSettings.lipLiner, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(lipLiner = value.coerceIn(0f, 1f)) }
+                                }
+                                Text("Цвет контура губ", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    lipLinerColors.forEach { (name, color) ->
+                                        FilterChip(selected = activeSettings.lipLinerColor == color, onClick = { updateFaceSetting { it.copy(lipLinerColor = color) } }, enabled = editorControlsEnabled, label = { Text(name, maxLines = 1) })
+                                    }
+                                }
+                                AdjustmentSlider("Густота ресниц", activeSettings.lashEnhancement, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(lashEnhancement = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Тонировка бровей", activeSettings.eyebrowTint, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(eyebrowTint = value.coerceIn(0f, 1f)) }
+                                }
+                                Text("Оттенок бровей", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
+                                Row(
+                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    eyebrowColors.forEach { (name, color) ->
+                                        FilterChip(
+                                            selected = activeSettings.eyebrowColor == color,
+                                            onClick = { updateFaceSetting { it.copy(eyebrowColor = color) } },
+                                            enabled = editorControlsEnabled,
+                                            label = { Text(name, maxLines = 1) }
+                                        )
+                                    }
+                                }
+                                Text("Оттенок помады", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
+                                Row(
+                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    lipstickColors.forEach { (name, color) ->
+                                        FilterChip(
+                                            selected = activeSettings.lipstickColor == color,
+                                            onClick = { updateFaceSetting { it.copy(lipstickColor = color) } },
+                                            enabled = editorControlsEnabled,
+                                            label = { Text(name, maxLines = 1) }
+                                        )
+                                    }
+                                }
+                                AdjustmentSlider("Осветление глаз", activeSettings.eyeBrightening, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(eyeBrightening = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Отбеливание зубов", activeSettings.teethWhitening, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(teethWhitening = value.coerceIn(0f, 1f)) }
+                                }
+                                Text("Осветляются только светлые нейтральные участки внутри контура рта. Если зубы не видны или контур не распознан, эффект не применяется.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                AdjustmentSlider("Подводка верхнего века", activeSettings.eyeLiner, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(eyeLiner = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Тени для век", activeSettings.eyeShadow, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(eyeShadow = value.coerceIn(0f, 1f)) }
+                                }
+                                Text("Оттенок теней", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
+                                Row(
+                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    eyeShadowColors.forEach { (name, color) ->
+                                        FilterChip(
+                                            selected = activeSettings.eyeShadowColor == color,
+                                            onClick = { updateFaceSetting { it.copy(eyeShadowColor = color) } },
+                                            enabled = editorControlsEnabled,
+                                            label = { Text(name, maxLines = 1) }
+                                        )
+                                    }
+                                }
+                                Text("Цвет подводки", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
+                                Row(
+                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    eyeLinerColors.forEach { (name, color) ->
+                                        FilterChip(
+                                            selected = activeSettings.eyeLinerColor == color,
+                                            onClick = { updateFaceSetting { it.copy(eyeLinerColor = color) } },
+                                            enabled = editorControlsEnabled,
+                                            label = { Text(name, maxLines = 1) }
+                                        )
+                                    }
+                                }
+                                Text(if (selectedFaceIndex == -1) "Макияж применяется ко всем лицам." else "Макияж применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             }
                         }
-                    }
-                    EditorTab.RETOUCH -> {
-                        Text("РЕТУШЬ И ВОССТАНОВЛЕНИЕ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = retouchMode == RetouchMode.HEAL, onClick = { retouchMode = RetouchMode.HEAL }, label = { Text("Лечение дефектов") }, enabled = editorControlsEnabled)
-                            FilterChip(selected = retouchMode == RetouchMode.ERASE, onClick = { retouchMode = RetouchMode.ERASE }, label = { Text("Стереть правки") }, enabled = editorControlsEnabled)
+                        EditorTab.SMILES -> {
+                            FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = editorControlsEnabled, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
+                            if (detectedFaces.isEmpty()) {
+                                Text("Для коррекции улыбки нужно распознанное лицо с видимым ртом.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                AdjustmentSlider("Выразительность улыбки", activeSettings.smile, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(smile = value.coerceIn(0f, 1f)) }
+                                }
+                                Text("Мягко приподнимает уголки рта и немного расширяет область улыбки. Результат зависит от качества распознавания губ.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            }
                         }
-                        Text(
-                            if (retouchMode == RetouchMode.HEAL) "Проводи по прыщикам и небольшим пятнам. Кисть берёт текстуру рядом и мягко перекрывает дефект."
-                            else "Возвращает исходные пиксели под кистью, отменяя локальные изменения, включая ретушь, деформацию и эффект возраста. Общие фильтры, макияж и настройки лица сохраняются.",
-                            color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall
-                        )
-                        AdjustmentSlider("Размер кисти", brushSize, 8f..64f, enabled = editorControlsEnabled) { updateRetouchBrushSettings(size = it) }
-                        if (retouchMode == RetouchMode.ERASE) {
-                            AdjustmentSlider("Сила восстановления", brushStrength, 0.1f..1f, enabled = editorControlsEnabled) { updateRetouchBrushSettings(strength = it) }
-                        } else {
-                            AdjustmentSlider("Сила ретуши", brushStrength, 0.15f..1f, enabled = editorControlsEnabled) { updateRetouchBrushSettings(strength = it) }
+                        EditorTab.FACE -> {
+                            if (original != null) FaceDetectionPanel(
+                                original!!, detectedFaces, faceDetectionBusy, faceDetectionError
+                            ) else Text("Сначала выбери фотографию", color = Color(0xFF687386))
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = editorControlsEnabled && undoStack.isNotEmpty()) { Text("↶ Отменить") }
-                            OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = editorControlsEnabled && redoStack.isNotEmpty()) { Text("↷ Повторить") }
-                            TextButton(onClick = { manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }, enabled = editorControlsEnabled) { Text("Сбросить все локальные правки") }
-                        }
-                    }
-                    EditorTab.LIGHT -> {
-                        AdjustmentSlider("Яркость", brightness, -0.35f..0.35f, enabled = editorControlsEnabled) { brightness = it }
-                        AdjustmentSlider("Контраст", photoFinish.contrast, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(contrast = it) }
-                        AdjustmentSlider("Света", photoFinish.highlights, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(highlights = it) }
-                        AdjustmentSlider("Тени", photoFinish.shadows, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(shadows = it) }
-                        AdjustmentSlider("Белые", photoFinish.whites, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(whites = it) }
-                        AdjustmentSlider("Чёрные", photoFinish.blacks, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(blacks = it) }
-                        Divider(color = Color(0xFFE8EAF1))
-                        Text("ТОНОВАЯ КРИВАЯ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        AdjustmentSlider("Поднять / углубить тени", photoFinish.shadowLift, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(shadowLift = it) }
-                        AdjustmentSlider("Контраст средних тонов", photoFinish.midtoneContrast, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(midtoneContrast = it) }
-                        AdjustmentSlider("Сжать / раскрыть света", photoFinish.highlightRollOff, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(highlightRollOff = it) }
-                        Divider(color = Color(0xFFE8EAF1))
-                        Text("ФИНИШ ФОТОГРАФИИ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        AdjustmentSlider("Виньетка", photoFinish.vignette, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vignette = it) }
-                        AdjustmentSlider("Центр виньетки по горизонтали", photoFinish.vignetteCenterX, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vignetteCenterX = it) }
-                        AdjustmentSlider("Центр виньетки по вертикали", photoFinish.vignetteCenterY, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vignetteCenterY = it) }
-                        AdjustmentSlider("Форма виньетки", photoFinish.vignetteRoundness, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vignetteRoundness = it) }
-                        AdjustmentSlider("Растушёвка виньетки", photoFinish.vignetteFeather, 0.15f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vignetteFeather = it) }
-                        AdjustmentSlider("Плёночное зерно", photoFinish.grain, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(grain = it) }
-                        AdjustmentSlider("Размер зерна", photoFinish.grainSize, 1f..4f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(grainSize = it) }
-                        AdjustmentSlider("Цветное зерно", photoFinish.grainChroma, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(grainChroma = it) }
-                        AdjustmentSlider("Уменьшить яркостный шум", photoFinish.noiseReduction, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(noiseReduction = it) }
-                        AdjustmentSlider("Уменьшить цветной шум", photoFinish.chromaNoiseReduction, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(chromaNoiseReduction = it) }
-                        Divider(color = Color(0xFFE8EAF1))
-                        Text("ДЕТАЛИ И РЕЗКОСТЬ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        AdjustmentSlider("Чёткость", photoFinish.clarity, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(clarity = it) }
-                        AdjustmentSlider("Резкость", photoFinish.sharpness, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(sharpness = it) }
-                        AdjustmentSlider("Убрать дымку", photoFinish.dehaze, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(dehaze = it) }
-                        AdjustmentSlider("Мягкое свечение", photoFinish.softGlow, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(softGlow = it) }
-                        Divider(color = Color(0xFFE8EAF1))
-                        Text("СВЕТОВЫЕ ГРАДИЕНТЫ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        AdjustmentSlider("Радиальный свет", photoFinish.radialLight, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(radialLight = it) }
-                        AdjustmentSlider("Линейный градиент", photoFinish.linearLight, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(linearLight = it) }
-                        AdjustmentSlider("Цветовой акцент в центре", photoFinish.centerColor, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(centerColor = it) }
-                        AdjustmentSlider("Автоуровни", photoFinish.autoLevels, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(autoLevels = it) }
-                    }
-                    EditorTab.COLOR -> {
-                        AdjustmentSlider("Насыщенность", saturation, 0f..2f, enabled = editorControlsEnabled) { saturation = it }
-                        AdjustmentSlider("Теплота", warmth, -0.5f..0.5f, enabled = editorControlsEnabled) { warmth = it }
-                        AdjustmentSlider("Автобаланс белого", photoFinish.autoWhiteBalance, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(autoWhiteBalance = it) }
-                        AdjustmentSlider("Сочность цвета", photoFinish.vibrance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(vibrance = it) }
-                        AdjustmentSlider("Зелёный ↔ пурпурный", photoFinish.tint, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(tint = it) }
-                        AdjustmentSlider("Матовость", photoFinish.fade, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(fade = it) }
-                        Divider(color = Color(0xFFE8EAF1))
-                        Text("ВЫБОРОЧНЫЙ ЦВЕТ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        AdjustmentSlider("Тёплые оттенки и кожа", photoFinish.warmColorSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(warmColorSaturation = it) }
-                        AdjustmentSlider("Зелёные оттенки", photoFinish.greenSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(greenSaturation = it) }
-                        AdjustmentSlider("Синие оттенки", photoFinish.blueSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(blueSaturation = it) }
-                        AdjustmentSlider("Красные оттенки", photoFinish.redSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(redSaturation = it) }
-                        AdjustmentSlider("Бирюзовые оттенки", photoFinish.cyanSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cyanSaturation = it) }
-                        AdjustmentSlider("Фиолетовые оттенки", photoFinish.purpleSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(purpleSaturation = it) }
-                        Divider(color = Color(0xFFE8EAF1))
-                        Text("СДВИГ ОТТЕНКОВ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        AdjustmentSlider("Тёплые оттенки", photoFinish.warmHueShift, -35f..35f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(warmHueShift = it) }
-                        AdjustmentSlider("Зелёные оттенки", photoFinish.greenHueShift, -45f..45f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(greenHueShift = it) }
-                        AdjustmentSlider("Синие оттенки", photoFinish.blueHueShift, -45f..45f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(blueHueShift = it) }
-                        AdjustmentSlider("Красные оттенки", photoFinish.redHueShift, -35f..35f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(redHueShift = it) }
-                        AdjustmentSlider("Бирюзовые оттенки", photoFinish.cyanHueShift, -45f..45f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cyanHueShift = it) }
-                        AdjustmentSlider("Фиолетовые оттенки", photoFinish.purpleHueShift, -45f..45f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(purpleHueShift = it) }
-                        Divider(color = Color(0xFFE8EAF1))
-                        Text("ЦВЕТОВОЙ БАЛАНС", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        AdjustmentSlider("Бирюзовый ↔ красный", photoFinish.cyanRedBalance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cyanRedBalance = it) }
-                        AdjustmentSlider("Пурпурный ↔ зелёный", photoFinish.magentaGreenBalance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(magentaGreenBalance = it) }
-                        AdjustmentSlider("Жёлтый ↔ синий", photoFinish.yellowBlueBalance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(yellowBlueBalance = it) }
-                        Divider(color = Color(0xFFE8EAF1))
-                        Text("КИНОТОНИРОВАНИЕ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        AdjustmentSlider("Холодные тени ↔ тёплые света", photoFinish.splitTone, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(splitTone = it) }
-                        Divider(color = Color(0xFFE8EAF1))
-                        Text("ОТДЕЛЬНАЯ ТОНАЛЬНАЯ КОРРЕКЦИЯ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        AdjustmentSlider("Теплота теней", photoFinish.shadowWarmth, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(shadowWarmth = it) }
-                        AdjustmentSlider("Зелёный ↔ пурпурный в тенях", photoFinish.shadowTint, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(shadowTint = it) }
-                        AdjustmentSlider("Теплота светов", photoFinish.highlightWarmth, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(highlightWarmth = it) }
-                        AdjustmentSlider("Зелёный ↔ пурпурный в светах", photoFinish.highlightTint, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(highlightTint = it) }
-                        Divider(color = Color(0xFFE8EAF1))
-                        Text("СВЕТЛОТА ОТДЕЛЬНЫХ ЦВЕТОВ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        AdjustmentSlider("Светлота кожи и тёплых оттенков", photoFinish.warmLuminance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(warmLuminance = it) }
-                        AdjustmentSlider("Светлота зелёных оттенков", photoFinish.greenLuminance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(greenLuminance = it) }
-                        AdjustmentSlider("Светлота синих оттенков", photoFinish.blueLuminance, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(blueLuminance = it) }
-                    }
-                    EditorTab.SKIN -> {
-                        FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = editorControlsEnabled, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
-                        if (detectedFaces.isEmpty()) {
-                            Text("Сначала выбери фотографию, на которой хорошо видно лицо. После распознавания станут доступны настройки кожи.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                        } else {
-                            AdjustmentSlider("Сглаживание кожи", activeSettings.smoothing, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(smoothing = value.coerceIn(0f, 1f)) }
+                        EditorTab.TRANSFORM -> {
+                            Text("КОМПОЗИЦИЯ И КАДРИРОВАНИЕ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Text("Поворот, выравнивание и обрезка применяются к итоговому кадру после локальной обработки лица и волос. Исходное фото не перезаписывается.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { photoFinish = photoFinish.copy(rotationDegrees = normalizePhotoRotation(photoFinish.rotationDegrees - 90f)) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("↶ 90°") }
+                                OutlinedButton(onClick = { photoFinish = photoFinish.copy(rotationDegrees = normalizePhotoRotation(photoFinish.rotationDegrees + 90f)) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("90° ↷") }
+                                OutlinedButton(onClick = { photoFinish = photoFinish.copy(rotationDegrees = normalizePhotoRotation(photoFinish.rotationDegrees + 180f)) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("180°") }
                             }
-                            AdjustmentSlider("Смягчить мелкие морщины", activeSettings.wrinkleReduction, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(wrinkleReduction = value.coerceIn(0f, 1f)) }
+                            AdjustmentSlider("Поворот", photoFinish.rotationDegrees, -180f..180f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(rotationDegrees = it) }
+                            AdjustmentSlider("Выравнивание горизонта", photoFinish.straightenDegrees, -15f..15f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(straightenDegrees = it) }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                OutlinedButton(onClick = { photoFinish = photoFinish.copy(straightenDegrees = adjustPhotoStraighten(photoFinish.straightenDegrees, -0.5f)) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("−0,5°") }
+                                OutlinedButton(onClick = { photoFinish = photoFinish.copy(straightenDegrees = 0f) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("Горизонт 0°") }
+                                OutlinedButton(onClick = { photoFinish = photoFinish.copy(straightenDegrees = adjustPhotoStraighten(photoFinish.straightenDegrees, 0.5f)) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("+0,5°") }
                             }
-                            AdjustmentSlider("Осветлить область под глазами", activeSettings.underEyeBrightening, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(underEyeBrightening = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Уменьшить покраснения", activeSettings.rednessReduction, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(rednessReduction = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Убрать жирный блеск", activeSettings.shineControl, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(shineControl = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Осветлить белки глаз", activeSettings.eyeWhitesBrightening, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(eyeWhitesBrightening = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Чёткость глаз", activeSettings.eyeClarity, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(eyeClarity = value.coerceIn(0f, 1f)) }
-                            }
-                            Text(if (selectedFaceIndex == -1) "Настройка применяется ко всем найденным лицам." else "Настройка применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                            Divider(color = Color(0xFFE8EAF1))
-                            Text("Локальная кисть", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(selected = selectedSkinTool == SkinTool.HEAL, onClick = { selectedSkinTool = SkinTool.HEAL }, label = { Text("Удалить дефекты") }, enabled = editorControlsEnabled)
-                                FilterChip(selected = selectedSkinTool == SkinTool.SMOOTH, onClick = { selectedSkinTool = SkinTool.SMOOTH }, label = { Text("Сгладить текстуру") }, enabled = editorControlsEnabled)
-                                FilterChip(selected = selectedSkinTool == SkinTool.EVEN, onClick = { selectedSkinTool = SkinTool.EVEN }, label = { Text("Выровнять тон") }, enabled = editorControlsEnabled)
-                                FilterChip(selected = selectedSkinTool == SkinTool.REDNESS, onClick = { selectedSkinTool = SkinTool.REDNESS }, label = { Text("Убрать красноту") }, enabled = editorControlsEnabled)
-                                FilterChip(selected = selectedSkinTool == SkinTool.DODGE, onClick = { selectedSkinTool = SkinTool.DODGE }, label = { Text("Осветлить") }, enabled = editorControlsEnabled)
-                                FilterChip(selected = selectedSkinTool == SkinTool.BURN, onClick = { selectedSkinTool = SkinTool.BURN }, label = { Text("Затемнить") }, enabled = editorControlsEnabled)
-                                FilterChip(selected = selectedSkinTool == SkinTool.SHARPEN, onClick = { selectedSkinTool = SkinTool.SHARPEN }, label = { Text("Вернуть текстуру") }, enabled = editorControlsEnabled)
-                            }
-                            Text(when (selectedSkinTool) {
-                                SkinTool.SMOOTH -> "Мягко сглаживай мелкую текстуру кожи. Кисть ограничена маской лица и сохраняет естественный цвет."
-                                SkinTool.EVEN -> "Локально выравнивай пятнистый тон кожи. Билатеральное смешивание сохраняет контуры и не затрагивает области вне маски лица."
-                                SkinTool.REDNESS -> "Убирай избыточную красноту точечно, сохраняя яркость и естественный оттенок. Коррекция работает только внутри маски лица."
-                                SkinTool.DODGE -> "Локально осветляй выбранные участки кожи. Яркость плавно затухает к краям кисти, фон не затрагивается."
-                                SkinTool.BURN -> "Локально затемняй участки кожи для мягкой ручной проработки света и теней. Обработка ограничена маской лица."
-                                SkinTool.SHARPEN -> "Верни мелкие детали и микроконтраст на выбранных участках после сильного сглаживания. Кисть не выходит за маску лица."
-                                else -> "Проводи по небольшим прыщикам и пятнам. Область обработки ограничена зоной распознанного лица."
-                            }, color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                            AdjustmentSlider("Размер кисти", brushSize, 8f..64f, enabled = editorControlsEnabled) { updateSkinBrushSettings(size = it) }
-                            AdjustmentSlider(when (selectedSkinTool) {
-                                SkinTool.SMOOTH -> "Сила сглаживания"
-                                SkinTool.EVEN -> "Сила выравнивания тона"
-                                SkinTool.REDNESS -> "Сила коррекции красноты"
-                                SkinTool.DODGE -> "Сила осветления"
-                                SkinTool.BURN -> "Сила затемнения"
-                                SkinTool.SHARPEN -> "Сила восстановления текстуры"
-                                else -> "Сила удаления дефектов"
-                            }, brushStrength, 0.15f..1f, enabled = editorControlsEnabled) { updateSkinBrushSettings(strength = it) }
                             OutlinedButton(
                                 onClick = {
-                                    val defaults = when (selectedSkinTool) {
-                                        SkinTool.HEAL -> 18f to 0.75f
-                                        SkinTool.SMOOTH -> 30f to 0.45f
-                                        SkinTool.EVEN -> 34f to 0.38f
-                                        SkinTool.REDNESS -> 28f to 0.42f
-                                        SkinTool.DODGE -> 24f to 0.35f
-                                        SkinTool.BURN -> 24f to 0.35f
-                                        SkinTool.SHARPEN -> 24f to 0.35f
-                                    }
-                                    brushSize = defaults.first
-                                    brushStrength = defaults.second
-                                    skinBrushSettings = skinBrushSettings + (selectedSkinTool to defaults)
+                                    val reset = defaultPhotoTransformReset()
+                                    photoFinish = photoFinish.copy(
+                                        rotationDegrees = reset.rotationDegrees,
+                                        straightenDegrees = reset.straightenDegrees,
+                                        flipHorizontal = reset.flipHorizontal,
+                                        flipVertical = reset.flipVertical,
+                                        cropAspectRatio = reset.cropAspectRatio,
+                                        cropZoom = reset.cropZoom,
+                                        cropOffsetX = reset.cropOffsetX,
+                                        cropOffsetY = reset.cropOffsetY
+                                    )
                                 },
                                 enabled = editorControlsEnabled,
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text("Сбросить настройки кисти кожи") }
-                        }
-                    }
-                    EditorTab.MAKEUP -> {
-                        FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = editorControlsEnabled, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
-                        if (detectedFaces.isEmpty()) {
-                            Text("Сначала выбери фотографию, на которой хорошо видно лицо. Макияж появится после распознавания.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                        } else {
-                            AdjustmentSlider("Естественный загар", activeSettings.tan, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(tan = value.coerceIn(0f, 1f)) }
+                            ) { Text("Сбросить поворот и кадрирование") }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(selected = photoFinish.flipHorizontal, onClick = { photoFinish = photoFinish.copy(flipHorizontal = !photoFinish.flipHorizontal) }, label = { Text("Отразить ↔") }, enabled = editorControlsEnabled)
+                                FilterChip(selected = photoFinish.flipVertical, onClick = { photoFinish = photoFinish.copy(flipVertical = !photoFinish.flipVertical) }, label = { Text("Отразить ↕") }, enabled = editorControlsEnabled)
                             }
-                            AdjustmentSlider("Консилер под глазами", activeSettings.concealer, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(concealer = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Тональная основа", activeSettings.foundation, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(foundation = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Контуринг скул", activeSettings.contour, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(contour = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Хайлайтер", activeSettings.highlight, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(highlight = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Румяна", activeSettings.blush, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(blush = value.coerceIn(0f, 1f)) }
-                            }
-                            Text("Оттенок румян", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                blushColors.forEach { (name, color) ->
+                            Divider(color = Color(0xFFE8EAF1))
+                            Text("ФОРМАТ КАДРА", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                listOf(
+                                    "Свободно" to 0f, "1:1" to 1f, "4:5" to 0.8f, "3:4" to 0.75f,
+                                    "2:3" to (2f / 3f), "9:16" to (9f / 16f), "3:2" to 1.5f,
+                                    "4:3" to (4f / 3f), "5:4" to 1.25f, "16:9" to (16f / 9f),
+                                    "21:9" to (21f / 9f)
+                                ).forEach { (label, ratio) ->
                                     FilterChip(
-                                        selected = activeSettings.blushColor == color,
-                                        onClick = { updateFaceSetting { it.copy(blushColor = color) } },
-                                        enabled = editorControlsEnabled,
-                                        label = { Text(name, maxLines = 1) }
+                                        selected = kotlin.math.abs(photoFinish.cropAspectRatio - ratio) < 0.001f,
+                                        onClick = { photoFinish = photoFinish.copy(cropAspectRatio = ratio) },
+                                        label = { Text(label) },
+                                        enabled = editorControlsEnabled
                                     )
                                 }
                             }
-                            AdjustmentSlider("Помада", activeSettings.lipstick, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(lipstick = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Насыщенность губ", activeSettings.lipSaturation, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(lipSaturation = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Блеск губ", activeSettings.lipGloss, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(lipGloss = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Контур губ", activeSettings.lipLiner, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(lipLiner = value.coerceIn(0f, 1f)) }
-                            }
-                            Text("Цвет контура губ", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                lipLinerColors.forEach { (name, color) ->
-                                    FilterChip(selected = activeSettings.lipLinerColor == color, onClick = { updateFaceSetting { it.copy(lipLinerColor = color) } }, enabled = editorControlsEnabled, label = { Text(name, maxLines = 1) })
-                                }
-                            }
-                            AdjustmentSlider("Густота ресниц", activeSettings.lashEnhancement, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(lashEnhancement = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Тонировка бровей", activeSettings.eyebrowTint, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(eyebrowTint = value.coerceIn(0f, 1f)) }
-                            }
-                            Text("Оттенок бровей", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                eyebrowColors.forEach { (name, color) ->
-                                    FilterChip(
-                                        selected = activeSettings.eyebrowColor == color,
-                                        onClick = { updateFaceSetting { it.copy(eyebrowColor = color) } },
-                                        enabled = editorControlsEnabled,
-                                        label = { Text(name, maxLines = 1) }
-                                    )
-                                }
-                            }
-                            Text("Оттенок помады", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                lipstickColors.forEach { (name, color) ->
-                                    FilterChip(
-                                        selected = activeSettings.lipstickColor == color,
-                                        onClick = { updateFaceSetting { it.copy(lipstickColor = color) } },
-                                        enabled = editorControlsEnabled,
-                                        label = { Text(name, maxLines = 1) }
-                                    )
-                                }
-                            }
-                            AdjustmentSlider("Осветление глаз", activeSettings.eyeBrightening, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(eyeBrightening = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Отбеливание зубов", activeSettings.teethWhitening, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(teethWhitening = value.coerceIn(0f, 1f)) }
-                            }
-                            Text("Осветляются только светлые нейтральные участки внутри контура рта. Если зубы не видны или контур не распознан, эффект не применяется.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                            AdjustmentSlider("Подводка верхнего века", activeSettings.eyeLiner, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(eyeLiner = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Тени для век", activeSettings.eyeShadow, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(eyeShadow = value.coerceIn(0f, 1f)) }
-                            }
-                            Text("Оттенок теней", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                eyeShadowColors.forEach { (name, color) ->
-                                    FilterChip(
-                                        selected = activeSettings.eyeShadowColor == color,
-                                        onClick = { updateFaceSetting { it.copy(eyeShadowColor = color) } },
-                                        enabled = editorControlsEnabled,
-                                        label = { Text(name, maxLines = 1) }
-                                    )
-                                }
-                            }
-                            Text("Цвет подводки", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                eyeLinerColors.forEach { (name, color) ->
-                                    FilterChip(
-                                        selected = activeSettings.eyeLinerColor == color,
-                                        onClick = { updateFaceSetting { it.copy(eyeLinerColor = color) } },
-                                        enabled = editorControlsEnabled,
-                                        label = { Text(name, maxLines = 1) }
-                                    )
-                                }
-                            }
-                            Text(if (selectedFaceIndex == -1) "Макияж применяется ко всем лицам." else "Макияж применяется только к лицу ${selectedFaceIndex + 1}.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    EditorTab.SMILES -> {
-                        FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = editorControlsEnabled, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
-                        if (detectedFaces.isEmpty()) {
-                            Text("Для коррекции улыбки нужно распознанное лицо с видимым ртом.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                        } else {
-                            AdjustmentSlider("Выразительность улыбки", activeSettings.smile, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(smile = value.coerceIn(0f, 1f)) }
-                            }
-                            Text("Мягко приподнимает уголки рта и немного расширяет область улыбки. Результат зависит от качества распознавания губ.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    EditorTab.FACE -> {
-                        if (original != null) FaceDetectionPanel(
-                            original!!, detectedFaces, faceDetectionBusy, faceDetectionError
-                        ) else Text("Сначала выбери фотографию", color = Color(0xFF687386))
-                    }
-                    EditorTab.TRANSFORM -> {
-                        Text("КОМПОЗИЦИЯ И КАДРИРОВАНИЕ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Text("Поворот, выравнивание и обрезка применяются к итоговому кадру после локальной обработки лица и волос. Исходное фото не перезаписывается.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { photoFinish = photoFinish.copy(rotationDegrees = normalizePhotoRotation(photoFinish.rotationDegrees - 90f)) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("↶ 90°") }
-                            OutlinedButton(onClick = { photoFinish = photoFinish.copy(rotationDegrees = normalizePhotoRotation(photoFinish.rotationDegrees + 90f)) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("90° ↷") }
-                            OutlinedButton(onClick = { photoFinish = photoFinish.copy(rotationDegrees = normalizePhotoRotation(photoFinish.rotationDegrees + 180f)) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("180°") }
-                        }
-                        AdjustmentSlider("Поворот", photoFinish.rotationDegrees, -180f..180f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(rotationDegrees = it) }
-                        AdjustmentSlider("Выравнивание горизонта", photoFinish.straightenDegrees, -15f..15f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(straightenDegrees = it) }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            OutlinedButton(onClick = { photoFinish = photoFinish.copy(straightenDegrees = adjustPhotoStraighten(photoFinish.straightenDegrees, -0.5f)) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("−0,5°") }
-                            OutlinedButton(onClick = { photoFinish = photoFinish.copy(straightenDegrees = 0f) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("Горизонт 0°") }
-                            OutlinedButton(onClick = { photoFinish = photoFinish.copy(straightenDegrees = adjustPhotoStraighten(photoFinish.straightenDegrees, 0.5f)) }, enabled = editorControlsEnabled, modifier = Modifier.weight(1f)) { Text("+0,5°") }
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val reset = defaultPhotoTransformReset()
-                                photoFinish = photoFinish.copy(
-                                    rotationDegrees = reset.rotationDegrees,
-                                    straightenDegrees = reset.straightenDegrees,
-                                    flipHorizontal = reset.flipHorizontal,
-                                    flipVertical = reset.flipVertical,
-                                    cropAspectRatio = reset.cropAspectRatio,
-                                    cropZoom = reset.cropZoom,
-                                    cropOffsetX = reset.cropOffsetX,
-                                    cropOffsetY = reset.cropOffsetY
-                                )
-                            },
-                            enabled = editorControlsEnabled,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Сбросить поворот и кадрирование") }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = photoFinish.flipHorizontal, onClick = { photoFinish = photoFinish.copy(flipHorizontal = !photoFinish.flipHorizontal) }, label = { Text("Отразить ↔") }, enabled = editorControlsEnabled)
-                            FilterChip(selected = photoFinish.flipVertical, onClick = { photoFinish = photoFinish.copy(flipVertical = !photoFinish.flipVertical) }, label = { Text("Отразить ↕") }, enabled = editorControlsEnabled)
-                        }
-                        Divider(color = Color(0xFFE8EAF1))
-                        Text("ФОРМАТ КАДРА", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            listOf(
-                                "Свободно" to 0f, "1:1" to 1f, "4:5" to 0.8f, "3:4" to 0.75f,
-                                "2:3" to (2f / 3f), "9:16" to (9f / 16f), "3:2" to 1.5f,
-                                "4:3" to (4f / 3f), "5:4" to 1.25f, "16:9" to (16f / 9f),
-                                "21:9" to (21f / 9f)
-                            ).forEach { (label, ratio) ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 FilterChip(
-                                    selected = kotlin.math.abs(photoFinish.cropAspectRatio - ratio) < 0.001f,
-                                    onClick = { photoFinish = photoFinish.copy(cropAspectRatio = ratio) },
-                                    label = { Text(label) },
+                                    selected = showCropGrid,
+                                    onClick = { showCropGrid = !showCropGrid },
+                                    label = { Text(if (showCropGrid) "Сетка включена" else "Показать сетку") },
+                                    enabled = editorControlsEnabled
+                                )
+                                FilterChip(
+                                    selected = kotlin.math.abs(photoFinish.cropOffsetX) < 0.001f && kotlin.math.abs(photoFinish.cropOffsetY) < 0.001f,
+                                    onClick = { val centered = centerPhotoCrop(photoFinish.cropZoom); photoFinish = photoFinish.copy(cropZoom = centered.zoom, cropOffsetX = centered.offsetX, cropOffsetY = centered.offsetY) },
+                                    label = { Text("Центрировать") },
                                     enabled = editorControlsEnabled
                                 )
                             }
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            FilterChip(
-                                selected = showCropGrid,
-                                onClick = { showCropGrid = !showCropGrid },
-                                label = { Text(if (showCropGrid) "Сетка включена" else "Показать сетку") },
-                                enabled = editorControlsEnabled
-                            )
-                            FilterChip(
-                                selected = kotlin.math.abs(photoFinish.cropOffsetX) < 0.001f && kotlin.math.abs(photoFinish.cropOffsetY) < 0.001f,
-                                onClick = { val centered = centerPhotoCrop(photoFinish.cropZoom); photoFinish = photoFinish.copy(cropZoom = centered.zoom, cropOffsetX = centered.offsetX, cropOffsetY = centered.offsetY) },
-                                label = { Text("Центрировать") },
-                                enabled = editorControlsEnabled
-                            )
-                        }
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            PhotoCropGuide.entries.forEach { guide ->
-                                FilterChip(
-                                    selected = cropGuide == guide,
-                                    onClick = { cropGuide = guide },
-                                    label = { Text(guide.title) },
-                                    enabled = editorControlsEnabled
-                                )
-                            }
-                        }
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            PHOTO_CROP_ZOOM_PRESETS.forEach { zoomPreset ->
-                                FilterChip(
-                                    selected = kotlin.math.abs(photoFinish.cropZoom - zoomPreset) < 0.015f,
-                                    onClick = { photoFinish = photoFinish.copy(cropZoom = zoomPreset) },
-                                    label = { Text(if (zoomPreset == 1f) "1×" else "${zoomPreset}×") },
-                                    enabled = editorControlsEnabled
-                                )
-                            }
-                        }
-                        AdjustmentSlider("Приближение кадра", photoFinish.cropZoom, 1f..2.2f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cropZoom = it) }
-                        AdjustmentSlider("Смещение по горизонтали", photoFinish.cropOffsetX, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cropOffsetX = it) }
-                        AdjustmentSlider("Смещение по вертикали", photoFinish.cropOffsetY, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cropOffsetY = it) }
-                        OutlinedButton(onClick = { photoFinish = photoFinish.copy(rotationDegrees = 0f, straightenDegrees = 0f, flipHorizontal = false, flipVertical = false, cropAspectRatio = 0f, cropZoom = 1f, cropOffsetX = 0f, cropOffsetY = 0f) }, enabled = editorControlsEnabled, modifier = Modifier.fillMaxWidth()) { Text("Сбросить поворот и кадрирование") }
-                    }
-                    EditorTab.FRAME -> {
-                        Text("РАМКА И ОФОРМЛЕНИЕ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Text("Готовые композиции можно применить одним касанием, а затем отдельно настроить толщину, поля, скругление и тень.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            val framePresets = listOf(
-                                "Чистая" to PhotoFinishingSettings(frameBorder = 0.018f, framePadding = 0.025f, frameColor = android.graphics.Color.WHITE, frameBackgroundColor = android.graphics.Color.WHITE),
-                                "Полароид" to PhotoFinishingSettings(frameBorder = 0.012f, framePadding = 0.10f, frameCorner = 0.015f, frameShadow = 0.45f, frameColor = android.graphics.Color.WHITE, frameBackgroundColor = android.graphics.Color.rgb(250, 248, 240)),
-                                "Карточка" to PhotoFinishingSettings(frameBorder = 0.012f, framePadding = 0.045f, frameCorner = 0.07f, frameShadow = 0.35f, frameColor = android.graphics.Color.WHITE, frameBackgroundColor = android.graphics.Color.rgb(245, 246, 250)),
-                                "Графит" to PhotoFinishingSettings(frameBorder = 0.025f, framePadding = 0.045f, frameCorner = 0.025f, frameShadow = 0.3f, frameColor = android.graphics.Color.rgb(65, 70, 82), frameBackgroundColor = android.graphics.Color.rgb(28, 31, 38)),
-                                "Мягкая" to PhotoFinishingSettings(frameBorder = 0.01f, framePadding = 0.035f, frameCorner = 0.16f, frameShadow = 0.5f, frameColor = android.graphics.Color.WHITE, frameBackgroundColor = android.graphics.Color.rgb(239, 235, 245))
-                            )
-                            framePresets.forEach { (name, preset) ->
-                                FilterChip(
-                                    selected = photoFinish.frameBorder == preset.frameBorder &&
-                                        photoFinish.framePadding == preset.framePadding &&
-                                        photoFinish.frameCorner == preset.frameCorner &&
-                                        photoFinish.frameShadow == preset.frameShadow &&
-                                        photoFinish.frameColor == preset.frameColor &&
-                                        photoFinish.frameBackgroundColor == preset.frameBackgroundColor,
-                                    onClick = {
-                                        photoFinish = photoFinish.copy(
-                                            frameBorder = preset.frameBorder,
-                                            framePadding = preset.framePadding,
-                                            frameCorner = preset.frameCorner,
-                                            frameShadow = preset.frameShadow,
-                                            frameColor = preset.frameColor,
-                                            frameBackgroundColor = preset.frameBackgroundColor
-                                        )
-                                    },
-                                    label = { Text(name) },
-                                    enabled = editorControlsEnabled
-                                )
-                            }
-                        }
-                        AdjustmentSlider("Толщина рамки", photoFinish.frameBorder, 0f..0.08f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(frameBorder = it) }
-                        AdjustmentSlider("Внешние поля", photoFinish.framePadding, 0f..0.12f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(framePadding = it) }
-                        AdjustmentSlider("Скругление углов", photoFinish.frameCorner, 0f..0.20f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(frameCorner = it) }
-                        OutlinedButton(
-                            onClick = {
-                                photoFinish = photoFinish.copy(
-                                    frameBorder = 0f, framePadding = 0f, frameCorner = 0f, frameShadow = 0f,
-                                    frameColor = android.graphics.Color.WHITE,
-                                    frameBackgroundColor = android.graphics.Color.WHITE
-                                )
-                            },
-                            enabled = editorControlsEnabled,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Сбросить оформление рамки") }
-                        AdjustmentSlider("Мягкая тень", photoFinish.frameShadow, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(frameShadow = it) }
-                        Text("ЦВЕТ РАМКИ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            listOf("Белый" to android.graphics.Color.WHITE, "Чёрный" to android.graphics.Color.BLACK, "Графит" to android.graphics.Color.rgb(45, 49, 58), "Кремовый" to android.graphics.Color.rgb(239, 228, 205), "Розовый" to android.graphics.Color.rgb(238, 190, 202), "Лавандовый" to android.graphics.Color.rgb(195, 188, 235)).forEach { (label, color) ->
-                                FilterChip(selected = photoFinish.frameColor == color, onClick = { photoFinish = photoFinish.copy(frameColor = color) }, label = { Text(label) }, enabled = editorControlsEnabled)
-                            }
-                        }
-                        Text("ЦВЕТ ВНЕШНИХ ПОЛЕЙ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            listOf("Белый" to android.graphics.Color.WHITE, "Чёрный" to android.graphics.Color.BLACK, "Графит" to android.graphics.Color.rgb(45, 49, 58), "Кремовый" to android.graphics.Color.rgb(239, 228, 205), "Розовый" to android.graphics.Color.rgb(238, 190, 202), "Лавандовый" to android.graphics.Color.rgb(195, 188, 235)).forEach { (label, color) ->
-                                FilterChip(selected = photoFinish.frameBackgroundColor == color, onClick = { photoFinish = photoFinish.copy(frameBackgroundColor = color) }, label = { Text(label) }, enabled = editorControlsEnabled)
-                            }
-                        }
-                        OutlinedButton(onClick = { photoFinish = photoFinish.copy(frameBorder = 0f, framePadding = 0f, frameCorner = 0f, frameShadow = 0f, frameColor = android.graphics.Color.WHITE, frameBackgroundColor = android.graphics.Color.WHITE) }, enabled = editorControlsEnabled, modifier = Modifier.fillMaxWidth()) { Text("Убрать оформление") }
-                    }
-                    EditorTab.GLASSES -> {
-                        Text("Примерка оправ временно отключена.", color = Color(0xFF596276), style = MaterialTheme.typography.titleSmall)
-                        Text("Текущий вариант рисует контуры поверх глаз и не выглядит как настоящие очки. Инструмент вернётся после реализации реалистичной посадки оправы с учётом перспективы и переносицы.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                    }
-                    EditorTab.AGE -> {
-                        FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = editorControlsEnabled, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
-                        if (detectedFaces.isEmpty()) {
-                            Text("Для изменения возраста нужно распознанное лицо на фото.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                        } else {
-                            AdjustmentSlider("Возраст на фото: ${sourceAge.toInt()} лет", sourceAge, 5f..90f, enabled = editorControlsEnabled) { sourceAge = it }
-                            AdjustmentSlider("Новый возраст: ${targetAge.toInt()} лет", targetAge, 5f..90f, enabled = editorControlsEnabled) { targetAge = it }
-                            AdjustmentSlider("Сила эффекта", ageStrength, 0.25f..1.5f, enabled = editorControlsEnabled) { ageStrength = it }
-                            if (ageModelLoading) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                    Text("Подготавливаем встроенную модель возраста…", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                PhotoCropGuide.entries.forEach { guide ->
+                                    FilterChip(
+                                        selected = cropGuide == guide,
+                                        onClick = { cropGuide = guide },
+                                        label = { Text(guide.title) },
+                                        enabled = editorControlsEnabled
+                                    )
                                 }
-                            } else if (ageProcessor == null) {
-                                Text("Модель FRAN уже встроена в APK. При первом открытии раздела она копируется в хранилище приложения.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            }
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                PHOTO_CROP_ZOOM_PRESETS.forEach { zoomPreset ->
+                                    FilterChip(
+                                        selected = kotlin.math.abs(photoFinish.cropZoom - zoomPreset) < 0.015f,
+                                        onClick = { photoFinish = photoFinish.copy(cropZoom = zoomPreset) },
+                                        label = { Text(if (zoomPreset == 1f) "1×" else "${zoomPreset}×") },
+                                        enabled = editorControlsEnabled
+                                    )
+                                }
+                            }
+                            AdjustmentSlider("Приближение кадра", photoFinish.cropZoom, 1f..2.2f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cropZoom = it) }
+                            AdjustmentSlider("Смещение по горизонтали", photoFinish.cropOffsetX, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cropOffsetX = it) }
+                            AdjustmentSlider("Смещение по вертикали", photoFinish.cropOffsetY, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(cropOffsetY = it) }
+                            OutlinedButton(onClick = { photoFinish = photoFinish.copy(rotationDegrees = 0f, straightenDegrees = 0f, flipHorizontal = false, flipVertical = false, cropAspectRatio = 0f, cropZoom = 1f, cropOffsetX = 0f, cropOffsetY = 0f) }, enabled = editorControlsEnabled, modifier = Modifier.fillMaxWidth()) { Text("Сбросить поворот и кадрирование") }
+                        }
+                        EditorTab.FRAME -> {
+                            Text("РАМКА И ОФОРМЛЕНИЕ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Text("Готовые композиции можно применить одним касанием, а затем отдельно настроить толщину, поля, скругление и тень.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                val framePresets = listOf(
+                                    "Чистая" to PhotoFinishingSettings(frameBorder = 0.018f, framePadding = 0.025f, frameColor = android.graphics.Color.WHITE, frameBackgroundColor = android.graphics.Color.WHITE),
+                                    "Полароид" to PhotoFinishingSettings(frameBorder = 0.012f, framePadding = 0.10f, frameCorner = 0.015f, frameShadow = 0.45f, frameColor = android.graphics.Color.WHITE, frameBackgroundColor = android.graphics.Color.rgb(250, 248, 240)),
+                                    "Карточка" to PhotoFinishingSettings(frameBorder = 0.012f, framePadding = 0.045f, frameCorner = 0.07f, frameShadow = 0.35f, frameColor = android.graphics.Color.WHITE, frameBackgroundColor = android.graphics.Color.rgb(245, 246, 250)),
+                                    "Графит" to PhotoFinishingSettings(frameBorder = 0.025f, framePadding = 0.045f, frameCorner = 0.025f, frameShadow = 0.3f, frameColor = android.graphics.Color.rgb(65, 70, 82), frameBackgroundColor = android.graphics.Color.rgb(28, 31, 38)),
+                                    "Мягкая" to PhotoFinishingSettings(frameBorder = 0.01f, framePadding = 0.035f, frameCorner = 0.16f, frameShadow = 0.5f, frameColor = android.graphics.Color.WHITE, frameBackgroundColor = android.graphics.Color.rgb(239, 235, 245))
+                                )
+                                framePresets.forEach { (name, preset) ->
+                                    FilterChip(
+                                        selected = photoFinish.frameBorder == preset.frameBorder &&
+                                            photoFinish.framePadding == preset.framePadding &&
+                                            photoFinish.frameCorner == preset.frameCorner &&
+                                            photoFinish.frameShadow == preset.frameShadow &&
+                                            photoFinish.frameColor == preset.frameColor &&
+                                            photoFinish.frameBackgroundColor == preset.frameBackgroundColor,
+                                        onClick = {
+                                            photoFinish = photoFinish.copy(
+                                                frameBorder = preset.frameBorder,
+                                                framePadding = preset.framePadding,
+                                                frameCorner = preset.frameCorner,
+                                                frameShadow = preset.frameShadow,
+                                                frameColor = preset.frameColor,
+                                                frameBackgroundColor = preset.frameBackgroundColor
+                                            )
+                                        },
+                                        label = { Text(name) },
+                                        enabled = editorControlsEnabled
+                                    )
+                                }
+                            }
+                            AdjustmentSlider("Толщина рамки", photoFinish.frameBorder, 0f..0.08f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(frameBorder = it) }
+                            AdjustmentSlider("Внешние поля", photoFinish.framePadding, 0f..0.12f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(framePadding = it) }
+                            AdjustmentSlider("Скругление углов", photoFinish.frameCorner, 0f..0.20f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(frameCorner = it) }
+                            OutlinedButton(
+                                onClick = {
+                                    photoFinish = photoFinish.copy(
+                                        frameBorder = 0f, framePadding = 0f, frameCorner = 0f, frameShadow = 0f,
+                                        frameColor = android.graphics.Color.WHITE,
+                                        frameBackgroundColor = android.graphics.Color.WHITE
+                                    )
+                                },
+                                enabled = editorControlsEnabled,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Сбросить оформление рамки") }
+                            AdjustmentSlider("Мягкая тень", photoFinish.frameShadow, 0f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(frameShadow = it) }
+                            Text("ЦВЕТ РАМКИ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                listOf("Белый" to android.graphics.Color.WHITE, "Чёрный" to android.graphics.Color.BLACK, "Графит" to android.graphics.Color.rgb(45, 49, 58), "Кремовый" to android.graphics.Color.rgb(239, 228, 205), "Розовый" to android.graphics.Color.rgb(238, 190, 202), "Лавандовый" to android.graphics.Color.rgb(195, 188, 235)).forEach { (label, color) ->
+                                    FilterChip(selected = photoFinish.frameColor == color, onClick = { photoFinish = photoFinish.copy(frameColor = color) }, label = { Text(label) }, enabled = editorControlsEnabled)
+                                }
+                            }
+                            Text("ЦВЕТ ВНЕШНИХ ПОЛЕЙ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                listOf("Белый" to android.graphics.Color.WHITE, "Чёрный" to android.graphics.Color.BLACK, "Графит" to android.graphics.Color.rgb(45, 49, 58), "Кремовый" to android.graphics.Color.rgb(239, 228, 205), "Розовый" to android.graphics.Color.rgb(238, 190, 202), "Лавандовый" to android.graphics.Color.rgb(195, 188, 235)).forEach { (label, color) ->
+                                    FilterChip(selected = photoFinish.frameBackgroundColor == color, onClick = { photoFinish = photoFinish.copy(frameBackgroundColor = color) }, label = { Text(label) }, enabled = editorControlsEnabled)
+                                }
+                            }
+                            OutlinedButton(onClick = { photoFinish = photoFinish.copy(frameBorder = 0f, framePadding = 0f, frameCorner = 0f, frameShadow = 0f, frameColor = android.graphics.Color.WHITE, frameBackgroundColor = android.graphics.Color.WHITE) }, enabled = editorControlsEnabled, modifier = Modifier.fillMaxWidth()) { Text("Убрать оформление") }
+                        }
+                        EditorTab.GLASSES -> {
+                            Text("Примерка оправ временно отключена.", color = Color(0xFF596276), style = MaterialTheme.typography.titleSmall)
+                            Text("Текущий вариант рисует контуры поверх глаз и не выглядит как настоящие очки. Инструмент вернётся после реализации реалистичной посадки оправы с учётом перспективы и переносицы.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                        }
+                        EditorTab.AGE -> {
+                            FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = editorControlsEnabled, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
+                            if (detectedFaces.isEmpty()) {
+                                Text("Для изменения возраста нужно распознанное лицо на фото.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             } else {
-                                Button(
-                                    onClick = {
-                                        val processor = ageProcessor
-                                        val sourcePhoto = original
-                                        val photo = manualEdits ?: sourcePhoto
-                                        val faces = if (selectedFaceIndex in detectedFaces.indices) listOf(detectedFaces[selectedFaceIndex]) else detectedFaces
-                                        val inputSourceAge = sourceAge.toInt()
-                                        val inputTargetAge = targetAge.toInt()
-                                        val inputStrength = ageStrength
-                                        if (processor != null && photo != null && faces.isNotEmpty() && !ageBusy && !busy && !brushBusy && !segmentationBusy && !hairBusy) {
-                                            ageBusy = true
-                                            ageRenderJob = scope.launch {
-                                                val thisJob = currentCoroutineContext()[kotlinx.coroutines.Job]
-                                                val base: Bitmap = photo!!
-                                                var renderedResult: Bitmap? = null
-                                                try {
-                                                    withContext(Dispatchers.Default) {
-                                                        val renderContext = currentCoroutineContext()
-                                                        var edited = base
-                                                        try {
-                                                            faces.forEach { face ->
+                                AdjustmentSlider("Возраст на фото: ${sourceAge.toInt()} лет", sourceAge, 5f..90f, enabled = editorControlsEnabled) { sourceAge = it }
+                                AdjustmentSlider("Новый возраст: ${targetAge.toInt()} лет", targetAge, 5f..90f, enabled = editorControlsEnabled) { targetAge = it }
+                                AdjustmentSlider("Сила эффекта", ageStrength, 0.25f..1.5f, enabled = editorControlsEnabled) { ageStrength = it }
+                                if (ageModelLoading) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        Text("Подготавливаем встроенную модель возраста…", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                    }
+                                } else if (ageProcessor == null) {
+                                    Text("Модель FRAN уже встроена в APK. При первом открытии раздела она копируется в хранилище приложения.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                } else {
+                                    Button(
+                                        onClick = {
+                                            val processor = ageProcessor
+                                            val sourcePhoto = original
+                                            val photo = manualEdits ?: sourcePhoto
+                                            val faces = if (selectedFaceIndex in detectedFaces.indices) listOf(detectedFaces[selectedFaceIndex]) else detectedFaces
+                                            val inputSourceAge = sourceAge.toInt()
+                                            val inputTargetAge = targetAge.toInt()
+                                            val inputStrength = ageStrength
+                                            if (processor != null && photo != null && faces.isNotEmpty() && !ageBusy && !busy && !brushBusy && !segmentationBusy && !hairBusy) {
+                                                ageBusy = true
+                                                ageRenderJob = scope.launch {
+                                                    val thisJob = currentCoroutineContext()[kotlinx.coroutines.Job]
+                                                    val base: Bitmap = photo!!
+                                                    var renderedResult: Bitmap? = null
+                                                    try {
+                                                        withContext(Dispatchers.Default) {
+                                                            val renderContext = currentCoroutineContext()
+                                                            var edited = base
+                                                            try {
+                                                                faces.forEach { face ->
+                                                                    renderContext.ensureActive()
+                                                                    val next = processor.apply(
+                                                                        edited, face, inputSourceAge, inputTargetAge, inputStrength
+                                                                    ) { renderContext.ensureActive() }
+                                                                    if (edited !== base && edited !== next && !edited.isRecycled) edited.recycle()
+                                                                    edited = next
+                                                                }
                                                                 renderContext.ensureActive()
-                                                                val next = processor.apply(
-                                                                    edited, face, inputSourceAge, inputTargetAge, inputStrength
-                                                                ) { renderContext.ensureActive() }
-                                                                if (edited !== base && edited !== next && !edited.isRecycled) edited.recycle()
-                                                                edited = next
+                                                                // Retain ownership before crossing the cancellable dispatcher boundary.
+                                                                renderedResult = edited
+                                                            } catch (error: Throwable) {
+                                                                if (edited !== base && !edited.isRecycled) edited.recycle()
+                                                                throw error
                                                             }
-                                                            renderContext.ensureActive()
-                                                            // Retain ownership before crossing the cancellable dispatcher boundary.
-                                                            renderedResult = edited
-                                                        } catch (error: Throwable) {
-                                                            if (edited !== base && !edited.isRecycled) edited.recycle()
-                                                            throw error
                                                         }
-                                                    }
-                                                    currentCoroutineContext().ensureActive()
-                                                    val stillEditingSameSource = original === sourcePhoto &&
-                                                        ((manualEdits == null && sourcePhoto === photo) || manualEdits === photo)
-                                                    if (stillEditingSameSource) {
-                                                        val result = renderedResult ?: base
-                                                        undoStack = pushBitmapHistory(undoStack, base)
-                                                        redoStack = emptyList()
-                                                        manualEdits = result
-                                                        renderedResult = null
-                                                    }
-                                                } catch (cancelled: CancellationException) {
-                                                    throw cancelled
-                                                } catch (error: Exception) {
-                                                    if (original === sourcePhoto) {
-                                                        Toast.makeText(context, "Не удалось изменить возраст: ${error.localizedMessage ?: "ошибка модели"}", Toast.LENGTH_LONG).show()
-                                                    }
-                                                } finally {
-                                                    renderedResult?.takeIf { it !== base && it !== photo && !it.isRecycled }?.recycle()
-                                                    if (ageRenderJob === thisJob) {
-                                                        ageRenderJob = null
-                                                        ageBusy = false
+                                                        currentCoroutineContext().ensureActive()
+                                                        val stillEditingSameSource = original === sourcePhoto &&
+                                                            ((manualEdits == null && sourcePhoto === photo) || manualEdits === photo)
+                                                        if (stillEditingSameSource) {
+                                                            val result = renderedResult ?: base
+                                                            undoStack = pushBitmapHistory(undoStack, base)
+                                                            redoStack = emptyList()
+                                                            manualEdits = result
+                                                            renderedResult = null
+                                                        }
+                                                    } catch (cancelled: CancellationException) {
+                                                        throw cancelled
+                                                    } catch (error: Exception) {
+                                                        if (original === sourcePhoto) {
+                                                            Toast.makeText(context, "Не удалось изменить возраст: ${error.localizedMessage ?: "ошибка модели"}", Toast.LENGTH_LONG).show()
+                                                        }
+                                                    } finally {
+                                                        renderedResult?.takeIf { it !== base && it !== photo && !it.isRecycled }?.recycle()
+                                                        if (ageRenderJob === thisJob) {
+                                                            ageRenderJob = null
+                                                            ageBusy = false
+                                                        }
                                                     }
                                                 }
                                             }
-                                        }
-                                    },
-                                    enabled = ageProcessor != null && editorControlsEnabled && sourceAge.toInt() != targetAge.toInt(),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    if (ageBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                    else Text("Применить изменение возраста")
+                                        },
+                                        enabled = ageProcessor != null && editorControlsEnabled && sourceAge.toInt() != targetAge.toInt(),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        if (ageBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        else Text("Применить изменение возраста")
+                                    }
+                                    Text("Обработка выполняется на устройстве. Один выбранный человек или все найденные лица.", color = Color(0xFF39835C), style = MaterialTheme.typography.bodySmall)
                                 }
-                                Text("Обработка выполняется на устройстве. Один выбранный человек или все найденные лица.", color = Color(0xFF39835C), style = MaterialTheme.typography.bodySmall)
                             }
                         }
-                    }
-                    EditorTab.SHAPE -> {
-                        Text("КОРРЕКЦИЯ ФОРМЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = editorControlsEnabled, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
-                        if (detectedFaces.isNotEmpty()) {
-                            AdjustmentSlider("Сузить лицо", activeSettings.faceSlimming, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(faceSlimming = value.coerceIn(0f, 1f)) }
+                        EditorTab.SHAPE -> {
+                            Text("КОРРЕКЦИЯ ФОРМЫ", Modifier.fillMaxWidth(), color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            FaceSelector(original, detectedFaces, selectedFaceIndex, enabled = editorControlsEnabled, onReset = { resetSelectedFaceSettings() }) { selectedFaceIndex = it }
+                            if (detectedFaces.isNotEmpty()) {
+                                AdjustmentSlider("Сузить лицо", activeSettings.faceSlimming, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(faceSlimming = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Расширить лицо", activeSettings.faceWidening, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(faceWidening = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Сузить линию челюсти", activeSettings.jawSlimming, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(jawSlimming = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Расширить челюсть", activeSettings.jawWidening, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(jawWidening = value.coerceIn(0f, 1f)) }
+                                }
+                                Text("АСИММЕТРИЯ И КОРРЕКЦИЯ СТОРОН", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                AdjustmentSlider("Сузить левую сторону лица", activeSettings.leftFaceSlimming, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(leftFaceSlimming = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Сузить правую сторону лица", activeSettings.rightFaceSlimming, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(rightFaceSlimming = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Сузить левую сторону челюсти", activeSettings.leftJawSlimming, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(leftJawSlimming = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Сузить правую сторону челюсти", activeSettings.rightJawSlimming, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(rightJawSlimming = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Удлинить подбородок", activeSettings.chinLength, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(chinLength = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Увеличить глаза", activeSettings.eyeEnlarge, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(eyeEnlarge = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Расширить глаза", activeSettings.eyeWidth, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(eyeWidth = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Увеличить высоту глаз", activeSettings.eyeHeight, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(eyeHeight = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Увеличить левый глаз", activeSettings.leftEyeEnlarge, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(leftEyeEnlarge = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Увеличить правый глаз", activeSettings.rightEyeEnlarge, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(rightEyeEnlarge = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Расстояние между глазами", activeSettings.eyeSpacing, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(eyeSpacing = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Высота лба", activeSettings.foreheadHeight, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(foreheadHeight = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Объём щёк", activeSettings.cheekVolume, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(cheekVolume = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Сузить нос", activeSettings.noseSlimming, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(noseSlimming = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Приподнять кончик носа", activeSettings.noseTipLift, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(noseTipLift = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Укоротить нос", activeSettings.noseShortening, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(noseShortening = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Объём губ", activeSettings.lipPlump, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(lipPlump = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Ширина губ", activeSettings.lipWidth, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(lipWidth = value.coerceIn(0f, 1f)) }
+                                }
+                                AdjustmentSlider("Поднять скулы", activeSettings.cheekLift, 0f..1f, enabled = editorControlsEnabled) { value ->
+                                    updateFaceSetting { settings -> settings.copy(cheekLift = value.coerceIn(0f, 1f)) }
+                                }
                             }
-                            AdjustmentSlider("Расширить лицо", activeSettings.faceWidening, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(faceWidening = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Сузить линию челюсти", activeSettings.jawSlimming, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(jawSlimming = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Расширить челюсть", activeSettings.jawWidening, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(jawWidening = value.coerceIn(0f, 1f)) }
-                            }
-                            Text("АСИММЕТРИЯ И КОРРЕКЦИЯ СТОРОН", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                            AdjustmentSlider("Сузить левую сторону лица", activeSettings.leftFaceSlimming, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(leftFaceSlimming = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Сузить правую сторону лица", activeSettings.rightFaceSlimming, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(rightFaceSlimming = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Сузить левую сторону челюсти", activeSettings.leftJawSlimming, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(leftJawSlimming = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Сузить правую сторону челюсти", activeSettings.rightJawSlimming, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(rightJawSlimming = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Удлинить подбородок", activeSettings.chinLength, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(chinLength = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Увеличить глаза", activeSettings.eyeEnlarge, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(eyeEnlarge = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Расширить глаза", activeSettings.eyeWidth, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(eyeWidth = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Увеличить высоту глаз", activeSettings.eyeHeight, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(eyeHeight = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Увеличить левый глаз", activeSettings.leftEyeEnlarge, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(leftEyeEnlarge = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Увеличить правый глаз", activeSettings.rightEyeEnlarge, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(rightEyeEnlarge = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Расстояние между глазами", activeSettings.eyeSpacing, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(eyeSpacing = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Высота лба", activeSettings.foreheadHeight, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(foreheadHeight = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Объём щёк", activeSettings.cheekVolume, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(cheekVolume = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Сузить нос", activeSettings.noseSlimming, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(noseSlimming = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Приподнять кончик носа", activeSettings.noseTipLift, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(noseTipLift = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Укоротить нос", activeSettings.noseShortening, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(noseShortening = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Объём губ", activeSettings.lipPlump, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(lipPlump = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Ширина губ", activeSettings.lipWidth, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(lipWidth = value.coerceIn(0f, 1f)) }
-                            }
-                            AdjustmentSlider("Поднять скулы", activeSettings.cheekLift, 0f..1f, enabled = editorControlsEnabled) { value ->
-                                updateFaceSetting { settings -> settings.copy(cheekLift = value.coerceIn(0f, 1f)) }
-                            }
-                        }
-                        Text("Автокоррекция носа и губ работает по контурам лица. Кисть формы ограничена маской выбранного лица.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                        if (portraitMask == null || faceShapeMask == null) {
-                            if (detectedFaces.isEmpty()) Text("Сначала дождись распознавания лица на фотографии.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                            Button(
-                                onClick = { original?.let { startPortraitSegmentation(it) } },
-                                enabled = original != null && editorControlsEnabled && portraitMask == null
-                            ) {
-                                if (segmentationBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                else Text(if (portraitMask == null) "Защитить фон и включить форму" else "Ожидаем распознавание лица")
-                            }
-                        } else {
-                            Text("Маска лица активна. Деформация ограничена лицом, фон защищён.", color = Color(0xFF39835C), style = MaterialTheme.typography.bodySmall)
-                            AdjustmentSlider("Размер области", brushSize, 18f..110f, enabled = editorControlsEnabled) { updateFaceShapeBrushSettings(size = it) }
-                            AdjustmentSlider("Сила деформации", brushStrength, 0.1f..1f, enabled = editorControlsEnabled) { updateFaceShapeBrushSettings(strength = it) }
-                            TextButton(onClick = { portraitMask = null }, enabled = editorControlsEnabled) { Text("Сбросить маску защиты") }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = editorControlsEnabled && undoStack.isNotEmpty()) { Text("↶ Отменить") }
-                            OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = editorControlsEnabled && redoStack.isNotEmpty()) { Text("↷ Повторить") }
-                            TextButton(onClick = { manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }, enabled = editorControlsEnabled) { Text("Сброс") }
-                        }
-                    }
-                    EditorTab.AI -> {
-                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("AI-ИНСТРУМЕНТЫ", color = Color(0xFFB07A24), fontWeight = FontWeight.Bold)
-                                Text("Детализация портрета", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
-                                AdjustmentSlider("Локальная резкость", portraitDetail, 0f..1f, enabled = editorControlsEnabled) { portraitDetail = it }
-                                Text("Это классическое улучшение деталей, не генеративная нейросеть. Оно не меняет черты лица.", color = Color(0xFF8A6427), style = MaterialTheme.typography.bodySmall)
-                                Text("Портретная сегментация работает локально: модель отделяет человека от фона прямо на телефоне.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            Text("Автокоррекция носа и губ работает по контурам лица. Кисть формы ограничена маской выбранного лица.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            if (portraitMask == null || faceShapeMask == null) {
+                                if (detectedFaces.isEmpty()) Text("Сначала дождись распознавания лица на фотографии.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                                 Button(
                                     onClick = { original?.let { startPortraitSegmentation(it) } },
-                                    enabled = original != null && editorControlsEnabled,
-                                    modifier = Modifier.fillMaxWidth()
+                                    enabled = original != null && editorControlsEnabled && portraitMask == null
                                 ) {
                                     if (segmentationBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                    else Text(if (portraitMask == null) "Распознать человека и фон" else "Перераспознать фон")
+                                    else Text(if (portraitMask == null) "Защитить фон и включить форму" else "Ожидаем распознавание лица")
                                 }
-                                if (portraitMask != null) {
-                                    AdjustmentSlider("Сила размытия фона", backgroundBlur, 0f..1f, enabled = editorControlsEnabled) { backgroundBlur = it }
-                                    Divider(color = Color(0xFFE8EAF1))
-                                    Text("КОРРЕКЦИЯ ФОНА", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                    AdjustmentSlider("Яркость фона", photoFinish.backgroundExposure, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(backgroundExposure = it) }
-                                    AdjustmentSlider("Насыщенность фона", photoFinish.backgroundSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(backgroundSaturation = it) }
-                                    AdjustmentSlider("Теплота фона", photoFinish.backgroundWarmth, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(backgroundWarmth = it) }
-                                    AdjustmentSlider("Оттенок фона", photoFinish.backgroundHueShift, -45f..45f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(backgroundHueShift = it) }
-                                    AdjustmentSlider("Контраст фона", photoFinish.backgroundContrast, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(backgroundContrast = it) }
-                                    OutlinedButton(onClick = { portraitMask = null }, modifier = Modifier.fillMaxWidth(), enabled = editorControlsEnabled) { Text("Сбросить сегментацию") }
+                            } else {
+                                Text("Маска лица активна. Деформация ограничена лицом, фон защищён.", color = Color(0xFF39835C), style = MaterialTheme.typography.bodySmall)
+                                AdjustmentSlider("Размер области", brushSize, 18f..110f, enabled = editorControlsEnabled) { updateFaceShapeBrushSettings(size = it) }
+                                AdjustmentSlider("Сила деформации", brushStrength, 0.1f..1f, enabled = editorControlsEnabled) { updateFaceShapeBrushSettings(strength = it) }
+                                TextButton(onClick = { portraitMask = null }, enabled = editorControlsEnabled) { Text("Сбросить маску защиты") }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { if (undoStack.isNotEmpty() && manualEdits != null) { redoStack = pushBitmapHistory(redoStack, manualEdits!!); manualEdits = undoStack.last(); undoStack = undoStack.dropLast(1) } }, enabled = editorControlsEnabled && undoStack.isNotEmpty()) { Text("↶ Отменить") }
+                                OutlinedButton(onClick = { if (redoStack.isNotEmpty()) { undoStack = pushBitmapHistory(undoStack, manualEdits ?: original!!); manualEdits = redoStack.last(); redoStack = redoStack.dropLast(1) } }, enabled = editorControlsEnabled && redoStack.isNotEmpty()) { Text("↷ Повторить") }
+                                TextButton(onClick = { manualEdits = null; undoStack = emptyList(); redoStack = emptyList() }, enabled = editorControlsEnabled) { Text("Сброс") }
+                            }
+                        }
+                        EditorTab.AI -> {
+                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("AI-ИНСТРУМЕНТЫ", color = Color(0xFFB07A24), fontWeight = FontWeight.Bold)
+                                    Text("Детализация портрета", color = Color(0xFF687386), style = MaterialTheme.typography.labelMedium)
+                                    AdjustmentSlider("Локальная резкость", portraitDetail, 0f..1f, enabled = editorControlsEnabled) { portraitDetail = it }
+                                    Text("Это классическое улучшение деталей, не генеративная нейросеть. Оно не меняет черты лица.", color = Color(0xFF8A6427), style = MaterialTheme.typography.bodySmall)
+                                    Text("Портретная сегментация работает локально: модель отделяет человека от фона прямо на телефоне.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                                    Button(
+                                        onClick = { original?.let { startPortraitSegmentation(it) } },
+                                        enabled = original != null && editorControlsEnabled,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        if (segmentationBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        else Text(if (portraitMask == null) "Распознать человека и фон" else "Перераспознать фон")
+                                    }
+                                    if (portraitMask != null) {
+                                        AdjustmentSlider("Сила размытия фона", backgroundBlur, 0f..1f, enabled = editorControlsEnabled) { backgroundBlur = it }
+                                        Divider(color = Color(0xFFE8EAF1))
+                                        Text("КОРРЕКЦИЯ ФОНА", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        AdjustmentSlider("Яркость фона", photoFinish.backgroundExposure, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(backgroundExposure = it) }
+                                        AdjustmentSlider("Насыщенность фона", photoFinish.backgroundSaturation, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(backgroundSaturation = it) }
+                                        AdjustmentSlider("Теплота фона", photoFinish.backgroundWarmth, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(backgroundWarmth = it) }
+                                        AdjustmentSlider("Оттенок фона", photoFinish.backgroundHueShift, -45f..45f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(backgroundHueShift = it) }
+                                        AdjustmentSlider("Контраст фона", photoFinish.backgroundContrast, -1f..1f, enabled = editorControlsEnabled) { photoFinish = photoFinish.copy(backgroundContrast = it) }
+                                        OutlinedButton(onClick = { portraitMask = null }, modifier = Modifier.fillMaxWidth(), enabled = editorControlsEnabled) { Text("Сбросить сегментацию") }
+                                    }
+    
+                                    Text("Обработка выполняется на устройстве. Интернет нужен только для первоначальной установки приложения.", color = Color(0xFF39835C), style = MaterialTheme.typography.bodySmall)
                                 }
-
-                                Text("Обработка выполняется на устройстве. Интернет нужен только для первоначальной установки приложения.", color = Color(0xFF39835C), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
-                }
-
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { effectSnapshot?.let { restoreEditorSnapshot(it) } },
-                        modifier = Modifier.weight(1f),
-                        enabled = original != null && effectSnapshot != null && editorControlsEnabled
-                    ) { Text("Отменить эффект") }
-                    Button(
-                        onClick = {
-                            effectSnapshot?.let { previous ->
-                                appliedUndo = pushSnapshotHistory(appliedUndo, previous)
-                                appliedRedo = emptyList()
-                            }
-                            effectSnapshot = captureEditorSnapshot()
-                        },
-                        modifier = Modifier.weight(1f),
-                        enabled = original != null && hasUnappliedChanges && editorControlsEnabled
-                    ) { Text("Применить") }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            if (hasUnappliedChanges) {
-                                effectSnapshot?.let { restoreEditorSnapshot(it) }
-                            } else {
-                                val target = appliedUndo.lastOrNull()
+    
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { effectSnapshot?.let { restoreEditorSnapshot(it) } },
+                            modifier = Modifier.weight(1f),
+                            enabled = original != null && effectSnapshot != null && editorControlsEnabled
+                        ) { Text("Отменить эффект") }
+                        Button(
+                            onClick = {
+                                effectSnapshot?.let { previous ->
+                                    appliedUndo = pushSnapshotHistory(appliedUndo, previous)
+                                    appliedRedo = emptyList()
+                                }
+                                effectSnapshot = captureEditorSnapshot()
+                            },
+                            modifier = Modifier.weight(1f),
+                            enabled = original != null && hasUnappliedChanges && editorControlsEnabled
+                        ) { Text("Применить") }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                if (hasUnappliedChanges) {
+                                    effectSnapshot?.let { restoreEditorSnapshot(it) }
+                                } else {
+                                    val target = appliedUndo.lastOrNull()
+                                    if (target != null) {
+                                        appliedRedo = pushSnapshotHistory(appliedRedo, captureEditorSnapshot())
+                                        appliedUndo = appliedUndo.dropLast(1)
+                                        restoreEditorSnapshot(target)
+                                        effectSnapshot = target
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            enabled = (hasUnappliedChanges || appliedUndo.isNotEmpty()) && editorControlsEnabled
+                        ) { Text(if (hasUnappliedChanges) "↶ Отменить правки" else "↶ История") }
+                        OutlinedButton(
+                            onClick = {
+                                val target = appliedRedo.lastOrNull()
                                 if (target != null) {
-                                    appliedRedo = pushSnapshotHistory(appliedRedo, captureEditorSnapshot())
-                                    appliedUndo = appliedUndo.dropLast(1)
+                                    appliedUndo = pushSnapshotHistory(appliedUndo, captureEditorSnapshot())
+                                    appliedRedo = appliedRedo.dropLast(1)
                                     restoreEditorSnapshot(target)
                                     effectSnapshot = target
                                 }
+                            },
+                            modifier = Modifier.weight(1f),
+                            enabled = !hasUnappliedChanges && appliedRedo.isNotEmpty() && editorControlsEnabled
+                        ) { Text("↷ Повторить") }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text("ПАРАМЕТРЫ ЭКСПОРТА", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                ExportFormat.entries.forEach { format -> FilterChip(selected = exportFormat == format, onClick = { exportFormat = format }, label = { Text(format.label) }, enabled = editorControlsEnabled) }
                             }
-                        },
-                        modifier = Modifier.weight(1f),
-                        enabled = (hasUnappliedChanges || appliedUndo.isNotEmpty()) && editorControlsEnabled
-                    ) { Text(if (hasUnappliedChanges) "↶ Отменить правки" else "↶ История") }
-                    OutlinedButton(
-                        onClick = {
-                            val target = appliedRedo.lastOrNull()
-                            if (target != null) {
-                                appliedUndo = pushSnapshotHistory(appliedUndo, captureEditorSnapshot())
-                                appliedRedo = appliedRedo.dropLast(1)
-                                restoreEditorSnapshot(target)
-                                effectSnapshot = target
+                            if (exportFormat != ExportFormat.PNG) {
+                                AdjustmentSlider(
+                                    if (exportFormat == ExportFormat.WEBP) "Качество WebP" else "Качество JPEG",
+                                    exportQuality, 60f..100f, enabled = editorControlsEnabled
+                                ) { exportQuality = it }
+                            } else {
+                                Text("PNG сохраняет изображение без потерь; настройка качества не применяется.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
                             }
-                        },
-                        modifier = Modifier.weight(1f),
-                        enabled = !hasUnappliedChanges && appliedRedo.isNotEmpty() && editorControlsEnabled
-                    ) { Text("↷ Повторить") }
-                }
-                Spacer(Modifier.height(10.dp))
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("ПАРАМЕТРЫ ЭКСПОРТА", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            ExportFormat.entries.forEach { format -> FilterChip(selected = exportFormat == format, onClick = { exportFormat = format }, label = { Text(format.label) }, enabled = editorControlsEnabled) }
-                        }
-                        if (exportFormat != ExportFormat.PNG) {
-                            AdjustmentSlider(
-                                if (exportFormat == ExportFormat.WEBP) "Качество WebP" else "Качество JPEG",
-                                exportQuality, 60f..100f, enabled = editorControlsEnabled
-                            ) { exportQuality = it }
-                        } else {
-                            Text("PNG сохраняет изображение без потерь; настройка качества не применяется.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
-                        }
-                        Text("РАЗМЕР СОХРАНЕНИЯ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            PHOTO_EXPORT_SIZE_PRESETS.forEach { preset ->
-                                FilterChip(
-                                    selected = exportMaxDimension == preset.maxDimension,
-                                    onClick = { exportMaxDimension = preset.maxDimension },
-                                    label = { Text(preset.label) },
-                                    enabled = editorControlsEnabled
-                                )
+                            Text("РАЗМЕР СОХРАНЕНИЯ", color = Color(0xFF687386), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                PHOTO_EXPORT_SIZE_PRESETS.forEach { preset ->
+                                    FilterChip(
+                                        selected = exportMaxDimension == preset.maxDimension,
+                                        onClick = { exportMaxDimension = preset.maxDimension },
+                                        label = { Text(preset.label) },
+                                        enabled = editorControlsEnabled
+                                    )
+                                }
                             }
+                            Text("Уменьшается только сохраняемая копия. Рабочее фото и история правок не меняются.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(
+                                onClick = {
+                                    exportFormat = ExportFormat.JPEG
+                                    exportQuality = 95f
+                                    exportMaxDimension = 0
+                                },
+                                enabled = editorControlsEnabled,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Сбросить параметры экспорта") }
                         }
-                        Text("Уменьшается только сохраняемая копия. Рабочее фото и история правок не меняются.", color = Color(0xFF687386), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = {
-                                exportFormat = ExportFormat.JPEG
-                                exportQuality = 95f
-                                exportMaxDimension = 0
+                                selected = Preset.ORIGINAL
+                                brightness = 0f
+                                saturation = 1f
+                                warmth = 0f
+                                photoFinish = PhotoFinishingSettings()
+                                tab = EditorTab.LOOKS
+                                faceSettings = List(detectedFaces.size) { FaceEffectSettings() }
+                                selectedFaceIndex = -1
+                                portraitMask = null
+                                backgroundBlur = 0.65f
+                                hairMask = null
+                                selectedHairColor = null
+                                hairSmoothness = 0f
+                                hairShine = 0f
+                                selectedHairTool = HairTool.VOLUME
+                                portraitDetail = 0f
+                                manualEdits = null
+                                livePreview = null
+                                undoStack = emptyList()
+                                redoStack = emptyList()
+                                appliedUndo = emptyList()
+                                appliedRedo = emptyList()
+                                snapshotRefreshToken++
+                                showOriginal = false
                             },
-                            enabled = editorControlsEnabled,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Сбросить параметры экспорта") }
+                            Modifier.weight(1f),
+                            enabled = original != null && editorControlsEnabled
+                        ) { Text("Отменить всё") }
+                        OutlinedButton(onClick = { picker.launch("image/*") }, Modifier.weight(1f), enabled = editorControlsEnabled) { Text("Открыть фото") }
+                        Button(
+                            onClick = {
+                                val photo = original
+                                if (photo != null && !busy) {
+                                    // A failed new export must not leave the previous image
+                                    // accidentally available behind the Share action.
+                                    lastSavedUri = null
+                                    busy = true
+                                    val sourcePhoto = manualEdits ?: photo
+                                    val exportPreset = selected
+                                    val exportBrightness = brightness
+                                    val exportSaturation = saturation
+                                    val exportWarmth = warmth
+                                    val exportPhotoFinish = photoFinish
+                                    val exportFaces = detectedFaces
+                                    val exportFaceSettings = faceSettings
+                                    val exportMask = portraitMask
+                                    val exportBlur = backgroundBlur
+                                    val exportHairMask = hairMask
+                                    val exportHairColor = selectedHairColor
+                                    val exportHairSmoothness = hairSmoothness
+                                    val exportHairShine = hairShine
+                                    val exportDetail = portraitDetail
+                                    val selectedExportFormat = exportFormat
+                                    val selectedExportQuality = normalizePhotoExportQuality(exportQuality.toInt())
+                                    val selectedExportMaxDimension = exportMaxDimension
+                                    scope.launch {
+                                        // renderExportBitmap may finish just as its withContext caller is
+                                        // cancelled. Keep ownership outside the dispatcher so that result
+                                        // cannot become an unreachable full-resolution bitmap.
+                                        var exportResult: Bitmap? = null
+                                        try {
+                                            val result = withContext(Dispatchers.Default) {
+                                                val renderContext = currentCoroutineContext()
+                                                renderExportBitmap(
+                                                    sourcePhoto, exportPreset, exportBrightness, exportSaturation, exportWarmth, exportPhotoFinish,
+                                                    exportFaces, exportFaceSettings, exportMask, exportBlur, exportHairMask,
+                                                    exportHairColor, exportHairSmoothness, exportHairShine, exportDetail,
+                                                    checkCancelled = { renderContext.ensureActive() }
+                                                ).also { exportResult = it }
+                                            }
+                                            currentCoroutineContext().ensureActive()
+                                            val savedUri = try {
+                                                withContext(Dispatchers.IO) { saveBitmap(context, result, selectedExportFormat, selectedExportQuality, selectedExportMaxDimension) }
+                                            } finally {
+                                                if (result !== sourcePhoto && !result.isRecycled) result.recycle()
+                                                exportResult = null
+                                            }
+                                            lastSavedUri = savedUri
+                                            Toast.makeText(context, if (savedUri != null) "Фото сохранено в галерею" else "Не удалось сохранить фото", Toast.LENGTH_LONG).show()
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            Toast.makeText(context, "Не удалось обработать фото: ${error.localizedMessage ?: "ошибка"}", Toast.LENGTH_LONG).show()
+                                        } finally {
+                                            exportResult?.takeIf { it !== sourcePhoto && !it.isRecycled }?.recycle()
+                                            busy = false
+                                        }
+                                    }
+                                }
+                            },
+                            Modifier.weight(1f),
+                            enabled = original != null && editorControlsEnabled
+                        ) { Text("Сохранить") }
                     }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = {
-                            selected = Preset.ORIGINAL
-                            brightness = 0f
-                            saturation = 1f
-                            warmth = 0f
-                            photoFinish = PhotoFinishingSettings()
-                            tab = EditorTab.LOOKS
-                            faceSettings = List(detectedFaces.size) { FaceEffectSettings() }
-                            selectedFaceIndex = -1
-                            portraitMask = null
-                            backgroundBlur = 0.65f
-                            hairMask = null
-                            selectedHairColor = null
-                            hairSmoothness = 0f
-                            hairShine = 0f
-                            selectedHairTool = HairTool.VOLUME
-                            portraitDetail = 0f
-                            manualEdits = null
-                            livePreview = null
-                            undoStack = emptyList()
-                            redoStack = emptyList()
-                            appliedUndo = emptyList()
-                            appliedRedo = emptyList()
-                            snapshotRefreshToken++
-                            showOriginal = false
-                        },
-                        Modifier.weight(1f),
-                        enabled = original != null && editorControlsEnabled
-                    ) { Text("Отменить всё") }
-                    OutlinedButton(onClick = { picker.launch("image/*") }, Modifier.weight(1f), enabled = editorControlsEnabled) { Text("Открыть фото") }
-                    Button(
-                        onClick = {
-                            val photo = original
-                            if (photo != null && !busy) {
-                                // A failed new export must not leave the previous image
-                                // accidentally available behind the Share action.
-                                lastSavedUri = null
-                                busy = true
-                                val sourcePhoto = manualEdits ?: photo
-                                val exportPreset = selected
-                                val exportBrightness = brightness
-                                val exportSaturation = saturation
-                                val exportWarmth = warmth
-                                val exportPhotoFinish = photoFinish
-                                val exportFaces = detectedFaces
-                                val exportFaceSettings = faceSettings
-                                val exportMask = portraitMask
-                                val exportBlur = backgroundBlur
-                                val exportHairMask = hairMask
-                                val exportHairColor = selectedHairColor
-                                val exportHairSmoothness = hairSmoothness
-                                val exportHairShine = hairShine
-                                val exportDetail = portraitDetail
-                                val selectedExportFormat = exportFormat
-                                val selectedExportQuality = normalizePhotoExportQuality(exportQuality.toInt())
-                                val selectedExportMaxDimension = exportMaxDimension
-                                scope.launch {
-                                    // renderExportBitmap may finish just as its withContext caller is
-                                    // cancelled. Keep ownership outside the dispatcher so that result
-                                    // cannot become an unreachable full-resolution bitmap.
-                                    var exportResult: Bitmap? = null
-                                    try {
-                                        val result = withContext(Dispatchers.Default) {
-                                            val renderContext = currentCoroutineContext()
-                                            renderExportBitmap(
-                                                sourcePhoto, exportPreset, exportBrightness, exportSaturation, exportWarmth, exportPhotoFinish,
-                                                exportFaces, exportFaceSettings, exportMask, exportBlur, exportHairMask,
-                                                exportHairColor, exportHairSmoothness, exportHairShine, exportDetail,
-                                                checkCancelled = { renderContext.ensureActive() }
-                                            ).also { exportResult = it }
-                                        }
-                                        currentCoroutineContext().ensureActive()
-                                        val savedUri = try {
-                                            withContext(Dispatchers.IO) { saveBitmap(context, result, selectedExportFormat, selectedExportQuality, selectedExportMaxDimension) }
-                                        } finally {
-                                            if (result !== sourcePhoto && !result.isRecycled) result.recycle()
-                                            exportResult = null
-                                        }
-                                        lastSavedUri = savedUri
-                                        Toast.makeText(context, if (savedUri != null) "Фото сохранено в галерею" else "Не удалось сохранить фото", Toast.LENGTH_LONG).show()
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (error: Exception) {
-                                        Toast.makeText(context, "Не удалось обработать фото: ${error.localizedMessage ?: "ошибка"}", Toast.LENGTH_LONG).show()
-                                    } finally {
-                                        exportResult?.takeIf { it !== sourcePhoto && !it.isRecycled }?.recycle()
-                                        busy = false
-                                    }
+                            val uri = lastSavedUri
+                            if (uri != null) {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent.createChooser(createPhotoShareIntent(context, uri), "Поделиться фото")
+                                    )
+                                }.onFailure {
+                                    Toast.makeText(context, "Не удалось открыть меню отправки", Toast.LENGTH_SHORT).show()
                                 }
                             }
                         },
-                        Modifier.weight(1f),
-                        enabled = original != null && editorControlsEnabled
-                    ) { Text("Сохранить") }
-                }
-                OutlinedButton(
-                    onClick = {
-                        val uri = lastSavedUri
-                        if (uri != null) {
-                            runCatching {
-                                context.startActivity(
-                                    Intent.createChooser(createPhotoShareIntent(context, uri), "Поделиться фото")
-                                )
-                            }.onFailure {
-                                Toast.makeText(context, "Не удалось открыть меню отправки", Toast.LENGTH_SHORT).show()
-                            }
+                        Modifier.fillMaxWidth(),
+                        enabled = lastSavedUri != null && !busy
+                    ) { Text("Поделиться сохранённым фото") }
+                    Spacer(Modifier.height(12.dp))
                         }
-                    },
-                    Modifier.fillMaxWidth(),
-                    enabled = lastSavedUri != null && !busy
-                ) { Text("Поделиться сохранённым фото") }
-                Spacer(Modifier.height(12.dp))
+                    }
+                }
+
                 }
             }
         }
@@ -5248,8 +5249,8 @@ private fun saveBitmap(context: android.content.Context, bitmap: Bitmap, format:
     }
 }
 
-private const val MAX_EDIT_PIXELS = 16_000_000L
-private const val MAX_EDIT_DIMENSION = 8192
+private const val MAX_EDIT_PIXELS = 4_000_000L
+private const val MAX_EDIT_DIMENSION = 3072
 
 /** Decode large gallery images with bounded resolution and cancellation-aware bitmap ownership. */
 private fun decodePhotoForEditing(
