@@ -180,6 +180,7 @@ private val VISIBLE_PRESETS = Preset.entries.filter { it != Preset.MONO && it !=
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashLog.install(applicationContext)
         setContent { FaceStudioApp() }
     }
 }
