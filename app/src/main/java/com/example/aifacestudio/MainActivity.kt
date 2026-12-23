@@ -1793,14 +1793,14 @@ private fun FaceStudioApp() {
                                     currentCoroutineContext().ensureActive()
                                     rendered = result
                                     pendingBitmap = null
-                                } finally {
-                                    pendingBitmap?.let {
-                                        if (it !== photo && it !== renderSource && !it.isRecycled) it.recycle()
-                                    }
                                 } catch (_: OutOfMemoryError) {
                                     // Keep the editor alive if an effect preview cannot be allocated.
                                     rendered = renderSource
                                     Toast.makeText(context, "Недостаточно памяти для предпросмотра. Фото оставлено без эффекта.", Toast.LENGTH_LONG).show()
+                                } finally {
+                                    pendingBitmap?.let {
+                                        if (it !== photo && it !== renderSource && !it.isRecycled) it.recycle()
+                                    }
                                 }
                             }
                         }
