@@ -442,11 +442,18 @@ private data class BeautyPreset(
     val smoothing: Float,
     val blush: Float,
     val lipstick: Float,
-    val eyes: Float
+    val eyes: Float,
+    val wrinkleReduction: Float = 0f,
+    val shineControl: Float = 0f,
+    val foundation: Float = 0f,
+    val cheekLift: Float = 0f,
+    val eyeClarity: Float = 0f
 )
 
 private val beautyPresets = listOf(
     BeautyPreset("Без изменений", Preset.ORIGINAL, 0f, 1f, 0f, 0f, 0f, 0f, 0f),
+    BeautyPreset("Голливуд", Preset.ORIGINAL, 0f, 1f, 0f, 0.42f, 0.12f, 0.10f, 0.30f,
+        wrinkleReduction = 0.16f, shineControl = 0.18f, foundation = 0.12f, cheekLift = 0.12f, eyeClarity = 0.22f),
     BeautyPreset("Естественный", Preset.ORIGINAL, 0f, 1f, 0f, 0.28f, 0.05f, 0.03f, 0.10f),
     BeautyPreset("Гладкая кожа", Preset.ORIGINAL, 0f, 1f, 0f, 0.78f, 0.02f, 0.02f, 0.08f),
     BeautyPreset("Свежесть", Preset.ORIGINAL, 0f, 1f, 0f, 0.36f, 0.20f, 0.08f, 0.24f),
@@ -468,7 +475,7 @@ private fun BeautyPresetCard(
     // Preset thumbnails are generated off the UI thread. Building a dozen
     // scaled/filter bitmaps during composition made opening the Looks carousel
     // block touch and animation on mid-range phones.
-    val previewState = produceState<Bitmap?>(initialValue = null, photo, preset) {
+    val previewState = produceState<Bitmap?>(initialValue = null, photo, preset, faces) {
         var generatedPreview: Bitmap? = null
         try {
             photo?.let { source ->
@@ -479,22 +486,44 @@ private fun BeautyPresetCard(
                     ) else source
                     var presetBitmap: Bitmap? = null
                     var adjustedBitmap: Bitmap? = null
+                    var faceEffectBitmap: Bitmap? = null
                     var ownedPreview: Bitmap? = null
                     try {
                         presetBitmap = applyPreset(thumb, preset.base)
                         val adjusted = applyAdjustments(presetBitmap, preset.brightness, preset.saturation, preset.warmth)
                         adjustedBitmap = adjusted
-                        // The preview must own its pixels independently of the source,
-                        // thumbnail and intermediate preset bitmap.
-                        ownedPreview = if (adjusted === source || adjusted === thumb || adjusted === presetBitmap) {
-                            adjusted.copy(Bitmap.Config.ARGB_8888, false)
+                        val previewFaceEffects = FaceEffectSettings(
+                            smoothing = preset.smoothing,
+                            blush = preset.blush,
+                            lipstick = preset.lipstick,
+                            eyeBrightening = preset.eyes,
+                            wrinkleReduction = preset.wrinkleReduction,
+                            shineControl = preset.shineControl,
+                            foundation = preset.foundation,
+                            cheekLift = preset.cheekLift,
+                            eyeClarity = preset.eyeClarity
+                        )
+                        val effected = if (faces.isNotEmpty()) {
+                            applyFaceEffects(
+                                adjusted, faces, List(faces.size) { previewFaceEffects },
+                                faceGeometryOverride = faces.map { FaceGeometry.from(it, scale) }
+                            )
+                        } else adjusted
+                        faceEffectBitmap = effected
+                        // Thumbnail previews use the same face-only renderer as the main photo.
+                        // They never apply a whole-frame tint or color matrix.
+                        ownedPreview = if (effected === source || effected === thumb || effected === presetBitmap || effected === adjusted) {
+                            effected.copy(Bitmap.Config.ARGB_8888, false)
                         } else {
-                            adjusted
+                            effected
                         }
                         generatedPreview = ownedPreview
                     } finally {
+                        faceEffectBitmap?.let {
+                            if (it !== ownedPreview && it !== adjustedBitmap && it !== source && it !== thumb && it !== presetBitmap && !it.isRecycled) it.recycle()
+                        }
                         adjustedBitmap?.let {
-                            if (it !== ownedPreview && it !== source && it !== thumb && !it.isRecycled) it.recycle()
+                            if (it !== ownedPreview && it !== faceEffectBitmap && it !== source && it !== thumb && !it.isRecycled) it.recycle()
                         }
                         presetBitmap?.let {
                             if (it !== ownedPreview && it !== source && it !== thumb && !it.isRecycled) it.recycle()
@@ -667,6 +696,7 @@ private fun FaceStudioApp() {
     var faceDetectionBusy by remember { mutableStateOf(false) }
     var faceDetectionError by remember { mutableStateOf<String?>(null) }
     var faceSettings by remember { mutableStateOf<List<FaceEffectSettings>>(emptyList()) }
+    var selectedBeautyPreset by remember { mutableStateOf("Без изменений") }
     var faceSettingsBounds by remember { mutableStateOf<List<FaceOrderBounds>>(emptyList()) }
     var selectedFaceIndex by remember { mutableIntStateOf(-1) }
     var portraitMask by remember { mutableStateOf<PortraitMask?>(null) }
@@ -1050,6 +1080,7 @@ private fun FaceStudioApp() {
         faceSettingsBounds = emptyList()
         selectedFaceIndex = -1
         selected = Preset.ORIGINAL
+        selectedBeautyPreset = "Без изменений"
         brightness = 0f
         saturation = 1f
         warmth = 0f
@@ -1920,18 +1951,32 @@ private fun FaceStudioApp() {
                                     BeautyPresetCard(
                                         photo = original,
                                         preset = look,
-                                        selected = selected == look.base && brightness == look.brightness && saturation == look.saturation && warmth == look.warmth,
+                                        selected = selectedBeautyPreset == look.title,
                                         faces = detectedFaces,
                                         enabled = editorControlsEnabled
                                     ) {
-                                        selected = look.base
-                                        // Portrait looks must never recolor the background or the full photo.
+                                        if (detectedFaces.isEmpty()) {
+                                            Toast.makeText(context, "Лицо не распознано. Готовый образ не применён.", Toast.LENGTH_LONG).show()
+                                            return@BeautyPresetCard
+                                        }
+                                        selected = Preset.ORIGINAL
+                                        brightness = 0f
+                                        saturation = 1f
+                                        warmth = 0f
+                                        selectedBeautyPreset = look.title
+                                        // Every preset is a stack of local facial effects.
+                                        // No brightness, temperature or saturation change is applied to the photo.
                                         faceSettings = List(detectedFaces.size) {
                                             FaceEffectSettings(
                                                 smoothing = look.smoothing,
                                                 blush = look.blush,
                                                 lipstick = look.lipstick,
-                                                eyeBrightening = look.eyes
+                                                eyeBrightening = look.eyes,
+                                                wrinkleReduction = look.wrinkleReduction,
+                                                shineControl = look.shineControl,
+                                                foundation = look.foundation,
+                                                cheekLift = look.cheekLift,
+                                                eyeClarity = look.eyeClarity
                                             )
                                         }
                                         selectedFaceIndex = -1
